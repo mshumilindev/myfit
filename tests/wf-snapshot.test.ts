@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error plain .mjs without types
-import { etaOf, paceOf } from '../devflow/bin/wf-snapshot.mjs';
+import { buildSnapshot, etaOf, paceOf } from '../devflow/bin/wf-snapshot.mjs';
 
 const MIN = 60000;
 const now = 10_000_000_000;
@@ -240,4 +240,13 @@ describe('nextStepOf (SPO-639 T.1)', () => {
     );
     expect(r).toMatchObject({ kind: 'work', id: 't' });
   });
+});
+
+describe('project identity in the snapshot', () => {
+  it('names the project and has no logo unless the config names an existing file', () => {
+    const snap = buildSnapshot({ root: process.cwd(), label: 'test' });
+    expect(typeof snap.project.name).toBe('string');
+    expect(snap.project.name.length).toBeGreaterThan(0);
+    expect(snap.project.logo).toBe('');
+  }, 60000);
 });

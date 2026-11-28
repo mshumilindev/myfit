@@ -4,7 +4,7 @@
  * `node devflow/bin/wf-snapshot.mjs > snapshot.json` feeds the Progress panel and the wf-state publisher.
  * Always English; paths come from devflow.config.json.
  */
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -560,13 +560,20 @@ export function buildSnapshot({
     git(root, ['config', '--get', 'remote.origin.url']),
   );
   const repo = m ? m[1] : '';
+  let cfg = {};
   try {
-    dashboardUrl =
-      JSON.parse(readFileSync(join(root, 'devflow', 'devflow.config.json'), 'utf8')).dashboardUrl ??
-      '';
+    cfg = JSON.parse(readFileSync(join(root, 'devflow', 'devflow.config.json'), 'utf8'));
+    dashboardUrl = cfg.dashboardUrl ?? '';
   } catch {
     /* config is optional */
   }
+  // The project's name always; its logo only when the config names a file that exists (the publisher ships it).
+  const logoFile = typeof cfg.logo === 'string' && cfg.logo ? cfg.logo : '';
+  const hasLogo = logoFile && existsSync(join(root, logoFile));
+  const project = {
+    name: String(cfg.brand ?? basename(root)),
+    logo: hasLogo ? `logo/${basename(logoFile)}` : '',
+  };
   return {
     source: label,
     updatedAt: now,
@@ -576,6 +583,7 @@ export function buildSnapshot({
     pipeline: pipelineOf(root),
     dashboardUrl,
     repo,
+    project,
     insights: insightsOf(events, wf.items ?? [], now),
   };
 }

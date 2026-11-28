@@ -6,7 +6,7 @@
  * Debounce: one publisher runs at a time (lock file); events that arrive meanwhile set a dirty flag and the
  * running publisher goes again after minIntervalMs, so a burst of wf events becomes one or two pushes.
  */
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { basename, dirname, join } from 'node:path';
@@ -52,6 +52,15 @@ function push(snapshot) {
   if (parent) git(['read-tree', parent], { env });
   const blob = git(['hash-object', '-w', '--stdin'], { input: `${JSON.stringify(snapshot)}\n` });
   git(['update-index', '--add', '--cacheinfo', `100644,${blob},${path}`], { env });
+  // The project's logo (only when the config names one) travels on the branch so the widget never reads the project folder.
+  const logoRel = snapshot.project?.logo;
+  if (logoRel) {
+    const logoSrc = join(ROOT, String(CONFIG.logo ?? ''));
+    if (existsSync(logoSrc) && statSync(logoSrc).size <= 400000) {
+      const lb = git(['hash-object', '-w', logoSrc]);
+      git(['update-index', '--add', '--cacheinfo', `100644,${lb},${logoRel}`], { env });
+    }
+  }
   // The native widget updates itself from this branch: source + content hash as the version.
   const widgetSrc = join(ROOT, 'devflow', 'native', 'ProgressWidget.swift');
   if (existsSync(widgetSrc)) {

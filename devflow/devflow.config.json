@@ -1,5 +1,5 @@
 {
-  "$comment": "The only place that knows about the host project. Everything else in devflow/ reads this and nothing else.",
+  "$comment": "The only place that knows about the host project. Everything else in devflow/ reads this and nothing else. \"logo\": optional path (relative to the project root) of the project logo; empty means the widget shows the project name as text.",
   "taskPattern": "^SPO-\\d{1,5}$",
   "stateDir": ".claude/state",
   "mirrorDir": ".devflow/mirror",
@@ -17,5 +17,6 @@
     "minIntervalMs": 3000
   },
   "dashboardUrl": "http://localhost:5175",
-  "stallMinutes": 15
+  "stallMinutes": 15,
+  "logo": ""
 }

@@ -7,6 +7,15 @@ SRC="${1:-$HERE/ProgressWidget.swift}"
 REPO="${2:-$(sed -n 's/.*"repo": *"\([^"]*\)".*/\1/p' "$HERE/../devflow.config.json" | head -1)}"
 APP="$HOME/Applications/Progress Widget.app"
 STATE="$HOME/.devflow/wf-state"
+PDIRFILE="$HOME/.devflow/project-dir"
+# A second project: the first one keeps ~/.devflow/wf-state, every other repo gets its own clone under ~/.devflow/projects/ (the widget lists them all).
+ORIGIN="$(git -C "$STATE" remote get-url origin 2>/dev/null || true)"
+if [ -d "$STATE/.git" ] && [ -n "$ORIGIN" ] && [ "${ORIGIN##*github.com/}" != "$REPO" ] && [ "${ORIGIN##*github.com:}" != "$REPO" ]; then
+  NAME="${REPO##*/}"
+  mkdir -p "$HOME/.devflow/projects"
+  STATE="$HOME/.devflow/projects/$NAME"
+  PDIRFILE="$HOME/.devflow/projects/$NAME.dir"
+fi
 # First-run checklist: fail early with the fix, not halfway through.
 if ! xcrun --find swiftc >/dev/null 2>&1; then
   echo "x Xcode command line tools are missing (the widget is compiled on your Mac). Run: xcode-select --install" >&2
@@ -37,7 +46,7 @@ if ! security find-certificate -c "$IDENT" >/dev/null 2>&1; then
   rm -rf "$T"
 fi
 if security find-certificate -c "$IDENT" >/dev/null 2>&1; then SIGN="$IDENT"; else SIGN="-"; fi
-if [ -n "${CLAUDE_PROJECT_DIR:-}" ]; then echo "$CLAUDE_PROJECT_DIR" > "$HOME/.devflow/project-dir"; fi
+if [ -n "${CLAUDE_PROJECT_DIR:-}" ]; then echo "$CLAUDE_PROJECT_DIR" > "$PDIRFILE"; fi
 mkdir -p "$HOME/.devflow/widget"
 shasum -a 256 "$SRC" | cut -d' ' -f1 > "$HOME/.devflow/widget/installed-version"
 cat > "$APP/Contents/Info.plist" <<'PL'

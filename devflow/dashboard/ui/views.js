@@ -1099,7 +1099,7 @@ export function promptsCard(feed) {
         'paste into the chat',
         h(
           'div',
-          { class: 'sub' },
+          { class: 'chips' },
           ps.map((p) =>
             h(
               'button',

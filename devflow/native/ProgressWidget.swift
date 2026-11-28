@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 56
+// devflow-widget-rev: 57
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 56
+let widgetRev = 57
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -13,10 +13,51 @@ struct Card { let task: String; let pct: Int; let done: Int; let total: Int; let
 struct Branch { let name: String; let kind: String; let ahead: Int; let subject: String; let date: String }
 struct Stage { let stage: String; let state: String; let detail: String; let url: String }
 struct Prompt { let label: String; let text: String }
-struct Snapshot { var cards: [Card] = []; var branches: [Branch] = []; var prompts: [Prompt] = []; var pipeline: [Stage] = []; var dashboard = ""; var repo = ""; var changes: [String] = []; var slowest: [String] = []; var summary = ""; var stalled = false; var stallMin = 15; var lastMove = 0.0 }
+struct Snapshot { var cards: [Card] = []; var branches: [Branch] = []; var prompts: [Prompt] = []; var pipeline: [Stage] = []; var dashboard = ""; var repo = ""; var changes: [String] = []; var slowest: [String] = []; var summary = ""; var stalled = false; var stallMin = 15; var lastMove = 0.0; var project = ""; var logo = "" }
 
 // Own clone of the wf-state branch, outside protected folders (Desktop/Documents).
-let repo = NSString(string: "~/.devflow/wf-state").expandingTildeInPath
+let defaultClone = NSString(string: "~/.devflow/wf-state").expandingTildeInPath
+// The project on screen: the first one lives in ~/.devflow/wf-state, every other one in ~/.devflow/projects/<name>.
+var repo: String = {
+    if let s = UserDefaults.standard.string(forKey: "devflow.project"), FileManager.default.fileExists(atPath: s + "/.git") { return s }
+    return defaultClone
+}()
+var cloneCache: ([String], Date) = ([], Date.distantPast)
+func projectClones() -> [String] {
+    if Date().timeIntervalSince(cloneCache.1) < 5 { return cloneCache.0 }
+    let fm = FileManager.default
+    var out: [String] = [defaultClone]
+    let base = NSHomeDirectory() + "/.devflow/projects"
+    if let subs = try? fm.contentsOfDirectory(atPath: base) {
+        for sub in subs.sorted() where fm.fileExists(atPath: base + "/" + sub + "/.git") { out.append(base + "/" + sub) }
+    }
+    cloneCache = (out, Date())
+    return out
+}
+var projectNames: [String: String] = [:]
+func projectLabel(_ clone: String) -> String {
+    if let n = projectNames[clone], !n.isEmpty { return n }
+    return clone == defaultClone ? "Project" : (clone as NSString).lastPathComponent
+}
+func projectDirFile(_ clone: String) -> String {
+    if clone == defaultClone { return NSHomeDirectory() + "/.devflow/project-dir" }
+    return NSHomeDirectory() + "/.devflow/projects/" + (clone as NSString).lastPathComponent + ".dir"
+}
+// The project's logo, when it publishes one; the widget looks every refresh, so a logo added later shows up by itself.
+var currentLogo: NSImage? = nil
+func gitData(_ args: [String]) -> Data {
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+    p.arguments = args
+    p.currentDirectoryURL = URL(fileURLWithPath: repo)
+    let out = Pipe()
+    p.standardOutput = out
+    p.standardError = Pipe()
+    do { try p.run() } catch { return Data() }
+    let d = out.fileHandleForReading.readDataToEndOfFile()
+    p.waitUntilExit()
+    return d
+}
 
 func git(_ args: [String], in dir: String? = nil) -> String {
     let p = Process()
@@ -46,7 +87,7 @@ func branchKind(_ name: String, ahead: Int, when: Date) -> String {
 
 // Local branches of the project checkout (not pushed yet), when the widget knows where it is.
 func localBranches() -> [Branch] {
-    guard let dir = (try? String(contentsOfFile: NSHomeDirectory() + "/.devflow/project-dir", encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines), !dir.isEmpty else { return [] }
+    guard let dir = (try? String(contentsOfFile: projectDirFile(repo), encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines), !dir.isEmpty else { return [] }
     let rows = git(["for-each-ref", "--format=%(refname:short)|%(committerdate:iso-strict)|%(subject)", "refs/heads"], in: dir).split(separator: "\n")
     let iso = ISO8601DateFormatter()
     var out: [Branch] = []
@@ -114,6 +155,9 @@ func loadSnapshot() -> Snapshot {
             snap.pipeline = ((o["pipeline"] as? [[String: Any]]) ?? []).map { Stage(stage: str($0["stage"]), state: str($0["state"]), detail: str($0["detail"]), url: str($0["url"])) }
             let d = str(o["dashboardUrl"]); if !d.isEmpty { snap.dashboard = d }
             let rp = str(o["repo"]); if !rp.isEmpty { snap.repo = rp }
+            let pj = o["project"] as? [String: Any]
+            snap.project = str(pj?["name"])
+            snap.logo = str(pj?["logo"])
             if let ins = o["insights"] as? [String: Any] {
                 snap.stalled = (ins["stalled"] as? Bool) ?? false
                 snap.stallMin = num(ins["stallMinutes"])
@@ -131,6 +175,12 @@ func loadSnapshot() -> Snapshot {
         }
     }
     snap.cards.sort { $0.at > $1.at }
+    if !snap.project.isEmpty { projectNames[repo] = snap.project }
+    if snap.logo.isEmpty { currentLogo = nil }
+    else {
+        let data = gitData(["show", "refs/remotes/origin/wf-state:" + snap.logo])
+        currentLogo = data.isEmpty ? nil : NSImage(data: data)
+    }
     if let live = liveBranches(force: forceLive) {
         forceLive = false
         let liveNames = Set(live.map { $0.name })
@@ -499,6 +549,22 @@ final class WidgetView: NSView {
         return h + 34
     }
 
+    func switchProject(_ c: String) {
+        repo = c
+        UserDefaults.standard.set(c, forKey: "devflow.project")
+        liveCache = nil
+        lastLive = Date.distantPast
+        forceLive = true
+        currentLogo = nil
+        snap = Snapshot()
+        cardIdx = 0
+        selected = nil
+        tab = 0
+        followed = ""
+        onChange()
+        onRefresh()
+    }
+
     // "Run cpd": the word cannot be typed for you, so it is copied and the Claude app is brought forward: paste (\u{2318}V) and send.
     func runCpd() {
         copyText("cpd", "cpd")
@@ -536,6 +602,23 @@ final class WidgetView: NSView {
         let devN = snap.branches.filter { $0.kind == "dev" }.count + max(0, snap.cards.count - 1)
         let cpdN = snap.branches.filter { $0.kind == "cpd" }.count
         let oldN = snap.branches.filter { $0.kind == "stale" }.count
+        let clones = projectClones()
+        let pname = snap.project.isEmpty ? projectLabel(repo) : snap.project
+        if let img = currentLogo {
+            let ih: CGFloat = 22
+            let iw = min(w * 0.5, img.size.width * ih / max(1, img.size.height))
+            if draw { img.draw(in: NSRect(x: pad, y: y, width: iw, height: ih), from: NSRect.zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil) }
+        } else {
+            text(pname, pad, y + 1, 16, true, 1, draw)
+        }
+        y += 32
+        if clones.count > 1 {
+            var px = pad
+            for c in clones {
+                px += pill(projectLabel(c), px, y, active: c == repo, draw) { self.switchProject(c) } + 6
+            }
+            y += 32
+        }
         var x = pad
         x += pill("Tasks", x, y, active: tab == 0, draw) { self.tab = 0; self.onChange() } + 6
         x += pill("In dev (\(devN))", x, y, active: tab == 1, draw) { self.tab = 1; self.onChange() } + 6

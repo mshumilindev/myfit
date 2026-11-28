@@ -1018,3 +1018,253 @@ a:hover {
   height: 10px;
   border-radius: 3px;
 }
+
+/* ── Design pass (SPO-639): one spacing scale, glass surfaces, glow ───────────── */
+:root {
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 24px;
+  --s6: 32px;
+  --r-s: 8px;
+  --r-m: 12px;
+  --r-l: 20px;
+  --glow: color-mix(in srgb, var(--lime) 22%, transparent);
+  --glass: color-mix(in srgb, var(--panel) 82%, transparent);
+  --hi: inset 0 1px 0 color-mix(in srgb, var(--tx) 7%, transparent);
+  --lift: 0 10px 30px -12px var(--shadow);
+}
+body {
+  background:
+    radial-gradient(
+      900px 420px at 8% -8%,
+      color-mix(in srgb, var(--lime) 14%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      760px 380px at 100% 0%,
+      color-mix(in srgb, var(--ind) 12%, transparent),
+      transparent 70%
+    ),
+    var(--bg);
+  background-attachment: fixed;
+}
+.app {
+  background: transparent;
+}
+.top {
+  background: color-mix(in srgb, var(--bar) 78%, transparent);
+  backdrop-filter: blur(14px) saturate(140%);
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  gap: var(--s3);
+  padding: 0 var(--s5);
+}
+.logo {
+  background: linear-gradient(135deg, var(--acc-h), var(--lime));
+  box-shadow:
+    0 6px 18px -4px var(--glow),
+    var(--hi);
+}
+.rail {
+  background: color-mix(in srgb, var(--bar) 70%, transparent);
+  padding: var(--s5) var(--s3);
+  gap: var(--s2);
+}
+.rail-h {
+  padding: var(--s4) var(--s3) var(--s2);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-size: 11px;
+}
+.lane {
+  gap: var(--s2);
+  padding: var(--s3);
+  border-radius: var(--r-m);
+  position: relative;
+  transition:
+    background 0.18s,
+    border-color 0.18s,
+    transform 0.18s;
+}
+.lane:hover {
+  background: var(--glass);
+  transform: translateX(2px);
+}
+.lane.on {
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--lime) 14%, var(--panel2)),
+    var(--panel2)
+  );
+  border-color: color-mix(in srgb, var(--lime) 38%, var(--line2));
+  box-shadow:
+    0 8px 22px -12px var(--glow),
+    var(--hi);
+}
+.lane.on::before {
+  content: '';
+  position: absolute;
+  left: -14px;
+  top: 14px;
+  bottom: 14px;
+  width: 3px;
+  border-radius: 3px;
+  background: var(--lime);
+  box-shadow: 0 0 12px var(--lime);
+}
+.led {
+  box-shadow: 0 0 10px currentColor;
+}
+.led.w {
+  color: var(--ind);
+}
+.led.p {
+  color: var(--amb);
+}
+.led.o {
+  color: var(--lime);
+}
+.bar {
+  height: 6px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--tx) 9%, transparent);
+  overflow: hidden;
+}
+.bar > i {
+  border-radius: 6px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--ind) 70%, var(--lime)), var(--ind));
+  box-shadow: 0 0 12px color-mix(in srgb, var(--ind) 55%, transparent);
+  transition: width 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.mainc {
+  padding: var(--s6) var(--s6) 48px;
+}
+.hd h1 {
+  font-size: 36px;
+  letter-spacing: -0.025em;
+  background: linear-gradient(180deg, var(--tx), color-mix(in srgb, var(--tx) 62%, transparent));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.hd .sub {
+  margin-top: var(--s2);
+}
+.card,
+.kpi {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--panel2) 55%, var(--panel)),
+    var(--panel)
+  );
+  border-radius: var(--r-l);
+  box-shadow: var(--hi), var(--lift);
+  transition:
+    transform 0.2s,
+    border-color 0.2s,
+    box-shadow 0.2s;
+}
+.card {
+  padding: var(--s5);
+}
+.kpi {
+  padding: var(--s5) var(--s5) var(--s4);
+  gap: var(--s2);
+  overflow: hidden;
+}
+.kpi::after {
+  content: '';
+  position: absolute;
+  right: -30px;
+  top: -30px;
+  width: 110px;
+  height: 110px;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--glow), transparent 70%);
+  pointer-events: none;
+}
+.kpi:hover,
+.card:hover {
+  border-color: color-mix(in srgb, var(--lime) 32%, var(--line2));
+}
+.kpi:hover {
+  transform: translateY(-2px);
+}
+.kpi .v {
+  font-size: 40px;
+  letter-spacing: -0.03em;
+  background: linear-gradient(180deg, var(--tx), color-mix(in srgb, var(--tx) 70%, var(--lime)));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.kpis {
+  gap: var(--s4);
+}
+.ch {
+  margin-bottom: var(--s4);
+  gap: var(--s3);
+}
+.ch h2 {
+  font-size: 17px;
+}
+.btn {
+  border-radius: var(--r-s);
+  transition:
+    background 0.15s,
+    transform 0.15s,
+    border-color 0.15s;
+}
+.btn:hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--lime) 50%, var(--line2));
+  background: color-mix(in srgb, var(--lime) 10%, var(--panel2));
+}
+.btn:active {
+  transform: translateY(0);
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+.pill {
+  border-radius: 999px;
+  padding: var(--s1) var(--s3);
+}
+.row {
+  transition: background 0.15s;
+}
+.row:hover {
+  background: color-mix(in srgb, var(--lime) 6%, transparent);
+}
+@media (max-width: 720px) {
+  .mainc {
+    padding: var(--s4) var(--s4) var(--s6);
+  }
+  .rail {
+    flex: 1 1 100%;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .lane.on::before {
+    left: 0;
+  }
+  .kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .hd h1 {
+    font-size: 28px;
+  }
+  .card {
+    padding: var(--s4);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}
