@@ -2,7 +2,7 @@ import Cocoa
 
 // devflow-widget-rev: 92
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 79
+let widgetRev = 81
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -1043,17 +1043,25 @@ final class WidgetView: NSView {
     }
     /// A tiny padlock centered in a square (locked "bud" items).
     func drawPadlock(_ r: NSRect) {
-        let c: NSColor = darkTheme ? NSColor.white.withAlphaComponent(0.85) : ink()
-        let body = NSRect(x: r.midX - 3.5, y: r.midY - 0.5, width: 7, height: 5)
-        c.setFill()
-        NSBezierPath(roundedRect: body, xRadius: 1.2, yRadius: 1.2).fill()
-        let sh = NSBezierPath()
-        sh.move(to: NSPoint(x: r.midX - 2.2, y: r.midY - 0.5))
-        sh.line(to: NSPoint(x: r.midX - 2.2, y: r.midY - 2.2))
-        sh.appendArc(withCenter: NSPoint(x: r.midX, y: r.midY - 2.2), radius: 2.2, startAngle: 180, endAngle: 0, clockwise: true)
-        sh.line(to: NSPoint(x: r.midX + 2.2, y: r.midY - 0.5))
-        sh.lineWidth = 1.2
+        // outlined padlock as in the Locked boards: body outline with the shackle above it (view is flipped: smaller y = higher)
+        let c: NSColor = (darkTheme ? NSColor.white : ink()).withAlphaComponent(0.8)
+        let body = NSRect(x: r.midX - 3.2, y: r.midY - 0.2, width: 6.4, height: 4.8)
+        let bp = NSBezierPath(roundedRect: body.insetBy(dx: 0.4, dy: 0.4), xRadius: 1.2, yRadius: 1.2)
+        bp.lineWidth = 0.9
         c.setStroke()
+        bp.stroke()
+        let sh = NSBezierPath()
+        let rad: CGFloat = 2.0
+        let cy = body.minY - 1.2
+        sh.move(to: NSPoint(x: r.midX - rad, y: body.minY + 0.4))
+        sh.line(to: NSPoint(x: r.midX - rad, y: cy))
+        for i in 0...8 {
+            let a = CGFloat.pi + CGFloat.pi * CGFloat(i) / 8
+            sh.line(to: NSPoint(x: r.midX + rad * cos(a), y: cy + rad * sin(a)))
+        }
+        sh.line(to: NSPoint(x: r.midX + rad, y: body.minY + 0.4))
+        sh.lineWidth = 0.9
+        sh.lineCapStyle = .round
         sh.stroke()
     }
 
@@ -1656,7 +1664,8 @@ final class WidgetView: NSView {
             // CardKinds layout: header row (28 px tile + caps), title, one-line note, then the thin progress bar (in progress) or the Start it chip (next step)
             let ix: CGFloat = pad + 16
             let tw = w - 2 * pad - 32
-            let th = wrapped(nc.1, 0, 0, tw, 14, 1, false, bold: true)
+            let titleLine: String = fit(nc.1, 14, true, tw)
+            let th = wrapped(titleLine, 0, 0, tw, 14, 1, false, bold: true)
             // the live note is one line (CardKinds), the rest is cut with an ellipsis
             let noteLine: String = nc.2.isEmpty ? "" : fit(nc.2, 12, false, tw)
             let tn: CGFloat = noteLine.isEmpty ? 0 : wrapped(noteLine, 0, 0, tw, 12, 0.7, false)
@@ -1686,7 +1695,7 @@ final class WidgetView: NSView {
                 g.stroke()
                 caps((nc.0 == "doing" ? "IN PROGRESS" : "NEXT STEP") + (nc.4.isEmpty ? "" : " \u{00B7} " + nc.4), ix + 38, y + 14 + 8, 10.5, 0.1, 1, true, c: kc)
                 var ty = y + 14 + 28 + 10
-                _ = wrapped(nc.1, ix, ty, tw, 14, 1, true, bold: true)
+                _ = wrapped(titleLine, ix, ty, tw, 14, 1, true, bold: true)
                 ty += th
                 if tn > 0 { ty += 4; _ = wrapped(noteLine, ix, ty, tw, 12, 0.7, true); ty += tn }
                 if nc.0 == "doing" {
@@ -1746,7 +1755,7 @@ final class WidgetView: NSView {
             let its = c.items.filter { ($0.stage.isEmpty ? "Development" : $0.stage) == g }
             let gd = its.filter { ($0.status == "done" && !$0.stale) || ($0.status == "skipped" && $0.na) }.count
             let full = gd == its.count && !its.isEmpty
-            caps(g, pad, y, 11, 0.08, darkTheme ? 0.62 : 0.62, draw)
+            caps(fit(g, 11, true, w - 2 * pad - 60), pad, y, 11, 0.08, darkTheme ? 0.62 : 0.62, draw)
             text("\(gd)/\(its.count)", 0, y, 11.5, true, full ? 1 : 0.55, draw, right: w - pad, c: full ? tcolor("done") : nil)
             y += 20
             if its.isEmpty { text("not planned yet", pad, y - 2, 10, false, 0.4, draw); y += sq + 14; continue }
@@ -1765,12 +1774,27 @@ final class WidgetView: NSView {
                     } else if it.status == "skipped" && it.na {
                         color("na").withAlphaComponent(0.55).setFill()
                     } else { colorOf(it).setFill() }
-                    NSBezierPath(roundedRect: r, xRadius: 3.5, yRadius: 3.5).fill()
                     if it.locked {
-                        // bud: waits for everything else to be closed; hatched square with a padlock
-                        (darkTheme ? NSColor.white : ink()).withAlphaComponent(0.22).setFill()
-                        NSBezierPath(roundedRect: r, xRadius: 3.5, yRadius: 3.5).fill()
+                        // bud: waits for everything else to be closed; hatched outlined square (no fill) with an outlined padlock
+                        let ink0: NSColor = darkTheme ? NSColor.white : ink()
+                        let lp = NSBezierPath(roundedRect: r.insetBy(dx: 0.5, dy: 0.5), xRadius: 3.5, yRadius: 3.5)
+                        ink0.withAlphaComponent(0.06).setFill()
+                        lp.fill()
+                        NSGraphicsContext.saveGraphicsState()
+                        lp.addClip()
+                        let hatch = NSBezierPath()
+                        var hx = r.minX - r.height
+                        while hx < r.maxX { hatch.move(to: NSPoint(x: hx, y: r.maxY)); hatch.line(to: NSPoint(x: hx + r.height, y: r.minY)); hx += 3.5 }
+                        hatch.lineWidth = 0.6
+                        ink0.withAlphaComponent(0.14).setStroke()
+                        hatch.stroke()
+                        NSGraphicsContext.restoreGraphicsState()
+                        ink0.withAlphaComponent(0.4).setStroke()
+                        lp.lineWidth = 1
+                        lp.stroke()
                         drawPadlock(r)
+                    } else {
+                        NSBezierPath(roundedRect: r, xRadius: 3.5, yRadius: 3.5).fill()
                     }
                     if it.status == "skipped" && it.na {
                         // not needed for this task: crossed out, and counted as done
@@ -1915,17 +1939,22 @@ final class WidgetView: NSView {
             if n("skipped") > 0 { counters.append(("\(n("skipped")) skipped", "skipped")) }
         }
         let avail = w - 2 * pad
-        // Summary on its own row (wraps when long); every button below it, in one row.
+        // Main-foot: counters left and buttons right share one row when they fit; otherwise counters wrap above.
+        var chipsTotal = chipsW + 8 + (showMore ? chipWidth(moreLabel, "", 12) + 8 : 0)
+        if customAnchor != nil { chipsTotal += chipWidth("\u{21BA} Reset position", "", 12) + 8 }
+        var countersW: CGFloat = 0
+        for (i, p) in counters.enumerated() { countersW += text(p.0, 0, 0, 12, true, 1, false) + (i > 0 ? 12 : 0) }
+        let sameRow = showMore && countersW + 16 + chipsTotal <= avail
         if showMore {
             var px = pad
-            var ly = y
+            var ly = y + (sameRow ? 5 : 0)
             for (i, p) in counters.enumerated() {
                 let tw = text(p.0, 0, 0, 12, true, 1, false)
                 if i > 0 { px += 12 }
                 if px + tw > pad + avail + 0.5 && px > pad { px = pad; ly += 18 }
                 px += text(p.0, px, ly, 12, true, 1, draw, c: tcolor(p.1))
             }
-            y = ly + 18 + 12
+            if !sameRow { y = ly + 18 + 12 }
         }
         var rx = w - pad
         let dw = chip(dayLabel, 0, y, right: rx, draw) {
@@ -1943,10 +1972,6 @@ final class WidgetView: NSView {
         if customAnchor != nil {
             let rw = chip("\u{21BA} Reset position", 0, y, right: rx, draw) { saveAnchor(nil); self.onChange() }
             rx -= rw + 8
-        }
-        if showMore {
-            let qw = chip("+ Queue", 0, y, filled: true, right: rx, draw) { self.openComposer() }
-            rx -= qw + 8
         }
         y += 28
         if tab == 0 && showAll, let c0 = cur { y = renderAllItems(w, y + 16, c0, draw) }
