@@ -445,14 +445,16 @@ export function questionsCard(t) {
           },
           'Copy question',
         ),
-        h(
-          'button',
-          {
-            class: 'q-ghost',
-            on: { click: () => send({ op: 'dismiss', question: q.id }, 'Dismissed.') },
-          },
-          'Dismiss',
-        ),
+        first
+          ? h(
+              'button',
+              {
+                class: 'q-ghost',
+                on: { click: () => send({ op: 'dismiss', question: q.id }, 'Dismissed.') },
+              },
+              'Dismiss',
+            )
+          : null,
       ),
     );
   };

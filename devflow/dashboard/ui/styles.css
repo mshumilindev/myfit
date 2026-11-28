@@ -1433,3 +1433,24 @@ body {
 .q-card:not(.q-first) {
   opacity: 0.9;
 }
+.q-block {
+  gap: 14px;
+}
+.q-block > .ch {
+  margin-bottom: -4px;
+}
+.q-block .m,
+.q-block .t-m {
+  font-family: inherit;
+}
+.q-card {
+  gap: 10px;
+  padding: 14px 18px;
+}
+.q-inp {
+  height: 38px;
+}
+.q-card:not(.q-first) {
+  border-color: color-mix(in srgb, var(--line) 50%, transparent);
+  background: color-mix(in srgb, var(--panel2) 70%, transparent);
+}
