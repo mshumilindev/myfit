@@ -349,7 +349,7 @@ export function reduce(state, event) {
   const next = { ...state, items: state.items.map((i) => ({ ...i })) };
   // Owner queue operations carry the inbox entry id as `ref`: applying the same entry twice does nothing.
   if (
-    ['enqueue', 'qedit', 'qmove', 'qup', 'qcancel', 'answer', 'dismissq'].includes(event.type) &&
+    ['enqueue', 'qedit', 'qmove', 'qup', 'qcancel', 'na', 'answer', 'dismissq'].includes(event.type) &&
     event.ref
   ) {
     if ((state.applied ?? []).includes(event.ref)) return next;

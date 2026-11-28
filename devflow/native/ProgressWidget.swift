@@ -1858,7 +1858,11 @@ final class WidgetView: NSView {
                     let tail: String = rest.isEmpty ? "" : " Then every other open item: \(rest)."
                     let prompt: String = head + tail + " Reopen skipped items that are still needed, prove each with wf done --evidence, add anything new to wf, and do not stop or ask until the task is 100% done."
                     let label: String = it.status == "skip" || it.status == "skipped" ? "Reopen and finish \u{2192} Claude" : "Finish \u{2192} Claude"
-                    chip(copied == "ex:one" ? sentMark() : label, pad + 18, py + 8, filled: true, h: 32, true) { self.sendToClaude(prompt, "ex:one") }
+                    let fw = chip(copied == "ex:one" ? sentMark() : label, pad + 18, py + 8, filled: true, h: 32, true) { self.sendToClaude(prompt, "ex:one") }
+                    if (it.status == "skip" || it.status == "skipped") && !it.na {
+                        let nsel = sc.task, nid = it.id
+                        chip("Not needed", pad + 18 + fw + 8, py + 8, h: 32, true) { self.queueSend("na", task: nsel, text: "", stage: "", item: nid); self.selected = nil }
+                    }
                 }
             }
             y += ch + 16
