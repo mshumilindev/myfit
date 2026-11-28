@@ -309,3 +309,22 @@ describe('stop hook: work in progress is never left idle', () => {
     expect(old.block).toBe(false);
   });
 });
+
+describe('stop hook: after cpd return to what was blocked on it', () => {
+  it('blocks the stop while a cpd-blocked item remains after a prod deploy', async () => {
+    const { decideStop } = await import('../devflow/core/wf-stop.mjs');
+    const now = 1_000_000_000_000;
+    const state: any = {
+      task: { id: 'T-1' },
+      items: [
+        { id: 'deploy-prod.1', status: 'done', stage: 'Deploy prod', doneAt: now - 1000 },
+        { id: 'V.47', status: 'blocked', needs: 'cpd', reason: 'later', stage: 'Development' },
+      ],
+    };
+    const d = decideStop({ state, mtimeMs: now, now });
+    expect(d.block).toBe(true);
+    expect(d.reason).toContain('V.47');
+    state.items[0].status = 'todo';
+    expect(decideStop({ state, mtimeMs: now, now }).reason).not.toContain('go back');
+  });
+});

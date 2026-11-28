@@ -1,6 +1,6 @@
 # SPO-639 W5: one click for the hosting part of `cpd`.
 #   1) wait for CI on the SHA to finish green (stops here if it is red);
-#   2) deploy to test (started at once, in parallel with CI, prod never starts before CI is green);
+#   2) deploy to test only after CI is green (owner rule 28.11.2026: CI first, then test, then prod);
 #   3) deploy to prod after CI is green AND test succeeded.
 # Functions/rules are NOT here: they go in batches of <=10 with a >=60 s pause (SPO-351, .claude/skills/cpd/SKILL.md).
 name: cpd (hosting)
@@ -57,7 +57,7 @@ jobs:
 
   test:
     name: Deploy hosting to test
-    needs: resolve
+    needs: [resolve, ci]
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:

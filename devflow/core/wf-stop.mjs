@@ -35,6 +35,27 @@ export function decideStop({ input = {}, state, mtimeMs, now = Date.now() }) {
       i.status === 'blocked' &&
       (i.needs === 'access' || (i.needs && !String(i.reason ?? '').trim())),
   );
+  // After a real deploy to prod (cpd finished) everything that was blocked "until cpd" is re-checked: the turn does not end
+  // while such an item sits blocked on a wait that no longer exists.
+  const deployed = state.items.some(
+    (i) => i.status === 'done' && stageBaseOf(guessStage(i)) === 'Deploy prod' && i.doneAt,
+  );
+  const afterCpd = deployed
+    ? state.items.filter(
+        (i) =>
+          i.status === 'blocked' &&
+          i.needs === 'cpd' &&
+          stageBaseOf(guessStage(i)) !== 'Deploy prod' &&
+          stageBaseOf(guessStage(i)) !== 'Deploy test' &&
+          stageBaseOf(guessStage(i)) !== 'CI',
+      )
+    : [];
+  if (open.length === 0 && afterCpd.length > 0) {
+    return {
+      block: true,
+      reason: `wf: cpd is done, so go back to what was blocked on it: ${afterCpd.map((i) => i.id).join(', ')}. For each: wf unblock <id>, do it, wf done <id> --evidence "<proof>"; if it still cannot move, say exactly why in wf block --reason.`,
+    };
+  }
   if (open.length === 0 && weak.length > 0) {
     return {
       block: true,
