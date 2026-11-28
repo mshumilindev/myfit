@@ -2,14 +2,14 @@ import Cocoa
 
 // devflow-widget-rev: 92
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 77
+let widgetRev = 78
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
 }
 
 struct Item { let id: String; let text: String; let status: String; let why: String; let evidence: String; let stage: String; let stale: Bool; var about = ""; var from = ""; var cid = ""; var na = false; var locked = false }
-struct Card { let task: String; let pct: Int; let done: Int; let total: Int; let eta: String; let now: String; let items: [Item]; let at: Double; let source: String; let branch: String; var title = ""; var blurb = ""; var nextKind = ""; var nextLabel = ""; var nextPrompt = ""; var nextNote = ""; var nextStage = ""; var doingList: [(String, String, String)] = []; var questions: [Question] = []; var chat = "" }
+struct Card { let task: String; let pct: Int; let done: Int; let total: Int; let eta: String; let now: String; let items: [Item]; let at: Double; let source: String; let branch: String; var title = ""; var blurb = ""; var nextKind = ""; var nextLabel = ""; var nextPrompt = ""; var nextNote = ""; var nextStage = ""; var doingList: [(String, String, String)] = []; var questions: [Question] = []; var chat = ""; var doingPct: [Int] = [] }
 struct Question { let id: String; let text: String; let status: String; var options: [String] = []; var answer = ""; var item = ""; var askedAt = 0.0 }
 func parseQuestions(_ v: Any?) -> [Question] {
     ((v as? [[String: Any]]) ?? []).map { Question(id: str($0["id"]), text: str($0["text"]), status: str($0["status"]), options: ((($0["options"]) as? [String]) ?? []), answer: str($0["answer"]), item: str($0["item"]), askedAt: (($0["askedAt"] as? NSNumber)?.doubleValue ?? 0)) }
@@ -253,7 +253,7 @@ func loadSnapshot() -> Snapshot {
             }
             snap.cards.append(Card(task: str(t["task"]), pct: num(t["pct"]), done: num(t["done"]), total: num(t["total"]),
                                    eta: str(t["eta"]), now: str(t["now"]), items: items, at: at, source: src, branch: str(t["branch"]), title: str(t["title"]), blurb: str(t["summary"]),
-                                   nextKind: str((t["next"] as? [String: Any])?["kind"]), nextLabel: str((t["next"] as? [String: Any])?["label"]), nextPrompt: str((t["next"] as? [String: Any])?["prompt"]), nextNote: str((t["next"] as? [String: Any])?["note"]), nextStage: str((t["next"] as? [String: Any])?["stage"]), doingList: ((t["doingCards"] as? [[String: Any]]) ?? []).map { (str($0["label"]), str($0["note"]), str($0["stage"])) }, questions: parseQuestions(t["questions"]), chat: str(t["chat"])))
+                                   nextKind: str((t["next"] as? [String: Any])?["kind"]), nextLabel: str((t["next"] as? [String: Any])?["label"]), nextPrompt: str((t["next"] as? [String: Any])?["prompt"]), nextNote: str((t["next"] as? [String: Any])?["note"]), nextStage: str((t["next"] as? [String: Any])?["stage"]), doingList: ((t["doingCards"] as? [[String: Any]]) ?? []).map { (str($0["label"]), str($0["note"]), str($0["stage"])) }, questions: parseQuestions(t["questions"]), chat: str(t["chat"]), doingPct: ((t["doingCards"] as? [[String: Any]]) ?? []).map { ($0["pct"] as? NSNumber)?.intValue ?? -1 }))
         }
         for b in (o["branches"] as? [[String: Any]]) ?? [] {
             let br = Branch(name: str(b["name"]), kind: str(b["kind"]), ahead: num(b["ahead"]), subject: str(b["subject"]), date: str(b["date"]), blurb: str(b["summary"]))
@@ -1695,8 +1695,20 @@ final class WidgetView: NSView {
                     let track = NSRect(x: ix, y: ty + 8, width: tw, height: 4)
                     NSColor.white.withAlphaComponent(darkTheme ? 0.14 : 0.10).setFill()
                     NSBezierPath(roundedRect: track, xRadius: 2, yRadius: 2).fill()
+                    // live bar: the step's own progress when the chat reports it (wf note <id> "…" --pct N), else the stage's share; a light sweep keeps it visibly alive
+                    let own: Int = cidx < c.doingPct.count ? c.doingPct[cidx] : -1
+                    let frac: CGFloat = own >= 0 ? CGFloat(own) / 100 : stageFrac
+                    let fw = max(4, track.width * frac)
                     kc.setFill()
-                    NSBezierPath(roundedRect: NSRect(x: track.minX, y: track.minY, width: max(4, track.width * stageFrac), height: 4), xRadius: 2, yRadius: 2).fill()
+                    NSBezierPath(roundedRect: NSRect(x: track.minX, y: track.minY, width: fw, height: 4), xRadius: 2, yRadius: 2).fill()
+                    let sweepW: CGFloat = min(48, fw)
+                    let phase = CGFloat((Date().timeIntervalSinceReferenceDate * 0.6).truncatingRemainder(dividingBy: 1))
+                    let sx = track.minX + (fw - sweepW) * phase
+                    NSGraphicsContext.saveGraphicsState()
+                    NSBezierPath(roundedRect: NSRect(x: track.minX, y: track.minY, width: fw, height: 4), xRadius: 2, yRadius: 2).addClip()
+                    NSColor.white.withAlphaComponent(0.38).setFill()
+                    NSBezierPath(roundedRect: NSRect(x: sx, y: track.minY, width: sweepW, height: 4), xRadius: 2, yRadius: 2).fill()
+                    NSGraphicsContext.restoreGraphicsState()
                 } else if showBtn {
                     chip(nc.0 == "cpd" ? nlabel : (copied == nkey ? sentMark() : "Start it"), ix, ty + 10, tint: kc, filled: true, h: 32, true) {
                         if nkind == "cpd" { self.runCpd() } else { self.sendToClaude(nprompt, nkey) }
@@ -1908,10 +1920,8 @@ final class WidgetView: NSView {
             let rerunN = c0.items.filter { $0.status == "done" && $0.stale }.count
             counters.append(("\(n("done")) done", "done"))
             if rerunN > 0 { counters.append(("\(rerunN) re-run", "rerun")) }
-            if n("doing") > 0 { counters.append(("\(n("doing")) in progress", "doing")) }
             if n("blocked") > 0 { counters.append(("\(n("blocked")) blocked", "blocked")) }
             if n("skipped") > 0 { counters.append(("\(n("skipped")) skipped", "skipped")) }
-            if n("todo") > 0 { counters.append(("\(n("todo")) to do", "todo")) }
         }
         let avail = w - 2 * pad
         // Summary on its own row (wraps when long); every button below it, in one row.
