@@ -305,6 +305,7 @@ export function publishedTasks(git) {
           id: b.id,
           status: STATUSES.includes(b.status) ? b.status : 'todo',
           text: b.text,
+          stale: b.stale === true,
         }));
         const prev = out.get(t.task);
         if (!prev || items.length >= prev.items.length)
@@ -412,11 +413,17 @@ export function collect({ root, stateDir, git, gh, linear = {}, now = Date.now()
     .map((id) => {
       const isWf = wf?.task?.id === id;
       const pub = published.get(id);
-      const items = isWf && Array.isArray(wf.items) ? wf.items : (pub?.items ?? []);
+      let items = isWf && Array.isArray(wf.items) ? wf.items : (pub?.items ?? []);
+      if (isWf) {
+        // Same verdict as the widget (it is published in the snapshot): outdated tests/CI/deploy are not progress.
+        const staleOf = new Map((pub?.items ?? []).map((/** @type {any} */ i) => [i.id, i.stale]));
+        items = items.map((/** @type {any} */ i) => ({ ...i, stale: staleOf.get(i.id) === true }));
+      }
       const counts = Object.fromEntries(
         STATUSES.map((s) => [s, items.filter((/** @type {any} */ i) => i.status === s).length]),
       );
-      const done = counts.done;
+      const rerun = items.filter((/** @type {any} */ i) => i.status === 'done' && i.stale).length;
+      const done = counts.done - rerun;
       const branch = [...ready.keys()].find((n) => taskOfBranch(n) === id) ?? pub?.branch ?? null;
       return {
         id,
@@ -424,6 +431,8 @@ export function collect({ root, stateDir, git, gh, linear = {}, now = Date.now()
         plan: {
           total: items.length,
           ...counts,
+          done,
+          rerun,
           pct: items.length ? Math.round((done / items.length) * 100) : 0,
         },
         items: items.map((/** @type {any} */ i) => ({

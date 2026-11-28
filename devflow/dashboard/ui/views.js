@@ -173,7 +173,12 @@ function overview(t) {
     h(
       'div',
       { class: 'kpis' },
-      kpi('Progress', `${t.plan.pct}`, `${t.plan.done} of ${t.plan.total} items`),
+      kpi(
+        'Progress',
+        `${t.plan.pct}`,
+        `${t.plan.done} of ${t.plan.total} items` +
+          (t.plan.rerun ? ` · ${t.plan.rerun} to re-run` : ''),
+      ),
       kpi('Doing', String(t.plan.doing), 'in work now'),
       kpi('To do', String(t.plan.todo), 'queued'),
       kpi('Waiting for me', String(t.plan.blocked), 'blocked items'),
@@ -477,7 +482,7 @@ function setup(snap) {
           s.widget,
           'bash devflow/native/install-widget.sh',
         ),
-        row('Health check', '', true, 'devflow doctor'),
+        row('Health check', 'run to verify', true, 'devflow doctor'),
       ),
     ),
   ];
