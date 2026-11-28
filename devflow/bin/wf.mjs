@@ -87,6 +87,7 @@ function withLock(dir, fn) {
 }
 
 const ROOT = resolve(process.env.CLAUDE_PROJECT_DIR ?? process.cwd());
+const defaultDir = () => process.env.WF_STATE_DIR ?? join(ROOT, '.claude/state');
 
 export function parseArgs(argv) {
   const positional = [];
@@ -212,10 +213,7 @@ function apply(dir, event, args) {
   return { code: 0, out: renderStatus(next) };
 }
 
-export function run(
-  argv,
-  { dir = process.env.WF_STATE_DIR ?? join(ROOT, '.claude/state'), now = Date.now() } = {},
-) {
+export function run(argv, { dir = defaultDir(), now = Date.now() } = {}) {
   const [cmd, ...restArgs] = argv;
   if (cmd === 'report') {
     const state = load(join(dir, 'wf.json'));
@@ -261,6 +259,21 @@ function publishInBackground(cmd) {
   } catch {
     /* publishing is best effort */
   }
+}
+
+/** Downstream stages every task must show from the start until it is fully closed (never vanish from the progress). */
+export const PIPELINE_SEED = [
+  ['tests.1', 'Tests', 'Run the affected tests green on the final code'],
+  ['ci.1', 'CI', 'CI green on the pushed commit (quality, smoke, layout)'],
+  ['deploy-test.1', 'Deploy test', 'Deploy to the test environment and check it live'],
+  ['deploy-prod.1', 'Deploy prod', 'Deploy to prod after green CI and a good test deploy'],
+];
+export function seedPipeline(dir = defaultDir()) {
+  const state = load(join(dir, 'wf.json'));
+  const have = new Set((state?.items ?? []).map((i) => i.id));
+  for (const [id, stage, text] of PIPELINE_SEED)
+    if (!have.has(id))
+      run(['add', id, '--kind', 'step', '--stage', stage, '--text', text], { dir });
 }
 
 function git(args, cwd = ROOT) {
@@ -313,6 +326,7 @@ if (process.argv[1] && basename(process.argv[1]) === 'wf.mjs') {
     process.exit(note.includes('could not') ? 2 : 0);
   }
   const { code, out } = run(argv);
+  if (code === 0 && ['start', 'also'].includes(argv[0])) seedPipeline();
   const bnote = code === 0 ? branchStep(argv) : '';
   if (bnote) console.log(bnote);
   if (code === 0) publishInBackground(process.argv[2]);

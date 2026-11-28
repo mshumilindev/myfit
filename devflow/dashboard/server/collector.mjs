@@ -502,7 +502,7 @@ export function collect({ root, stateDir, git, gh, linear = {}, now = Date.now()
         items = items.map((/** @type {any} */ i) => ({
           ...i,
           stale: meta.get(i.id)?.stale === true,
-          stage: meta.get(i.id)?.stage ?? '',
+          stage: i.stage || meta.get(i.id)?.stage || '',
         }));
       }
       const counts = Object.fromEntries(

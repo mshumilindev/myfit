@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 53
+// devflow-widget-rev: 54
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 53
+let widgetRev = 54
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -177,6 +177,7 @@ func signApp(_ exe: String) {
     _ = runTool("/usr/bin/codesign", ["-f", "-s", ident, "-i", "dev.devflow.progresswidget", app])
 }
 
+let cpdInfo = "cpd = commit + push + deploy. You say the word; Claude runs the local checks, pushes to main, waits for green CI, deploys to the test site and then to prod, and verifies it live. Nothing is pushed or deployed without it."
 func runTool(_ path: String, _ args: [String]) -> Int32 {
     let p = Process()
     p.executableURL = URL(fileURLWithPath: path)
@@ -479,6 +480,12 @@ final class WidgetView: NSView {
         }
     }
 
+    // "Run cpd": the word cannot be typed for you, so it is copied and the Claude app is brought forward: paste (\u{2318}V) and send.
+    func runCpd() {
+        copyText("cpd", "cpd")
+        toast = "cpd copied \u{2014} paste it in the Claude chat and send"
+        _ = runTool("/usr/bin/open", ["-a", "Claude"])
+    }
     func copyText(_ s: String, _ label: String) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(s, forType: .string)
@@ -578,7 +585,8 @@ final class WidgetView: NSView {
                 pill(copied == "lin:" + c.task ? "Copied \u{2713} paste in chat" : "Load from Linear", pad, y, active: copied == "lin:" + c.task, draw) { self.copyText(lp, "lin:" + c.task) }
                 y += 30
                 let order = ["Spike", "Design", "Risk", "Plan", "Development", "Tests", "CI", "Deploy test", "Deploy prod", "Legal"]
-                var groups = order.filter { g in c.items.contains { ($0.stage.isEmpty ? "Development" : $0.stage) == g } }
+                let always: Set<String> = ["Spike", "Design", "Risk", "Plan", "Development", "Tests", "CI", "Deploy test", "Deploy prod"]
+                var groups = order.filter { g in always.contains(g) || c.items.contains { ($0.stage.isEmpty ? "Development" : $0.stage) == g } }
                 for it in c.items { let g = it.stage.isEmpty ? "Development" : it.stage; if !groups.contains(g) { groups.append(g) } }
                 for g in groups {
                     let its = c.items.filter { ($0.stage.isEmpty ? "Development" : $0.stage) == g }
@@ -586,6 +594,7 @@ final class WidgetView: NSView {
                     text(g, pad, y, 10.5, true, 0.6, draw)
                     text("\(gd)/\(its.count)", 0, y, 10.5, false, 0.5, draw, right: w - pad)
                     y += 16
+                    if its.isEmpty { text("not planned yet", pad, y, 10, false, 0.4, draw); y += sq + gap + 6; continue }
                     var bx = pad
                     for it in its {
                         if bx + sq > w - pad { bx = pad; y += sq + gap }
@@ -768,13 +777,14 @@ final class WidgetView: NSView {
                     y += 8
                 }
             }
+            if snap.branches.contains(where: { $0.kind == "cpd" }) { y += wrapped(cpdInfo, pad, y, w - 2 * pad, 10.5, 0.6, draw) + 8 }
             for b in snap.branches where b.kind == "cpd" {
                 any = true
                 text(b.name, pad, y, 12, true, 0.95, draw)
                 text("ready for cpd", 0, y + 1, 11, true, 0.9, draw, right: w - pad, c: color("doing"))
                 y += 18
                 if !b.subject.isEmpty { y += wrapped(b.subject, pad, y, w - 2 * pad, 11, 0.6, draw) }
-                pill("Copy \u{201C}cpd\u{201D}", pad, y, active: false, draw) { self.copyText("cpd", "cpd") }
+                pill("Run cpd", pad, y, active: false, draw) { self.runCpd() }
                 y += 38
             }
             if !any { text("Nothing is waiting on you", pad, y, 12, false, 0.6, draw); y += 24 }
@@ -817,6 +827,7 @@ final class WidgetView: NSView {
             }
         } else {
             let rows = snap.branches.filter { $0.kind == "cpd" }
+            y += wrapped(cpdInfo, pad, y, w - 2 * pad, 10.5, 0.6, draw) + 8
             for b in rows {
                 text(b.name, pad, y, 12, true, 0.95, draw)
                 text("\(b.ahead) commit\(b.ahead == 1 ? "" : "s") \u{00B7} \(branchAge(b))", 0, y + 1, 11, true, 0.9, draw, right: w - pad, c: branchColor(b))
@@ -826,7 +837,7 @@ final class WidgetView: NSView {
             }
             if rows.isEmpty { text("Nothing waiting for cpd", pad, y, 12, false, 0.6, draw); y += 24 }
             else {
-                pill("Copy \u{201C}cpd\u{201D}", pad, y, active: false, draw) { self.copyText("cpd", "cpd") }
+                pill("Run cpd", pad, y, active: false, draw) { self.runCpd() }
                 y += 30
             }
         }

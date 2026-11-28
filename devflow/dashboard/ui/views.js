@@ -199,6 +199,77 @@ function chapters(t) {
   );
 }
 
+const CPD_INFO =
+  'cpd = commit + push + deploy. You say the word; Claude runs the local checks, pushes to main, waits for green CI, deploys to the test site and then to prod, and verifies it live. Nothing is pushed or deployed without it.';
+const STAGES = [
+  'Spike',
+  'Design',
+  'Risk',
+  'Plan',
+  'Development',
+  'Tests',
+  'CI',
+  'Deploy test',
+  'Deploy prod',
+];
+
+/** Every stage of the work, always (empty ones visible), until the task is fully closed. */
+function stageStrip(t) {
+  const order = [
+    ...STAGES,
+    ...new Set(t.items.map((i) => i.stage).filter((g) => g && !STAGES.includes(g))),
+  ];
+  return h(
+    'div',
+    { class: 'tbl' },
+    order.map((g) => {
+      const its = t.items.filter((i) => (i.stage || 'Development') === g);
+      const count = (k) => its.filter((i) => i.status === k && !(k === 'done' && i.stale)).length;
+      const todo =
+        its.length - count('done') - count('doing') - count('blocked') - count('skipped');
+      return h(
+        'div',
+        { class: 'row', style: 'grid-template-columns:110px minmax(0,1fr) 70px' },
+        h('span', null, g),
+        its.length
+          ? h(
+              'div',
+              { class: 'chap-stack', style: 'height:12px' },
+              [
+                ['done', count('done')],
+                ['doing', count('doing')],
+                ['blocked', count('blocked')],
+                ['skipped', count('skipped')],
+                ['todo', todo],
+              ]
+                .filter(([, n]) => n > 0)
+                .map(([k, n]) => h('i', { class: `cs-${k}`, style: `flex:${n} 1 0` })),
+            )
+          : h('span', { class: 't-m' }, 'not planned yet'),
+        h('span', { class: 't-mono' }, its.length ? `${count('done')}/${its.length}` : '0/0'),
+      );
+    }),
+  );
+}
+
+/** What cpd is plus the button that puts the word on the clipboard (the dashboard itself never runs anything). */
+const cpdBox = () =>
+  card(
+    'What is cpd?',
+    'the only way anything is pushed or deployed',
+    h('p', { class: 't-m' }, CPD_INFO),
+    h(
+      'button',
+      { class: 'btn pri', on: { click: (e) => copyText('cpd', e.currentTarget, 'Run cpd') } },
+      'Run cpd',
+    ),
+    h(
+      'p',
+      { class: 't-m' },
+      'The dashboard is read-only: the button copies the word, paste it in the Claude chat and send.',
+    ),
+  );
+
 function overview(t) {
   return [
     h(
@@ -215,6 +286,7 @@ function overview(t) {
       kpi('Waiting for me', String(t.plan.blocked), 'blocked items'),
       kpi('Sessions', String(t.capture.sessions), 'recorded'),
     ),
+    card('Stages', 'from start to deploy, always shown', stageStrip(t)),
     card('Progress by section', `${t.plan.done}/${t.plan.total}`, chapters(t)),
     card(
       'Waiting for the owner',
@@ -874,6 +946,7 @@ export function branchesView(feed, snap, kind, selectKind) {
         ),
       ),
     ),
+    kind === 'cpd' ? cpdBox() : null,
     ...(list.length === 0
       ? [note('No branches here.')]
       : list.map((b) =>
@@ -990,6 +1063,7 @@ export function waitingView(snap, feed) {
     (feed?.prompts ?? []).find((p) => String(p.text).includes(task) && String(p.text).includes(id));
   return [
     h('div', { class: 'hd' }, h('h1', null, 'Waiting on me')),
+    cpd.length ? cpdBox() : null,
     blocked.length + cpd.length === 0 ? note('Nothing is waiting on you.') : null,
     ...blocked.map((i) =>
       card(
