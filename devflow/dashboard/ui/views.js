@@ -208,6 +208,7 @@ const STAGES = [
   'Plan',
   'Development',
   'Tests',
+  'Quality gate',
   'CI',
   'Deploy test',
   'Deploy prod',
@@ -993,6 +994,8 @@ const STAGE_PURPOSE = {
   Plan: 'Plan: the detailed plan the code follows.',
   Development: 'Build: the actual change.',
   Tests: 'Tests: proves it works and nothing broke.',
+  'Quality gate':
+    'Quality gate: every local check (lint, format, types, ratchets, audits, mutation).',
   CI: 'CI: the pipeline must be green.',
   'Deploy test': 'Deploy: to the test environment, then checked.',
   'Deploy prod': 'Deploy: to production after test is green.',

@@ -125,6 +125,7 @@ export const STAGE_CANON = [
   'Development',
   'Legal',
   'Tests',
+  'Quality gate',
   'CI',
   'Deploy test',
   'Deploy prod',
@@ -155,6 +156,7 @@ export function guessStage(i) {
     'deploy-test': 'Deploy test',
     'deploy-prod': 'Deploy prod',
     tests: 'Tests',
+    gate: 'Quality gate',
     spike: 'Spike',
     design: 'Design',
     risk: 'Risk',
@@ -182,7 +184,7 @@ export function guessStage(i) {
 }
 
 const CPD_BASES = new Set(['CI', 'Deploy test', 'Deploy prod']);
-const DOWNSTREAM_BASES = new Set(['Tests', 'CI', 'Deploy test', 'Deploy prod']);
+const DOWNSTREAM_BASES = new Set(['Tests', 'Quality gate', 'CI', 'Deploy test', 'Deploy prod']);
 /**
  * Downstream items (tests, CI, deploys) finished before a later non-downstream item was added no longer cover the whole
  * task: they must be proven again. Uses `item.doneAt` and `state.lastAdd`, both kept by the reducer.

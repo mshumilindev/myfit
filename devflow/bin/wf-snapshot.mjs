@@ -91,6 +91,8 @@ const STAGE_PURPOSE = {
   Plan: 'Plan step: the detailed development plan the code follows.',
   Development: 'Build step: the actual change, in small commits.',
   Tests: 'Test step: proves the change works and nothing that worked broke.',
+  'Quality gate':
+    'Quality gate step: every local check (lint, format, types, ratchets, audits, mutation) must be green before push.',
   CI: 'CI step: the pipeline on the pushed commit must be green.',
   'Deploy test': 'Deploy step: the build goes to the test environment and is checked there.',
   'Deploy prod': 'Deploy step: the build goes to production after test is green.',
@@ -119,7 +121,7 @@ export function aboutOf(i, stale) {
 }
 
 /** Stages that only prove older work: anything done there before a later `add` no longer covers the whole task. */
-const DOWNSTREAM = new Set(['Tests', 'CI', 'Deploy test', 'Deploy prod']);
+const DOWNSTREAM = new Set(['Tests', 'Quality gate', 'CI', 'Deploy test', 'Deploy prod']);
 
 /** Ids of downstream items that were finished before new (non-downstream) items were added. */
 export function staleIds(items, events) {
