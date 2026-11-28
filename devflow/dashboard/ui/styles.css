@@ -1242,6 +1242,18 @@ body {
   background: color-mix(in srgb, var(--lime) 6%, transparent);
 }
 @media (max-width: 720px) {
+  .top {
+    height: auto;
+    min-height: 56px;
+    padding: var(--s3) var(--s4);
+    position: static;
+  }
+  .tbl {
+    overflow-x: auto;
+  }
+  .tbl .row {
+    min-width: 640px;
+  }
   .mainc {
     padding: var(--s4) var(--s4) var(--s6);
   }
