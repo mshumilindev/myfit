@@ -180,9 +180,61 @@ describe('re-run of a finished item', () => {
     const core = await import('../devflow/core/wf-core.mjs');
     let st: any = core.emptyState();
     st = core.reduce(st, { type: 'start', ts: 1, task: 'T-1', title: 't' });
-    st = core.reduce(st, { type: 'add', ts: 2, item: 'a', kind: 'step', text: 'x', stage: 'Tests' });
+    st = core.reduce(st, {
+      type: 'add',
+      ts: 2,
+      item: 'a',
+      kind: 'step',
+      text: 'x',
+      stage: 'Tests',
+    });
     st = core.reduce(st, { type: 'done', ts: 3, item: 'a', evidence: 'first' });
     st = core.reduce(st, { type: 'done', ts: 4, item: 'a', evidence: 'second' });
     expect(st.items.find((i: any) => i.id === 'a').evidence).toBe('second');
+  });
+});
+
+describe('outdated tests are open work', () => {
+  it('nextItem returns a stale tests item once nothing else is open; stale CI waits for cpd', async () => {
+    const core = await import('../devflow/core/wf-core.mjs');
+    let st: any = core.emptyState();
+    st = core.reduce(st, { type: 'start', ts: 1, task: 'T-1', title: 't' });
+    st = core.reduce(st, {
+      type: 'add',
+      ts: 2,
+      item: 'tests.1',
+      kind: 'step',
+      text: 'x',
+      stage: 'Tests',
+    });
+    st = core.reduce(st, {
+      type: 'add',
+      ts: 3,
+      item: 'ci.1',
+      kind: 'step',
+      text: 'y',
+      stage: 'CI',
+    });
+    st = core.reduce(st, { type: 'done', ts: 4, item: 'tests.1', evidence: 'e' });
+    st = core.reduce(st, { type: 'done', ts: 5, item: 'ci.1', evidence: 'e' });
+    expect(core.nextItem(st)).toBeNull();
+    st = core.reduce(st, {
+      type: 'add',
+      ts: 6,
+      item: 'dev.1',
+      kind: 'step',
+      text: 'z',
+      stage: 'Development',
+    });
+    st = core.reduce(st, { type: 'done', ts: 7, item: 'dev.1', evidence: 'e' });
+    expect(
+      core
+        .staleItems(st)
+        .map((i: any) => i.id)
+        .sort(),
+    ).toEqual(['ci.1', 'tests.1']);
+    expect(core.nextItem(st)?.id).toBe('tests.1');
+    st = core.reduce(st, { type: 'done', ts: 8, item: 'tests.1', evidence: 'again' });
+    expect(core.nextItem(st)).toBeNull();
   });
 });

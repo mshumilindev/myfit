@@ -143,6 +143,60 @@ export function stageList(items) {
   };
   return [...first.keys()].sort((a, b) => rank(a) - rank(b) || first.get(a) - first.get(b));
 }
+/**
+ * Work category of an item. Order of trust: explicit `stage` (every new item gets one: `wf add` defaults to Development,
+ * downstream/design work passes --stage), then the id prefix (ci.1, deploy-test.2 ...), then a keyword guess that only
+ * exists for old items that were added before stages were explicit.
+ */
+export function guessStage(i) {
+  if (i.stage) return String(i.stage);
+  const byId = {
+    ci: 'CI',
+    'deploy-test': 'Deploy test',
+    'deploy-prod': 'Deploy prod',
+    tests: 'Tests',
+    spike: 'Spike',
+    design: 'Design',
+    risk: 'Risk',
+    plan: 'Plan',
+    legal: 'Legal',
+  };
+  const prefix = String(i.id ?? '')
+    .toLowerCase()
+    .split('.')[0];
+  if (byId[prefix]) return byId[prefix];
+  const t = `${i.text ?? ''}`.toLowerCase();
+  const rules = [
+    ['Deploy prod', /\bprod\b|production|release/],
+    ['Deploy test', /deploy|\bcpd\b|hosting/],
+    ['CI', /\bci\b|pipeline|workflow|lighthouse|semgrep|bundle budget/],
+    ['Spike', /spike|research/],
+    ['Design', /design|mockup|canvas|\bui\b|widget|dashboard screen/],
+    ['Risk', /risk|regression/],
+    ['Plan', /\bplan\b|spec\b/],
+    ['Tests', /\btests?\b|verify|verifier|calibrat|coverage|mutation/],
+    ['Legal', /legal|consent|policy|privacy/],
+  ];
+  for (const [name, re] of rules) if (re.test(t)) return name;
+  return 'Development';
+}
+
+const DOWNSTREAM_BASES = new Set(['Tests', 'CI', 'Deploy test', 'Deploy prod']);
+/**
+ * Downstream items (tests, CI, deploys) finished before a later non-downstream item was added no longer cover the whole
+ * task: they must be proven again. Uses `item.doneAt` and `state.lastAdd`, both kept by the reducer.
+ */
+export function staleItems(state) {
+  const last = state.lastAdd ?? 0;
+  if (!last) return [];
+  return state.items.filter(
+    (i) =>
+      i.status === 'done' &&
+      typeof i.doneAt === 'number' &&
+      i.doneAt < last &&
+      DOWNSTREAM_BASES.has(stageBaseOf(guessStage(i))),
+  );
+}
 const isOpen = (i) => i.status === 'todo' || i.status === 'doing';
 /** The earliest category with an open item that comes before `item`'s category, or null. */
 export function blockingStage(items, item) {
@@ -163,7 +217,9 @@ export function nextItem(state) {
     const todo = state.items.filter((i) => stageNameOf(i) === st && i.status === 'todo');
     if (todo.length) return orderTodo(todo)[0];
   }
-  return null;
+  // everything new is done: what is left is proving the downstream work again (outdated tests, CI, deploys)
+  // (CI and deploys are proven by `cpd`, the owner's word, so only tests are re-run by the chat itself)
+  return staleItems(state).find((i) => stageBaseOf(guessStage(i)) === 'Tests') ?? null;
 }
 
 /**
@@ -283,6 +339,8 @@ export function reduce(state, event) {
         ...(event.verify ? { verify: true } : {}),
         ...(event.stage ? { stage: String(event.stage).slice(0, 40) } : {}),
       });
+      if (!DOWNSTREAM_BASES.has(stageBaseOf(guessStage(next.items[next.items.length - 1]))))
+        next.lastAdd = Math.max(next.lastAdd ?? 0, event.ts);
       return next;
     case 'doing': {
       const item = findItem(next, event.item);
@@ -303,6 +361,7 @@ export function reduce(state, event) {
         );
       }
       item.status = 'done';
+      item.doneAt = event.ts;
       item.evidence = event.evidence;
       next.stall = 0;
       // The last open item of a category closed: the one moment a pause is allowed (the stop hook reads this).
@@ -355,6 +414,7 @@ export function reduce(state, event) {
         from: 'owner',
         clientId: event.clientId,
       });
+      next.lastAdd = Math.max(next.lastAdd ?? 0, event.ts);
       return next;
     }
     case 'qedit': {
@@ -450,7 +510,6 @@ export function renderStatus(state) {
   if (!state.task) return 'wf: немає активної задачі (wf start <id>)';
   const { done, total, pct, left } = progress(state);
   const doing = state.items.filter((i) => i.status === 'doing');
-  const todo = orderTodo(state.items.filter((i) => i.status === 'todo'));
   const blocked = state.items.filter((i) => i.status === 'blocked');
   const withEvidence = state.items.filter((i) => i.status === 'done' && i.evidence).length;
   const line = (label, list) => `${label}${list.map((i) => i.id).join(', ') || '—'}`;
@@ -476,10 +535,10 @@ export function renderStatus(state) {
       '! немає короткого опису для віджета: wf summary <текст> (≤120 символів, англійською)',
     );
   }
-  if (todo.length + doing.length > 0) {
-    const nx = nextItem(state);
+  const nx = nextItem(state);
+  if (nx) {
     out.push(
-      `ДІЯ: роби ${nx.id} (${stageNameOf(nx)}) зараз і далі по порядку, поки категорія не закрита; пауза лише між категоріями; не питай дозволу (wf done --evidence)`,
+      `ДІЯ: роби ${nx.id} (${stageNameOf(nx)}) зараз і далі по порядку, поки категорія не закрита; пауза лише між категоріями; не питай дозволу (wf done --evidence)${nx.status === 'done' ? ' · це повторний прогін: тести застаріли після нових пунктів' : ''}`,
     );
   }
   if ((state.stall ?? 0) >= STALL_AFTER) {

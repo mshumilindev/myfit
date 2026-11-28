@@ -9,7 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import process from 'node:process';
-import { cleanSummary, stageList, stageBaseOf } from '../core/wf-core.mjs';
+import { cleanSummary, stageList, stageBaseOf, guessStage } from '../core/wf-core.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CONFIG = JSON.parse(readFileSync(join(HERE, '..', 'devflow.config.json'), 'utf8'));
@@ -315,43 +315,7 @@ const git = (root, args) => {
   }
 };
 
-/**
- * Work category of an item. Order of trust: explicit `stage` (every new item gets one: `wf add` defaults to Development,
- * downstream/design work passes --stage), then the id prefix (ci.1, deploy-test.2 ...), then a keyword guess that only
- * exists for old items that were added before stages were explicit.
- */
-export function stageOf(i) {
-  if (i.stage) return String(i.stage);
-  const byId = {
-    ci: 'CI',
-    'deploy-test': 'Deploy test',
-    'deploy-prod': 'Deploy prod',
-    tests: 'Tests',
-    spike: 'Spike',
-    design: 'Design',
-    risk: 'Risk',
-    plan: 'Plan',
-    legal: 'Legal',
-  };
-  const prefix = String(i.id ?? '')
-    .toLowerCase()
-    .split('.')[0];
-  if (byId[prefix]) return byId[prefix];
-  const t = `${i.text ?? ''}`.toLowerCase();
-  const rules = [
-    ['Deploy prod', /\bprod\b|production|release/],
-    ['Deploy test', /deploy|\bcpd\b|hosting/],
-    ['CI', /\bci\b|pipeline|workflow|lighthouse|semgrep|bundle budget/],
-    ['Spike', /spike|research/],
-    ['Design', /design|mockup|canvas|\bui\b|widget|dashboard screen/],
-    ['Risk', /risk|regression/],
-    ['Plan', /\bplan\b|spec\b/],
-    ['Tests', /\btests?\b|verify|verifier|calibrat|coverage|mutation/],
-    ['Legal', /legal|consent|policy|privacy/],
-  ];
-  for (const [name, re] of rules) if (re.test(t)) return name;
-  return 'Development';
-}
+export const stageOf = guessStage;
 
 /** Linear status per task id, cached in the state dir (`linear-status.json`); missing file means "unknown". */
 export function linearCache(root) {

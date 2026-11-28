@@ -4,7 +4,7 @@
  * (a stale state from another day never traps an unrelated chat), and this is not already a hook-forced continuation
  * (`stop_hook_active`, which prevents endless loops; the external loop re-enters instead).
  */
-import { nextItem, stageNameOf } from './wf-core.mjs';
+import { nextItem, staleItems, stageBaseOf, guessStage, stageNameOf } from './wf-core.mjs';
 
 export const FRESH_MS = 6 * 60 * 60 * 1000;
 
@@ -14,7 +14,11 @@ export function decideStop({ input = {}, state, mtimeMs, now = Date.now() }) {
     return { block: false, reason: 'no active task' };
   if (typeof mtimeMs === 'number' && now - mtimeMs > FRESH_MS)
     return { block: false, reason: 'stale state' };
-  const open = state.items.filter((i) => i.status === 'todo' || i.status === 'doing');
+  const open = [
+    ...state.items.filter((i) => i.status === 'todo' || i.status === 'doing'),
+    // outdated tests are open work too (CI and deploys wait for the owner's cpd instead)
+    ...staleItems(state).filter((i) => stageBaseOf(guessStage(i)) === 'Tests'),
+  ];
   // A blocker only the tools can lift (`access`) or one with no stated reason is not a real wait for the owner
   // (CLAUDE.md «Без підтверджень»): re-check it, lift it and finish the item before the turn may end.
   const weak = state.items.filter(
