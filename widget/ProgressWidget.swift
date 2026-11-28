@@ -1,6 +1,6 @@
 import Cocoa
 
-// devflow-widget-rev: 66
+// devflow-widget-rev: 67
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
 let widgetRev = 61
 func revOf(_ src: String) -> Int {
@@ -557,7 +557,7 @@ final class WidgetView: NSView {
 
     /// Next step of the task a branch belongs to, with the button that copies its prompt (or the cpd word). Returns the height used.
     func nextRow(for b: Branch, _ w: CGFloat, _ y: CGFloat, _ draw: Bool) -> CGFloat {
-        let pad: CGFloat = 16
+        let pad: CGFloat = 20
         guard let c = snap.cards.first(where: { !$0.nextLabel.isEmpty && b.name.lowercased().contains($0.task.lowercased()) }) else { return 0 }
         let h = wrapped("Next \u{00B7} " + c.nextLabel, pad, y, w - 2 * pad, 10.5, 0.8, draw)
         let key = "next:" + b.name
@@ -605,7 +605,7 @@ final class WidgetView: NSView {
 
     func render(_ w: CGFloat, _ draw: Bool) -> CGFloat {
         if draw { hits = []; squares = [] }
-        let pad: CGFloat = 16, sq: CGFloat = 12, gap: CGFloat = 4
+        let pad: CGFloat = 20, sq: CGFloat = 12, gap: CGFloat = 4
         var y: CGFloat = 12
         if collapsed {
             if let c = cur {
@@ -645,7 +645,7 @@ final class WidgetView: NSView {
         if clones.count > 1 {
             var px = pad
             for c in clones {
-                px += pill(projectLabel(c), px, y, active: c == repo, draw) { self.switchProject(c) } + 6
+                px += pill(projectLabel(c), px, y, active: c == repo, draw) { self.switchProject(c) } + 8
             }
             y += 34
         }
@@ -656,7 +656,7 @@ final class WidgetView: NSView {
         for (label, id) in primary {
             let pw = pillWidth(label)
             if x + pw > w - pad && x > pad { x = pad; y += 34 }
-            x += pill(label, x, y, active: tab == id, draw) { self.tab = id; self.moreOpen = false; self.onChange() } + 6
+            x += pill(label, x, y, active: tab == id, draw) { self.tab = id; self.moreOpen = false; self.onChange() } + 8
         }
         let moreOn = moreOpen || tab == 3 || tab == 4
         let mw = pillWidth("More \u{2304}")
@@ -665,7 +665,7 @@ final class WidgetView: NSView {
         y += 34
         if moreOn {
             var mx = pad
-            mx += pill("Pipeline", mx, y, active: tab == 3, draw) { self.tab = 3; self.onChange() } + 6
+            mx += pill("Pipeline", mx, y, active: tab == 3, draw) { self.tab = 3; self.onChange() } + 8
             _ = pill("Old \(oldN)", mx, y, active: tab == 4, draw) { self.tab = 4; self.onChange() }
             y += 34
         }
@@ -896,7 +896,7 @@ final class WidgetView: NSView {
                 let bc = branchColor(b)
                 if draw {
                     ov(0.07).setFill()
-                    NSBezierPath(roundedRect: NSRect(x: pad - 4, y: y, width: w - 2 * pad + 8, height: cardH), xRadius: 10, yRadius: 10).fill()
+                    NSBezierPath(roundedRect: NSRect(x: pad - 4, y: y, width: w - 2 * pad + 8, height: cardH), xRadius: 16, yRadius: 16).fill()
                     bc.setFill()
                     NSBezierPath(roundedRect: NSRect(x: pad - 4, y: y + 8, width: 3, height: cardH - 16), xRadius: 1.5, yRadius: 1.5).fill()
                 }
@@ -939,7 +939,7 @@ final class WidgetView: NSView {
                     let cardH = 12 + 18 + whyH + txtH + (pr != nil ? 34 : 0) + 10
                     if draw {
                         ov(0.07).setFill()
-                        NSBezierPath(roundedRect: NSRect(x: pad - 4, y: y, width: w - 2 * pad + 8, height: cardH), xRadius: 12, yRadius: 12).fill()
+                        NSBezierPath(roundedRect: NSRect(x: pad - 4, y: y, width: w - 2 * pad + 8, height: cardH), xRadius: 16, yRadius: 16).fill()
                         color("blocked").setFill()
                         NSBezierPath(roundedRect: NSRect(x: pad - 4, y: y + 10, width: 3, height: cardH - 20), xRadius: 1.5, yRadius: 1.5).fill()
                     }
@@ -1016,7 +1016,7 @@ final class WidgetView: NSView {
                 if draw {
                     hits.append(Hit(rect: NSRect(x: pad - 4, y: rowTop, width: w - 2 * pad + 8, height: rowH), action: target))
                     ov(0.07).setFill()
-                    NSBezierPath(roundedRect: NSRect(x: pad - 4, y: rowTop, width: w - 2 * pad + 8, height: rowH), xRadius: 14, yRadius: 14).fill()
+                    NSBezierPath(roundedRect: NSRect(x: pad - 4, y: rowTop, width: w - 2 * pad + 8, height: rowH), xRadius: 16, yRadius: 16).fill()
                     if st == "blocked" {
                         color(st).setFill()
                         NSBezierPath(roundedRect: NSRect(x: pad - 4, y: rowTop + 10, width: 3, height: rowH - 20), xRadius: 1.5, yRadius: 1.5).fill()
@@ -1102,11 +1102,11 @@ final class WidgetView: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 18, yRadius: 18)
+        let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.75, dy: 0.75), xRadius: 22, yRadius: 22)
         let deep = darkTheme ? NSColor(calibratedRed: 0.10, green: 0.04, blue: 0.22, alpha: 1) : NSColor(calibratedRed: 1.0, green: 0.94, blue: 0.84, alpha: 0.98)
         if let g = NSGradient(starting: panelBg(), ending: deep) { g.draw(in: path, angle: 90) } else { panelBg().setFill(); path.fill() }
         accent().withAlphaComponent(0.9).setStroke()
-        path.lineWidth = 2
+        path.lineWidth = 1.5
         path.stroke()
         NSGraphicsContext.current?.cgContext.translateBy(x: 0, y: -scrollY)
         contentHeight = render(bounds.width, true)
