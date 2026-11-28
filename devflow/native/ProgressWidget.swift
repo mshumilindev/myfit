@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 55
+// devflow-widget-rev: 56
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 55
+let widgetRev = 56
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -190,7 +190,8 @@ func runTool(_ path: String, _ args: [String]) -> Int32 {
     let d = err.fileHandleForReading.readDataToEndOfFile()
     p.waitUntilExit()
     let t = String(data: d, encoding: .utf8) ?? ""
-    lastToolError = t.split(separator: "\n").first(where: { $0.contains("error") }).map(String.init) ?? String(t.prefix(160))
+    let first = t.split(separator: "\n").first(where: { $0.contains("error") }).map(String.init) ?? String(t.prefix(160))
+    lastToolError = first.replacingOccurrences(of: widgetDir + "/", with: "")
     return p.terminationStatus
 }
 
@@ -483,11 +484,17 @@ final class WidgetView: NSView {
 
     /// Next step of the task a branch belongs to, with the button that copies its prompt (or the cpd word). Returns the height used.
     func nextRow(for b: Branch, _ w: CGFloat, _ y: CGFloat, _ draw: Bool) -> CGFloat {
+        let pad: CGFloat = 14
         guard let c = snap.cards.first(where: { !$0.nextLabel.isEmpty && b.name.lowercased().contains($0.task.lowercased()) }) else { return 0 }
         let h = wrapped("Next \u{00B7} " + c.nextLabel, pad, y, w - 2 * pad, 10.5, 0.8, draw)
         let key = "next:" + b.name
-        pill(c.nextKind == "cpd" ? "Run cpd" : (copied == key ? "Copied \u{2713}" : "Copy next-step prompt"), pad, y + h, active: copied == key, draw) {
-            if c.nextKind == "cpd" { self.runCpd() } else { self.copyText(c.nextPrompt, key) }
+        let isCopied = copied == key
+        var label = "Copy next-step prompt"
+        if c.nextKind == "cpd" { label = "Run cpd" } else if isCopied { label = "Copied \u{2713}" }
+        let kind = c.nextKind
+        let prompt = c.nextPrompt
+        pill(label, pad, y + h, active: isCopied, draw) {
+            if kind == "cpd" { self.runCpd() } else { self.copyText(prompt, key) }
         }
         return h + 34
     }
@@ -599,8 +606,14 @@ final class WidgetView: NSView {
                 if !c.nextLabel.isEmpty {
                     text("NEXT STEP", pad, y, 10.5, true, 0.6, draw); y += 16
                     y += wrapped(c.nextLabel, pad, y, w - 2 * pad, 12, 0.95, draw) + 4
-                    pill(c.nextKind == "cpd" ? "Run cpd" : (copied == "next:" + c.task ? "Copied \u{2713} paste in chat" : "Copy next-step prompt"), pad, y, active: copied == "next:" + c.task, draw) {
-                        if c.nextKind == "cpd" { self.runCpd() } else { self.copyText(c.nextPrompt, "next:" + c.task) }
+                    let nkey = "next:" + c.task
+                    let nCopied = copied == nkey
+                    var nlabel = "Copy next-step prompt"
+                    if c.nextKind == "cpd" { nlabel = "Run cpd" } else if nCopied { nlabel = "Copied \u{2713} paste in chat" }
+                    let nkind = c.nextKind
+                    let nprompt = c.nextPrompt
+                    pill(nlabel, pad, y, active: nCopied, draw) {
+                        if nkind == "cpd" { self.runCpd() } else { self.copyText(nprompt, nkey) }
                     }
                     y += 38
                 }
@@ -864,7 +877,7 @@ final class WidgetView: NSView {
                 y += 30
             }
         }
-        if updateStatus.contains("failed") { text(String(updateStatus.prefix(60)), pad, y + 4, 9.5, true, 0.9, draw, c: color("blocked")) }
+        if updateStatus.contains("failed") { y += wrapped(String(updateStatus.prefix(240)), pad, y + 4, w - 2 * pad, 9.5, 0.9, draw, c: color("blocked")) + 4 }
         let dw = pill(darkTheme ? "\u{2600} Day" : "\u{263E} Night", 0, y, active: false, right: w - pad, draw) {
             darkTheme.toggle()
             UserDefaults.standard.set(darkTheme, forKey: "devflow.dark")
