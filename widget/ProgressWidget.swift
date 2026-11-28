@@ -1,6 +1,6 @@
 import Cocoa
 
-// devflow-widget-rev: 86
+// devflow-widget-rev: 87
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
 let widgetRev = 61
 func revOf(_ src: String) -> Int {
@@ -1381,7 +1381,8 @@ final class WidgetView: NSView {
                 ip.lineWidth = 1
                 ip.stroke()
                 let ch: CGFloat = innerH
-                let cy: CGFloat = y + 16 + (ch - (17 + th)) / 2
+                // centre title + note together (the note used to push the block below the card)
+                let cy: CGFloat = y + 16 + (ch - (17 + th + (tn > 0 ? 6 + tn : 0))) / 2
                 caps(c.nextKind == "doing" ? "IN PROGRESS" : "NEXT STEP", pad + 18, cy, 10.5, 0.1, 1, true, c: nextCap())
                 _ = wrapped(c.nextLabel, pad + 18, cy + 17, tw, 14, 1, true, bold: true)
                 if tn > 0 { _ = wrapped(c.nextNote, pad + 18, cy + 17 + th + 6, tw, 12, 0.7, true) }
