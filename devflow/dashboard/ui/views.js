@@ -272,9 +272,160 @@ const cpdBox = () =>
     h(
       'p',
       { class: 't-m' },
-      'The dashboard is read-only: the button copies the word, paste it in the Claude chat and send.',
+      'The button copies the word, paste it in the Claude chat and send. The dashboard only writes the owner queue.',
     ),
   );
+
+const QUEUE_STAGES = [
+  'Development \u00B7 Queue',
+  'Spike',
+  'Design',
+  'Risk',
+  'Plan',
+  'Legal',
+  'Tests',
+];
+const STAGE_RANK = ['Spike', 'Design', 'Risk', 'Plan', 'Development', 'Legal', 'Tests'];
+
+/** Sends one queue operation to the local server (it writes the inbox on the state branch); resolves true when accepted. */
+async function sendQueue(body) {
+  try {
+    const r = await fetch('/api/queue', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    return r.ok;
+  } catch {
+    return false;
+  }
+}
+
+/** The owner's queue for a task: same actions as the widget (add, edit, move, up, cancel) and "Run queue" by flow order. */
+export function queueCard(t) {
+  const mine = (t.items ?? []).filter((i) => i.from === 'owner' && i.status === 'todo');
+  const rank = (i) => {
+    const base = String(i.stage || 'Development').split(' \u00B7 ')[0];
+    const at = STAGE_RANK.indexOf(base);
+    return at < 0 ? STAGE_RANK.indexOf('Development') : at;
+  };
+  const flow = [...mine].sort((a, b) => rank(a) - rank(b));
+  const status = h('span', { class: 't-m' }, '');
+  const say = (text) => (status.textContent = text);
+  const run = async (body, okText) => {
+    say('Sending\u2026');
+    say(
+      (await sendQueue({ ...body, task: t.id }))
+        ? okText
+        : 'Not sent: no connection to the state branch. Try again.',
+    );
+  };
+  const input = h('input', {
+    class: 'inp',
+    type: 'text',
+    maxlength: '300',
+    placeholder: 'Describe it in a line\u2026',
+    style: 'flex:1;min-width:220px',
+  });
+  const stage = h(
+    'select',
+    { class: 'inp' },
+    QUEUE_STAGES.map((st) => h('option', { value: st }, st)),
+  );
+  const add = () => {
+    const text = input.value.trim();
+    if (!text) return;
+    input.value = '';
+    run({ op: 'enqueue', text, stage: stage.value }, 'Added. It shows up here in a moment.');
+  };
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') add();
+  });
+  const runPrompt = `${t.id}: run the queue now. Run node scripts/wf.mjs runq (it starts the item that is first in the flow, not first in line), do it, prove it with wf done <id> --evidence "<command|file|link>", then run wf runq again until the queue is empty. Do not stop or ask for confirmation.`;
+  const row = (i) =>
+    h(
+      'div',
+      { class: 'row', style: 'grid-template-columns:60px 1fr auto;align-items:center;gap:10px' },
+      h('span', { class: 't-id' }, i.id),
+      h('span', null, i.text, h('span', { class: 't-m' }, `  \u00B7 ${i.stage || 'Development'}`)),
+      h(
+        'span',
+        { class: 'sub' },
+        h(
+          'button',
+          {
+            class: 'btn',
+            on: {
+              click: () => {
+                const text = window.prompt('Edit the queue item', i.text);
+                if (text && text.trim()) run({ op: 'edit', item: i.id, text }, 'Saved.');
+              },
+            },
+          },
+          'Edit',
+        ),
+        h(
+          'select',
+          {
+            class: 'inp',
+            title: 'Move to',
+            on: {
+              change: (e) => {
+                if (e.target.value)
+                  run({ op: 'move', item: i.id, stage: e.target.value }, 'Moved.');
+              },
+            },
+          },
+          h('option', { value: '' }, 'Move to\u2026'),
+          QUEUE_STAGES.map((st) => h('option', { value: st }, st)),
+        ),
+        h(
+          'button',
+          { class: 'btn', on: { click: () => run({ op: 'up', item: i.id }, 'Moved up.') } },
+          'Up',
+        ),
+        h(
+          'button',
+          { class: 'btn', on: { click: () => run({ op: 'cancel', item: i.id }, 'Cancelled.') } },
+          'Cancel',
+        ),
+      ),
+    );
+  return card(
+    'Queue',
+    mine.length ? `${mine.length} waiting` : 'empty',
+    h(
+      'div',
+      { class: 'sub' },
+      input,
+      stage,
+      h('button', { class: 'btn pri', on: { click: add } }, 'Add to queue'),
+    ),
+    status,
+    mine.length
+      ? h('div', { class: 'tbl' }, flow.map(row))
+      : note('Nothing queued. Items you add wait in line and never disturb the chat.'),
+    mine.length
+      ? h(
+          'div',
+          { class: 'sub' },
+          h(
+            'button',
+            {
+              class: 'btn pri',
+              on: { click: (e) => copyText(runPrompt, e.currentTarget, 'Run queue') },
+            },
+            'Run queue',
+          ),
+          h(
+            'span',
+            { class: 't-m' },
+            'Copies the prompt; the item first in the flow starts, not the first in line.',
+          ),
+        )
+      : null,
+  );
+}
 
 function overview(t) {
   return [
@@ -288,10 +439,16 @@ function overview(t) {
           (t.plan.rerun ? ` · ${t.plan.rerun} to re-run` : ''),
       ),
       kpi('Doing', String(t.plan.doing), 'in work now'),
-      kpi('To do', String(t.plan.todo), 'queued'),
+      kpi('To do', String(t.plan.todo), 'open items'),
+      kpi(
+        'Queued from you',
+        String((t.items ?? []).filter((i) => i.from === 'owner' && i.status === 'todo').length),
+        'waiting in line',
+      ),
       kpi('Waiting for me', String(t.plan.blocked), 'blocked items'),
       kpi('Sessions', String(t.capture.sessions), 'recorded'),
     ),
+    queueCard(t),
     card('Stages', 'from start to deploy, always shown', stageStrip(t)),
     card('Progress by section', `${t.plan.done}/${t.plan.total}`, chapters(t)),
     card(

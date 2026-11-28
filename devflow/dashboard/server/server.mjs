@@ -1,4 +1,4 @@
-/** SPO-639 (W17 B2): Dev Console HTTP server. Local-only, read-only; the data comes from an injected collector. */
+/** SPO-639 (W17 B2): Dev Console HTTP server. Local-only, read-only except the queue write; the data comes from an injected collector. */
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, resolve, sep } from 'node:path';
@@ -32,6 +32,7 @@ export function createDashServer({
   doc,
   linearIssue,
   widget,
+  queue,
   meta = {},
 }) {
   const root = resolve(uiRoot);
@@ -50,6 +51,21 @@ export function createDashServer({
     try {
       if (url.startsWith('/api/')) {
         const path = url.split('?')[0];
+        if (path === '/api/queue' && req.method === 'POST' && queue) {
+          let raw = '';
+          for await (const chunk of req) {
+            raw += chunk;
+            if (raw.length > 4000) return send(res, 413, JSON.stringify({ error: 'too-large' }));
+          }
+          let body = null;
+          try {
+            body = JSON.parse(raw);
+          } catch {
+            /* handled below */
+          }
+          const ok = body ? await queue(body) : false;
+          return send(res, ok ? 200 : 400, JSON.stringify({ ok }));
+        }
         if (path === '/api/health') return send(res, 200, JSON.stringify({ ok: true }));
         if (path === '/api/meta') return send(res, 200, JSON.stringify(meta));
         if (path === '/api/snapshot') return send(res, 200, JSON.stringify(await collect()));

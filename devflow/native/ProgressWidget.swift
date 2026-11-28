@@ -1,6 +1,6 @@
 import Cocoa
 
-// devflow-widget-rev: 79
+// devflow-widget-rev: 80
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
 let widgetRev = 61
 func revOf(_ src: String) -> Int {
@@ -1354,13 +1354,13 @@ final class WidgetView: NSView {
         // Queue: the owner's own to-do list for this task, reachable only from here and from the footer button.
         let qn = queueCount(c)
         caps("QUEUE", pad, y, 11, 0.08, 1, draw, c: nextCap())
-        text(qn > 0 ? "\(qn) waiting" : "empty", 0, y, 11.5, true, 0.55, draw, right: w - pad)
         y += 20
         if draw {
             let qr = NSRect(x: pad, y: y, width: w - 2 * pad, height: 44)
             surface(qr, 14, 0.10, 0.04)
             text("+", pad + 15, y + 11, 17, true, 1, true, c: nextCap())
-            text("Add to the queue\u{2026}", pad + 42, y + 15, 12.5, false, 0.55, true)
+            let atw = text("Add to the queue\u{2026}", pad + 42, y + 15, 12.5, false, 0.55, true)
+            if qn > 0 { text("\u{00B7} \(qn) waiting", pad + 42 + atw + 10, y + 15, 12.5, true, 0.9, true, c: nextCap()) }
             hits.append(Hit(rect: qr) { self.openComposer() })
             if !queuedItems(c).isEmpty {
                 let rkey = "runq:" + c.task

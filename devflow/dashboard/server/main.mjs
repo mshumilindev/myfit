@@ -7,6 +7,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { collect, isTaskId, readDoc, validateSnapshot, widgetFeed } from './collector.mjs';
 import { issueOf, linearOf, loadKey } from './linear.mjs';
+import { cleanOp, pushInbox } from './queue-push.mjs';
 import { createDashServer } from './server.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -82,6 +83,8 @@ const server = createDashServer({
   uiRoot: join(HERE, '../ui'),
   port: PORT,
   doc: (id, dir, name) => readDoc(ROOT, id, dir, name),
+  queue: (/** @type {any} */ body) =>
+    pushInbox({ root: ROOT, branch: stateBranch, op: cleanOp(body) }),
   widget: () => {
     refreshPublished();
     return widgetFeed(git);

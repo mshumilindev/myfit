@@ -1300,3 +1300,16 @@ body {
   line-height: 1.35;
   margin: var(--s1) 0 var(--s2);
 }
+
+.inp {
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line2);
+  background: var(--panel2);
+  color: var(--tx);
+  font-size: 13px;
+}
+.inp:focus {
+  outline: 2px solid var(--lime);
+  outline-offset: 1px;
+}
