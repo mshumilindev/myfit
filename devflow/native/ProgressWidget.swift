@@ -1,6 +1,6 @@
 import Cocoa
 
-// devflow-widget-rev: 62
+// devflow-widget-rev: 63
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
 let widgetRev = 61
 func revOf(_ src: String) -> Int {
@@ -475,6 +475,7 @@ final class WidgetView: NSView {
     var snap = Snapshot()
     var note = ""
     var tab = 0
+    var moreOpen = false
     var cardIdx = 0
     var followed = ""
     var hovering = false
@@ -523,11 +524,11 @@ final class WidgetView: NSView {
     func pill(_ label: String, _ x: CGFloat, _ y: CGFloat, active: Bool, right: CGFloat? = nil, _ draw: Bool, _ action: @escaping () -> Void) -> CGFloat {
         let w = text(label, 0, 0, 11, active, 1, false) + 22
         let px = right != nil ? right! - w : x
-        let r = NSRect(x: px, y: y, width: w, height: 26)
+        let r = NSRect(x: px, y: y, width: w, height: 28)
         if draw {
             (active ? ov(0.18) : ov(0.08)).setFill()
-            NSBezierPath(roundedRect: r, xRadius: 13, yRadius: 13).fill()
-            text(label, px + 11, y + 6, 11, active, active ? 1 : 0.75, true)
+            NSBezierPath(roundedRect: r, xRadius: 14, yRadius: 14).fill()
+            text(label, px + 11, y + 7, 11, active, active ? 1 : 0.75, true)
             hits.append(Hit(rect: r, action: action))
         }
         return w
@@ -629,32 +630,41 @@ final class WidgetView: NSView {
         } else {
             text(pname, pad, y + 1, 16, true, 1, draw)
         }
-        y += 32
+        // Dashboard button shares the header row with the logo (approved design).
+        let dash = snap.dashboard
+        pill("Dashboard \u{2197}", 0, 8, active: false, right: w - pad, draw) {
+            if let u = URL(string: dash), !dash.isEmpty {
+                openDashboard(u, { msg in self.showToast(msg) }, { msg, p in self.showProgress(msg, p) })
+            }
+        }
+        y += 38
         if clones.count > 1 {
             var px = pad
             for c in clones {
                 px += pill(projectLabel(c), px, y, active: c == repo, draw) { self.switchProject(c) } + 6
             }
-            y += 32
+            y += 34
         }
-        var x = pad
-        x += pill("Tasks", x, y, active: tab == 0, draw) { self.tab = 0; self.onChange() } + 6
-        x += pill("In dev (\(devN))", x, y, active: tab == 1, draw) { self.tab = 1; self.onChange() } + 6
-        x += pill("cpd (\(cpdN))", x, y, active: tab == 2, draw) { self.tab = 2; self.onChange() } + 6
-        x += pill("Old (\(oldN))", x, y, active: tab == 4, draw) { self.tab = 4; self.onChange() } + 6
-        _ = pill("Pipeline", x, y, active: tab == 3, draw) { self.tab = 3; self.onChange() }
         let waitN = snap.cards.reduce(0) { $0 + $1.items.filter { $0.status == "blocked" }.count } + cpdN
-        let dash = snap.dashboard
-        pill("Dashboard \u{2197}", 0, y, active: false, right: w - pad, draw) {
-            if let u = URL(string: dash), !dash.isEmpty {
-                openDashboard(u, { msg in self.showToast(msg) }, { msg, p in self.showProgress(msg, p) })
-            }
+        // Primary tabs with counts; Pipeline and Old live under "More" so the row stays one line.
+        let primary: [(String, Int)] = [("Tasks", 0), ("In dev \(devN)", 1), ("cpd \(cpdN)", 2), ("Waiting \(waitN)", 5), ("Activity", 6)]
+        var x = pad
+        for (label, id) in primary {
+            let pw = pillWidth(label)
+            if x + pw > w - pad && x > pad { x = pad; y += 34 }
+            x += pill(label, x, y, active: tab == id, draw) { self.tab = id; self.moreOpen = false; self.onChange() } + 6
         }
+        let moreOn = moreOpen || tab == 3 || tab == 4
+        let mw = pillWidth("More \u{2304}")
+        if x + mw > w - pad && x > pad { x = pad; y += 34 }
+        _ = pill("More \u{2304}", x, y, active: moreOn, draw) { self.moreOpen.toggle(); self.onChange() }
         y += 34
-        var x2 = pad
-        x2 += pill("Waiting on me (\(waitN))", x2, y, active: tab == 5, draw) { self.tab = 5; self.onChange() } + 6
-        _ = pill("Activity", x2, y, active: tab == 6, draw) { self.tab = 6; self.onChange() }
-        y += 34
+        if moreOn {
+            var mx = pad
+            mx += pill("Pipeline", mx, y, active: tab == 3, draw) { self.tab = 3; self.onChange() } + 6
+            _ = pill("Old \(oldN)", mx, y, active: tab == 4, draw) { self.tab = 4; self.onChange() }
+            y += 34
+        }
 
         if snap.stalled && snap.lastMove > 0 {
             let bh: CGFloat = 26
@@ -696,9 +706,12 @@ final class WidgetView: NSView {
                 y += 32
             }
             for c in (cur.map { [$0] } ?? []) {
-                text("\(c.task)  \(c.pct)%  \(c.done)/\(c.total)", pad, y, 13, true, 0.95, draw)
-                text(c.eta, 0, y + 1, 11, false, 0.6, draw, right: w - pad)
-                y += 22
+                // Big percent, then "done/total · task" and the ETA on the same baseline (approved design).
+                let bigW = text("\(c.pct)", pad, y - 4, 36, true, 1, draw)
+                text("%", pad + bigW + 1, y + 10, 18, false, 0.7, draw)
+                text("\(c.done)/\(c.total) \u{00B7} \(c.task)", pad + bigW + 28, y + 18, 12.5, false, 0.6, draw)
+                if !c.eta.isEmpty { text(c.eta, 0, y + 18, 11, false, 0.6, draw, right: w - pad) }
+                y += 50
                 let sub = [c.branch, c.title].filter { !$0.isEmpty }.joined(separator: " \u{00B7} ")
                 if !sub.isEmpty { y += wrapped(sub, pad, y, w - 2 * pad, 11, 0.6, draw) + 6 }
                 // The short description written for the widget (a separate Linear block), right under the title.
@@ -903,15 +916,26 @@ final class WidgetView: NSView {
             for c in snap.cards {
                 for it in c.items where it.status == "blocked" {
                     any = true
-                    text("\(c.task) \u{00B7} \(it.id)", pad, y, 12, true, 0.95, draw)
-                    y += 18
-                    y += wrapped(it.why, pad, y, w - 2 * pad, 10.5, 0.6, draw)
-                    y += wrapped(it.text, pad, y, w - 2 * pad, 11, 0.8, draw)
-                    if let pr = snap.prompts.first(where: { $0.text.contains(c.task) && $0.text.contains(it.id) }) {
-                        pill("Copy prompt", pad, y, active: false, draw) { self.copyText(pr.text, "prompt") }
-                        y += 30
+                    // Card with a red accent bar (approved design); height measured first, then drawn.
+                    let inner = w - 2 * pad - 20
+                    let whyH = wrapped(it.why, 0, 0, inner, 10.5, 0.6, false)
+                    let txtH = wrapped(it.text, 0, 0, inner, 11, 0.8, false)
+                    let pr = snap.prompts.first(where: { $0.text.contains(c.task) && $0.text.contains(it.id) })
+                    let cardH = 12 + 18 + whyH + txtH + (pr != nil ? 34 : 0) + 10
+                    if draw {
+                        ov(0.07).setFill()
+                        NSBezierPath(roundedRect: NSRect(x: pad - 4, y: y, width: w - 2 * pad + 8, height: cardH), xRadius: 12, yRadius: 12).fill()
+                        color("blocked").setFill()
+                        NSBezierPath(roundedRect: NSRect(x: pad - 4, y: y + 10, width: 3, height: cardH - 20), xRadius: 1.5, yRadius: 1.5).fill()
                     }
-                    y += 8
+                    var cy = y + 12
+                    text("\(c.task) \u{00B7} \(it.id)", pad + 8, cy, 12, true, 0.95, draw)
+                    text("Blocked", 0, cy + 1, 11, true, 0.95, draw, right: w - pad - 4, c: color("blocked"))
+                    cy += 18
+                    _ = wrapped(it.why, pad + 8, cy, inner, 10.5, 0.6, draw); cy += whyH
+                    _ = wrapped(it.text, pad + 8, cy, inner, 11, 0.8, draw); cy += txtH
+                    if let pr = pr { pill("Copy prompt", pad + 8, cy + 4, active: false, draw) { self.copyText(pr.text, "prompt") } }
+                    y += cardH + 10
                 }
             }
             if snap.branches.contains(where: { $0.kind == "cpd" }) { y += wrapped(cpdInfo, pad, y, w - 2 * pad, 10.5, 0.6, draw) + 8 }
