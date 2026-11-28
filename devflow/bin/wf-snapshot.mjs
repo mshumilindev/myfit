@@ -176,7 +176,7 @@ export function nextStepOf(task, items, stale) {
         kind: 'cpd',
         stage: clip(st, 20),
         id: clip(first.id, 20),
-        label: clip(`${st}: say cpd (push + deploy), ${first.text ?? ''}`, 120),
+        label: clip(`${st}: say cpd (push + deploy), ${first.text ?? ''}`, 200),
         prompt: 'cpd',
       };
     }
@@ -186,7 +186,7 @@ export function nextStepOf(task, items, stale) {
         kind: 'work',
         stage: clip(st, 20),
         id: clip(it.id, 20),
-        label: clip(`${st}: ${it.id} ${it.text ?? ''}`, 120),
+        label: clip(`${st}: ${it.id} ${it.text ?? ''}`, 200),
         prompt: `${task}: do the next step now. Stage ${st}, step ${it.id}: ${clip(it.text, 160)}. Do it, prove it with wf done ${it.id} --evidence "<command|file|link>", then take the next open step. Do not stop or ask for confirmation; skip anything blocked on cpd and name it at the end.`,
       };
     }
@@ -197,7 +197,7 @@ export function nextStepOf(task, items, stale) {
       kind: 'owner',
       stage: clip(stageOf(blocked), 20),
       id: clip(blocked.id, 20),
-      label: clip(`Blocked: ${blocked.id} waits on ${blocked.needs ?? '?'}`, 120),
+      label: clip(`Blocked: ${blocked.id} waits on ${blocked.needs ?? '?'}`, 200),
       prompt: `${task}: step ${blocked.id} (${clip(blocked.text, 120)}) is blocked, waiting on ${blocked.needs ?? '?'}${blocked.reason ? `: ${clip(blocked.reason, 160)}` : ''}. Find a way around it yourself; if it truly needs me, tell me the one thing to do.`,
     };
   return {
