@@ -459,9 +459,9 @@ describe('progress ignores waiting locked (bud) items', () => {
       status,
       ...(locked ? { locked: true } : {}),
     });
-    const unlocked: any = { items: [mk('a', 'done'), mk('L.1', 'todo', true)] };
-    expect(progress(unlocked)).toMatchObject({ done: 1, total: 2, pct: 50 });
-    const open: any = { items: [mk('a', 'doing'), mk('L.1', 'todo', true)] };
-    expect(progress(open)).toMatchObject({ done: 0, total: 1, pct: 0 });
+    const unlocked = { items: [mk('a', 'done'), mk('L.1', 'todo', true)] };
+    expect(progress(unlocked as never)).toMatchObject({ done: 1, total: 2, pct: 50 });
+    const open = { items: [mk('a', 'doing'), mk('L.1', 'todo', true)] };
+    expect(progress(open as never)).toMatchObject({ done: 0, total: 1, pct: 0 });
   });
 });
