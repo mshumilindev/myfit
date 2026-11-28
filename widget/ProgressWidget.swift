@@ -1,6 +1,6 @@
 import Cocoa
 
-// devflow-widget-rev: 89
+// devflow-widget-rev: 91
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
 let widgetRev = 61
 func revOf(_ src: String) -> Int {
@@ -9,7 +9,7 @@ func revOf(_ src: String) -> Int {
 }
 
 struct Item { let id: String; let text: String; let status: String; let why: String; let evidence: String; let stage: String; let stale: Bool; var about = ""; var from = ""; var cid = ""; var na = false; var locked = false }
-struct Card { let task: String; let pct: Int; let done: Int; let total: Int; let eta: String; let now: String; let items: [Item]; let at: Double; let source: String; let branch: String; var title = ""; var blurb = ""; var nextKind = ""; var nextLabel = ""; var nextPrompt = ""; var nextNote = ""; var doingList: [(String, String)] = [] }
+struct Card { let task: String; let pct: Int; let done: Int; let total: Int; let eta: String; let now: String; let items: [Item]; let at: Double; let source: String; let branch: String; var title = ""; var blurb = ""; var nextKind = ""; var nextLabel = ""; var nextPrompt = ""; var nextNote = ""; var nextStage = ""; var doingList: [(String, String, String)] = [] }
 struct Branch { let name: String; let kind: String; let ahead: Int; let subject: String; let date: String; var blurb = "" }
 struct Stage { let stage: String; let state: String; let detail: String; let url: String }
 struct Prompt { let label: String; let text: String }
@@ -213,11 +213,29 @@ func liveBranches(force: Bool) -> [Branch]? {
 }
 
 var forceLive = false
+// Loading progress shown while the widget starts or has no task yet (canvas boards Load*).
+let loadLock = NSLock()
+var loadStep = 0            // 0 fetch the branch, 1 read tasks, 2 check branches and CI, 3 ready
+var loadFailed = ""         // title of the step that failed; empty when all is well
+var loadFirstDone = false
+let loadSteps: [(String, String)] = [
+    ("Fetching the wf-state branch", "git fetch origin \u{00B7} other chats"),
+    ("Reading task state", "tasks and progress from the branch"),
+    ("Checking branches and CI", "GitHub \u{00B7} your branches"),
+    ("Ready", "")
+]
+func setLoad(_ step: Int, failed: String = "") {
+    loadLock.lock(); loadStep = step; loadFailed = failed; if step >= 3 && failed.isEmpty { loadFirstDone = true }; loadLock.unlock()
+    DispatchQueue.main.async { controller.view.needsDisplay = true }
+}
+
 func loadSnapshot() -> Snapshot {
+    setLoad(0)
     _ = git(["fetch", "-q", "origin", "+refs/heads/wf-state:refs/remotes/origin/wf-state"])
     let names = git(["ls-tree", "--name-only", "refs/remotes/origin/wf-state", "wf/"]).split(separator: "\n")
     var snap = Snapshot()
     var newest = 0.0
+    if names.isEmpty { setLoad(0, failed: loadSteps[0].0) } else { setLoad(1) }
     for n in names {
         let txt = git(["show", "refs/remotes/origin/wf-state:" + String(n)])
         guard let data = txt.data(using: .utf8),
@@ -230,7 +248,7 @@ func loadSnapshot() -> Snapshot {
             }
             snap.cards.append(Card(task: str(t["task"]), pct: num(t["pct"]), done: num(t["done"]), total: num(t["total"]),
                                    eta: str(t["eta"]), now: str(t["now"]), items: items, at: at, source: src, branch: str(t["branch"]), title: str(t["title"]), blurb: str(t["summary"]),
-                                   nextKind: str((t["next"] as? [String: Any])?["kind"]), nextLabel: str((t["next"] as? [String: Any])?["label"]), nextPrompt: str((t["next"] as? [String: Any])?["prompt"]), nextNote: str((t["next"] as? [String: Any])?["note"]), doingList: ((t["doingCards"] as? [[String: Any]]) ?? []).map { (str($0["label"]), str($0["note"])) }))
+                                   nextKind: str((t["next"] as? [String: Any])?["kind"]), nextLabel: str((t["next"] as? [String: Any])?["label"]), nextPrompt: str((t["next"] as? [String: Any])?["prompt"]), nextNote: str((t["next"] as? [String: Any])?["note"]), nextStage: str((t["next"] as? [String: Any])?["stage"]), doingList: ((t["doingCards"] as? [[String: Any]]) ?? []).map { (str($0["label"]), str($0["note"]), str($0["stage"])) }))
         }
         for b in (o["branches"] as? [[String: Any]]) ?? [] {
             let br = Branch(name: str(b["name"]), kind: str(b["kind"]), ahead: num(b["ahead"]), subject: str(b["subject"]), date: str(b["date"]), blurb: str(b["summary"]))
@@ -280,6 +298,7 @@ func loadSnapshot() -> Snapshot {
         let data = gitData(["show", "refs/remotes/origin/wf-state:" + logoPath])
         currentLogo = data.isEmpty ? nil : NSImage(data: data)
     }
+    if !names.isEmpty { setLoad(2) }
     if let live = liveBranches(force: forceLive) {
         forceLive = false
         let liveNames = Set(live.map { $0.name })
@@ -293,6 +312,7 @@ func loadSnapshot() -> Snapshot {
             if b.kind != "stale" && snap.branches[i].kind == "stale" { snap.branches[i] = b }
         } else { snap.branches.append(b) }
     }
+    if !names.isEmpty { setLoad(3) }
     // Same rule for rows that came from the snapshot or GitHub.
     snap.branches = snap.branches.map { (b: Branch) -> Branch in
         if b.kind == "stale" && (b.name.hasPrefix("work/") || b.name.hasPrefix("ready-for-cpd/")) {
@@ -1182,7 +1202,17 @@ final class WidgetView: NSView {
     func renderCollapsed(_ w: CGFloat, _ draw: Bool) -> CGFloat {
         let p: CGFloat = 18
         guard let c = cur else {
-            text("No task yet", p, 20, 12, false, 0.7, draw)
+            loadLock.lock(); let st = loadStep; let bad = loadFailed; let first = loadFirstDone; loadLock.unlock()
+            if !bad.isEmpty {
+                text("Can\u{2019}t reach GitHub", p, 18, 13, true, 1, draw, c: tcolor("blocked"))
+                text("retrying", 0, 20, 11.5, false, 0.6, draw, right: w - p)
+            } else if !first {
+                text(loadSteps[min(st, 3)].0, p, 18, 13, true, 1, draw)
+                text("\(min(st, 3) + 1) of 4", 0, 20, 11.5, false, 0.6, draw, right: w - p)
+            } else {
+                text("Ready", p, 18, 13, true, 1, draw, c: tcolor("done"))
+                text("no active task", 0, 20, 11.5, false, 0.6, draw, right: w - p)
+            }
             return 58
         }
         let blocked = c.items.filter { $0.status == "blocked" }.count
@@ -1312,6 +1342,71 @@ final class WidgetView: NSView {
         return y + 20
     }
 
+    /// Start-up milestones with a live spinner; a failed step turns red with what still works (design: LoadTasks, LoadError).
+    func renderLoading(_ w: CGFloat, _ y0: CGFloat, _ draw: Bool) -> CGFloat {
+        let pad: CGFloat = 20
+        loadLock.lock(); let st = loadStep; let bad = loadFailed; loadLock.unlock()
+        var y = y0
+        caps(bad.isEmpty ? "Starting up" : "Offline", pad, y, 11, 0.1, 0.8, draw, c: bad.isEmpty ? tcolor("doing") : tcolor("blocked"))
+        text("step \(min(st, 3) + 1) of 4", 0, y - 1, 11.5, false, 0.55, draw, right: w - pad)
+        y += 26
+        for (i, step) in loadSteps.enumerated() {
+            let cy = y + 12
+            let r = NSRect(x: pad, y: cy - 9, width: 18, height: 18)
+            if draw {
+                if i < st {
+                    tcolor("done").setFill()
+                    NSBezierPath(ovalIn: r).fill()
+                    text("\u{2713}", pad + 4.5, cy - 7, 11, true, 1, true, c: NSColor.white)
+                } else if i == st && !bad.isEmpty {
+                    tcolor("blocked").setFill()
+                    NSBezierPath(ovalIn: r).fill()
+                    text("!", pad + 7, cy - 7, 11, true, 1, true, c: NSColor.white)
+                } else if i == st {
+                    let ring = NSBezierPath(ovalIn: r.insetBy(dx: 1.5, dy: 1.5))
+                    ring.lineWidth = 2.5
+                    tcolor("doing").withAlphaComponent(0.3).setStroke()
+                    ring.stroke()
+                    let a = CGFloat(Date().timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1)) * 360
+                    let arc = NSBezierPath()
+                    arc.appendArc(withCenter: NSPoint(x: r.midX, y: r.midY), radius: 7.5, startAngle: a, endAngle: a + 90)
+                    arc.lineWidth = 2.5
+                    arc.lineCapStyle = .round
+                    tcolor("doing").setStroke()
+                    arc.stroke()
+                } else {
+                    let ring = NSBezierPath(ovalIn: r.insetBy(dx: 1, dy: 1))
+                    ring.lineWidth = 2
+                    ink().withAlphaComponent(0.3).setStroke()
+                    ring.stroke()
+                }
+            }
+            let reached = i <= st
+            let failedHere = i == st && !bad.isEmpty
+            text(step.0, pad + 30, y + 1, 13, reached, reached ? 1 : 0.5, draw, c: failedHere ? tcolor("blocked") : nil)
+            let sub = failedHere ? "git fetch failed: no network, trying again" : (i < st || i == st ? step.1 : "")
+            if !sub.isEmpty { text(sub, pad + 30, y + 17, 11, false, 0.55, draw) }
+            y += 38
+        }
+        if !bad.isEmpty {
+            text("Adding to the queue and answering questions still work.", pad, y + 2, 11, false, 0.55, draw)
+            y += 22
+        }
+        return y + 8
+    }
+
+    /// Everything loaded, no active task: say so and say how to start one (design: LoadIdle).
+    func renderIdle(_ w: CGFloat, _ y0: CGFloat, _ draw: Bool) -> CGFloat {
+        let pad: CGFloat = 20
+        var y = y0
+        caps("Ready \u{00B7} no active task", pad, y, 11, 0.1, 0.9, draw, c: tcolor("done"))
+        y += 24
+        text("Start one from the chat", pad, y, 14, true, 1, draw)
+        y += 22
+        text("Say what you want in the chat and the task appears here.", pad, y, 11.5, false, 0.6, draw)
+        return y + 28
+    }
+
     // ---------- Tasks ----------
     func renderTasks(_ w: CGFloat, _ y0: CGFloat, _ draw: Bool) -> CGFloat {
         let pad: CGFloat = 20
@@ -1319,8 +1414,9 @@ final class WidgetView: NSView {
         let gap: CGFloat = 4
         var y = y0
         guard let c = cur else {
-            text(note.isEmpty ? "No task yet" : note, pad, y, 12, false, 0.7, draw)
-            return y + 24
+            loadLock.lock(); let first = loadFirstDone; let bad = loadFailed; loadLock.unlock()
+            if !first || !bad.isEmpty { return renderLoading(w, y, draw) }
+            return renderIdle(w, y, draw)
         }
         if snap.cards.count > 1 {
             var cx = pad
@@ -1378,9 +1474,9 @@ final class WidgetView: NSView {
 
         // Next step card: purple (night) or amber (day) with the one filled button.
         // one card per step in progress (each with its live note); with none in progress, the next step
-        let cardsToDraw: [(String, String, String, String)] = c.doingList.isEmpty
-            ? (c.nextLabel.isEmpty ? [] : [(c.nextKind, c.nextLabel, c.nextNote, c.nextPrompt)])
-            : c.doingList.map { ("doing", $0.0, $0.1, "") }
+        let cardsToDraw: [(String, String, String, String, String)] = c.doingList.isEmpty
+            ? (c.nextLabel.isEmpty ? [] : [(c.nextKind, c.nextLabel, c.nextNote, c.nextPrompt, c.nextStage)])
+            : c.doingList.map { ("doing", $0.0, $0.1, "", $0.2) }
         for (cidx, nc) in cardsToDraw.enumerated() {
             let nkey = "next:" + c.task + ":\(cidx)"
             var nlabel = "Copy prompt"
@@ -1407,7 +1503,7 @@ final class WidgetView: NSView {
                 let ch: CGFloat = innerH
                 // centre title + note together (the note used to push the block below the card)
                 let cy: CGFloat = y + 16 + (ch - (17 + th + (tn > 0 ? 6 + tn : 0))) / 2
-                caps(nc.0 == "doing" ? "IN PROGRESS" : "NEXT STEP", pad + 18, cy, 10.5, 0.1, 1, true, c: nextCap())
+                caps((nc.0 == "doing" ? "IN PROGRESS" : "NEXT STEP") + (nc.4.isEmpty ? "" : " \u{00B7} " + nc.4), pad + 18, cy, 10.5, 0.1, 1, true, c: nextCap())
                 _ = wrapped(nc.1, pad + 18, cy + 17, tw, 14, 1, true, bold: true)
                 if tn > 0 { _ = wrapped(nc.2, pad + 18, cy + 17 + th + 6, tw, 12, 0.7, true) }
                 if showBtn {
@@ -2175,7 +2271,7 @@ final class App: NSObject {
         Timer.scheduledTimer(withTimeInterval: 4, repeats: true) { _ in self.refresh(); self.frontChanged() }
         // Pulse frame rate: only while something is in progress and the panel is on screen.
         Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { _ in
-            if self.view.hasDoing && self.panel.isVisible { self.view.needsDisplay = true }
+            if (self.view.hasDoing || !loadFirstDone || !loadFailed.isEmpty) && self.panel.isVisible { self.view.needsDisplay = true }
         }
     }
 
@@ -2203,7 +2299,8 @@ final class App: NSObject {
         let h = min(view.composer ? max(total, 340) : total, f.height - 40)
         view.scrollY = min(view.scrollY, max(0, total - h))
         var ox = f.maxX - curW - 16
-        var oy = f.minY + 16
+        // default: top-right under the menu bar, so the widget never covers the chat composer at the bottom
+        var oy = f.maxY - h - 16
         if let a = customAnchor {
             let full = NSScreen.screens.reduce(f) { $0.union($1.visibleFrame) }
             ox = min(max(full.minX, a.x - curW), full.maxX - curW)
