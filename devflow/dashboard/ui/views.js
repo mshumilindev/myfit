@@ -355,7 +355,7 @@ async function sendQueue(body) {
   }
 }
 
-/** Open questions for the owner: answer inline (quick options or free text), copy the question for the chat, dismiss. */
+/** Open questions for the owner (board QuestionsDashboard): one card per question, quick answers, free text, copy, dismiss. */
 export function questionsCard(t) {
   const all = t.questions ?? [];
   const open = all.filter((q) => q.status === 'open');
@@ -372,13 +372,15 @@ export function questionsCard(t) {
   };
   const copyOf = (q) =>
     `${t.id} ${q.id}: ${q.text}${q.options?.length ? `\nOptions: ${q.options.join(' / ')}` : ''}\nMy answer: `;
-  const row = (q) => {
+  const stageOf = (q) => (t.items ?? []).find((i) => i.id === q.item)?.stage?.split(' \u00B7 ')[0];
+  const clock = (ms) =>
+    ms ? new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '';
+  const row = (q, first) => {
     const input = h('input', {
-      class: 'inp',
+      class: 'inp q-inp',
       type: 'text',
       maxlength: '400',
-      placeholder: 'Your answer\u2026',
-      style: 'flex:1;min-width:200px',
+      placeholder: 'Or type an answer\u2026',
     });
     const answer = (text) => {
       const v = String(text ?? '').trim();
@@ -391,26 +393,54 @@ export function questionsCard(t) {
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') answer(input.value);
     });
+    const meta = [q.id, stageOf(q)].filter(Boolean).join(' \u00B7 ');
     return h(
       'div',
-      { class: 'q-row', style: 'display:grid;gap:8px;padding:8px 0' },
-      h('div', null, h('span', { class: 't-id' }, q.id), '  ', q.text),
+      { class: `q-card${first ? ' q-first' : ''}` },
+      h(
+        'div',
+        { class: 'q-meta' },
+        h('span', { class: 'q-cap' }, meta),
+        q.askedAt ? h('span', { class: 't-m' }, `asked ${clock(q.askedAt)}`) : null,
+      ),
+      h('div', { class: 'q-text' }, q.text),
       q.options?.length
         ? h(
             'div',
             { class: 'chips' },
-            q.options.map((o) => h('button', { class: 'btn', on: { click: () => answer(o) } }, o)),
+            q.options.map((o) =>
+              h('button', { class: 'q-opt', on: { click: () => answer(o) } }, o),
+            ),
           )
         : null,
+      first ? input : null,
       h(
         'div',
-        { class: 'sub' },
-        input,
-        h('button', { class: 'btn pri', on: { click: () => answer(input.value) } }, 'Answer'),
+        { class: 'q-acts' },
+        first
+          ? h(
+              'button',
+              { class: 'q-send', on: { click: () => answer(input.value) } },
+              'Send answer',
+            )
+          : h(
+              'button',
+              {
+                class: 'q-ghost',
+                on: {
+                  click: (e) => {
+                    const card = e.currentTarget.closest('.q-card');
+                    card.classList.add('q-first');
+                    card.replaceWith(row(q, true));
+                  },
+                },
+              },
+              'Answer\u2026',
+            ),
         h(
           'button',
           {
-            class: 'btn',
+            class: 'q-ghost',
             on: { click: (e) => copyText(copyOf(q), e.currentTarget, 'Copy question') },
           },
           'Copy question',
@@ -418,7 +448,7 @@ export function questionsCard(t) {
         h(
           'button',
           {
-            class: 'btn',
+            class: 'q-ghost',
             on: { click: () => send({ op: 'dismiss', question: q.id }, 'Dismissed.') },
           },
           'Dismiss',
@@ -426,18 +456,24 @@ export function questionsCard(t) {
       ),
     );
   };
-  return card(
-    'Open questions',
-    open.length ? `${open.length} waiting` : 'none',
+  return h(
+    'section',
+    { class: 'card q-block' },
+    h(
+      'div',
+      { class: 'ch' },
+      h('span', { class: 'q-cap' }, `${t.id} \u00B7 Open questions \u00B7 ${open.length}`),
+      settled.length ? h('span', { class: 'm' }, `${settled.length} answered this session`) : null,
+    ),
     open.length
-      ? h('div', { class: 'tbl' }, open.map(row))
+      ? open.map((q, i) => row(q, i === 0))
       : note('No open questions. When I need you to choose, the question shows up here.'),
     status,
     settled.length
       ? h(
           'div',
           { class: 't-m' },
-          `Answered: ${settled.map((q) => `${q.id} ${q.status === 'answered' ? `\u2192 ${q.answer}` : '(dismissed)'}`).join(' \u00B7 ')}`,
+          `Answered \u00B7 ${settled.map((q) => `${q.id}: \u201C${q.text}\u201D ${q.status === 'answered' ? `\u2192 ${q.answer}` : '(dismissed)'}`).join(' \u00B7 ')}`,
         )
       : null,
   );

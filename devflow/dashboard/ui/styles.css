@@ -1352,3 +1352,84 @@ body {
     transform: rotate(360deg);
   }
 }
+
+/* Open questions (board QuestionsDashboard): one card per question */
+.q-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+}
+.q-cap {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--di);
+}
+.q-first .q-cap,
+.q-block > .ch .q-cap {
+  color: var(--lime);
+}
+.q-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  padding: var(--s4);
+  border-radius: var(--r-s);
+  background: var(--panel2);
+  border: 1px solid var(--line);
+}
+.q-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+.q-text {
+  font-size: 14px;
+  font-weight: 700;
+}
+.q-inp {
+  width: 100%;
+  box-sizing: border-box;
+}
+.q-opt {
+  height: 30px;
+  padding: 0 14px;
+  border-radius: 15px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--tx);
+  background: color-mix(in srgb, var(--lime) 18%, transparent);
+  border: 1px solid color-mix(in srgb, var(--lime) 45%, transparent);
+  cursor: pointer;
+}
+.q-acts {
+  display: flex;
+  gap: var(--s2);
+  align-items: center;
+}
+.q-send {
+  height: 32px;
+  padding: 0 16px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--onacc);
+  background: var(--lime);
+  border: 0;
+  cursor: pointer;
+}
+.q-ghost {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 14px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--mu);
+  background: color-mix(in srgb, var(--tx) 7%, transparent);
+  border: 0;
+  cursor: pointer;
+}
+.q-card:not(.q-first) {
+  opacity: 0.9;
+}

@@ -600,6 +600,7 @@ function questionsOf(list) {
       : {}),
     ...(q.item ? { item: String(q.item).slice(0, 40) } : {}),
     ...(q.answer ? { answer: String(q.answer).slice(0, 400) } : {}),
+    askedAt: Number(q.askedAt ?? 0),
   }));
 }
 

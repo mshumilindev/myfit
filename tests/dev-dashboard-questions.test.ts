@@ -19,10 +19,10 @@ const q = (extra: object = {}) => ({
 describe('questions card', () => {
   it('lists open questions with option chips, answer, copy and dismiss', () => {
     const el = questionsCard({ id: 'T', questions: [q()] }) as HTMLElement;
-    expect(el.textContent).toContain('1 waiting');
+    expect(el.textContent).toContain('Open questions · 1');
     expect(el.textContent).toContain('Which theme first?');
     const labels = [...el.querySelectorAll('button')].map((b) => b.textContent);
-    expect(labels).toEqual(['Solstice', 'Dune', 'Answer', 'Copy question', 'Dismiss']);
+    expect(labels).toEqual(['Solstice', 'Dune', 'Send answer', 'Copy question', 'Dismiss']);
   });
 
   it('an option chip posts the answer to the queue endpoint', async () => {
@@ -49,8 +49,9 @@ describe('questions card', () => {
       id: 'T',
       questions: [q({ status: 'answered', answer: 'Dune' })],
     }) as HTMLElement;
-    expect(done.textContent).toContain('none');
-    expect(done.textContent).toContain('ASK.1 → Dune');
+    expect(done.textContent).toContain('Open questions · 0');
+    expect(done.textContent).toContain('1 answered this session');
+    expect(done.textContent).toContain('ASK.1: “Which theme first?” → Dune');
   });
 });
 
