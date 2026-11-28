@@ -1,15 +1,15 @@
 import Cocoa
 
-// devflow-widget-rev: 54
+// devflow-widget-rev: 55
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 54
+let widgetRev = 55
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
 }
 
 struct Item { let id: String; let text: String; let status: String; let why: String; let evidence: String; let stage: String; let stale: Bool; var about = "" }
-struct Card { let task: String; let pct: Int; let done: Int; let total: Int; let eta: String; let now: String; let items: [Item]; let at: Double; let source: String; let branch: String; var title = "" }
+struct Card { let task: String; let pct: Int; let done: Int; let total: Int; let eta: String; let now: String; let items: [Item]; let at: Double; let source: String; let branch: String; var title = ""; var nextKind = ""; var nextLabel = ""; var nextPrompt = "" }
 struct Branch { let name: String; let kind: String; let ahead: Int; let subject: String; let date: String }
 struct Stage { let stage: String; let state: String; let detail: String; let url: String }
 struct Prompt { let label: String; let text: String }
@@ -101,7 +101,8 @@ func loadSnapshot() -> Snapshot {
                 Item(id: str($0["id"]), text: str($0["text"]), status: str($0["status"]), why: str($0["why"]), evidence: str($0["evidence"]), stage: str($0["stage"]), stale: ($0["stale"] as? Bool) ?? false, about: str($0["about"]))
             }
             snap.cards.append(Card(task: str(t["task"]), pct: num(t["pct"]), done: num(t["done"]), total: num(t["total"]),
-                                   eta: str(t["eta"]), now: str(t["now"]), items: items, at: at, source: src, branch: str(t["branch"]), title: str(t["title"])))
+                                   eta: str(t["eta"]), now: str(t["now"]), items: items, at: at, source: src, branch: str(t["branch"]), title: str(t["title"]),
+                                   nextKind: str((t["next"] as? [String: Any])?["kind"]), nextLabel: str((t["next"] as? [String: Any])?["label"]), nextPrompt: str((t["next"] as? [String: Any])?["prompt"])))
         }
         for b in (o["branches"] as? [[String: Any]]) ?? [] {
             let br = Branch(name: str(b["name"]), kind: str(b["kind"]), ahead: num(b["ahead"]), subject: str(b["subject"]), date: str(b["date"]))
@@ -480,6 +481,17 @@ final class WidgetView: NSView {
         }
     }
 
+    /// Next step of the task a branch belongs to, with the button that copies its prompt (or the cpd word). Returns the height used.
+    func nextRow(for b: Branch, _ w: CGFloat, _ y: CGFloat, _ draw: Bool) -> CGFloat {
+        guard let c = snap.cards.first(where: { !$0.nextLabel.isEmpty && b.name.lowercased().contains($0.task.lowercased()) }) else { return 0 }
+        let h = wrapped("Next \u{00B7} " + c.nextLabel, pad, y, w - 2 * pad, 10.5, 0.8, draw)
+        let key = "next:" + b.name
+        pill(c.nextKind == "cpd" ? "Run cpd" : (copied == key ? "Copied \u{2713}" : "Copy next-step prompt"), pad, y + h, active: copied == key, draw) {
+            if c.nextKind == "cpd" { self.runCpd() } else { self.copyText(c.nextPrompt, key) }
+        }
+        return h + 34
+    }
+
     // "Run cpd": the word cannot be typed for you, so it is copied and the Claude app is brought forward: paste (\u{2318}V) and send.
     func runCpd() {
         copyText("cpd", "cpd")
@@ -584,6 +596,14 @@ final class WidgetView: NSView {
                 let lp = "Load the Linear issue \(c.task) with the Linear tool and give me its title, status and full description, plus the open acceptance criteria. Read-only."
                 pill(copied == "lin:" + c.task ? "Copied \u{2713} paste in chat" : "Load from Linear", pad, y, active: copied == "lin:" + c.task, draw) { self.copyText(lp, "lin:" + c.task) }
                 y += 30
+                if !c.nextLabel.isEmpty {
+                    text("NEXT STEP", pad, y, 10.5, true, 0.6, draw); y += 16
+                    y += wrapped(c.nextLabel, pad, y, w - 2 * pad, 12, 0.95, draw) + 4
+                    pill(c.nextKind == "cpd" ? "Run cpd" : (copied == "next:" + c.task ? "Copied \u{2713} paste in chat" : "Copy next-step prompt"), pad, y, active: copied == "next:" + c.task, draw) {
+                        if c.nextKind == "cpd" { self.runCpd() } else { self.copyText(c.nextPrompt, "next:" + c.task) }
+                    }
+                    y += 38
+                }
                 let order = ["Spike", "Design", "Risk", "Plan", "Development", "Tests", "CI", "Deploy test", "Deploy prod", "Legal"]
                 let always: Set<String> = ["Spike", "Design", "Risk", "Plan", "Development", "Tests", "CI", "Deploy test", "Deploy prod"]
                 var groups = order.filter { g in always.contains(g) || c.items.contains { ($0.stage.isEmpty ? "Development" : $0.stage) == g } }
@@ -729,7 +749,8 @@ final class WidgetView: NSView {
                 let del = "I want to delete git branch \(nm). Do NOT delete anything yet. First check and report: (1) commits not in main, (2) whether its work is merged and deployed (CI and deploy status), (3) open PRs and linked Linear issue, (4) anything unique that would be lost, (5) whether it is safe to delete. Then ask me to confirm explicitly. Only after my yes delete the local and remote branch, never with force."
                 let sh = b.subject.isEmpty ? 0 : wrapped(b.subject, 0, 0, w - 2 * pad - 24, 11, 0.6, false)
                 let ghRow: CGFloat = 28
-                let cardH = 10 + 18 + sh + 6 + 26 + ghRow + 8
+                let nh = nextRow(for: b, w, 0, false)
+                let cardH = 10 + 18 + sh + 6 + 26 + ghRow + 8 + nh
                 let bc = branchColor(b)
                 if draw {
                     ov(0.07).setFill()
@@ -753,6 +774,7 @@ final class WidgetView: NSView {
                     let ghu = "https://github.com/\(snap.repo)/tree/\(nm)"
                     pill("Open on GitHub \u{2197}", pad + 8 + wp + 6, cy + 28, active: false, draw) { if let u = URL(string: ghu) { NSWorkspace.shared.open(u) } }
                 }
+                _ = nextRow(for: b, w, cy + 58, draw)
                 y += cardH + 10
             }
             for c in (tab == 1 ? Array(snap.cards.dropFirst()) : []) {
@@ -833,6 +855,7 @@ final class WidgetView: NSView {
                 text("\(b.ahead) commit\(b.ahead == 1 ? "" : "s") \u{00B7} \(branchAge(b))", 0, y + 1, 11, true, 0.9, draw, right: w - pad, c: branchColor(b))
                 y += 18
                 if !b.subject.isEmpty { y += wrapped(b.subject, pad, y, w - 2 * pad, 11, 0.6, draw) }
+                y += nextRow(for: b, w, y, draw)
                 y += 10
             }
             if rows.isEmpty { text("Nothing waiting for cpd", pad, y, 12, false, 0.6, draw); y += 24 }
