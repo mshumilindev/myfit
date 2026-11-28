@@ -196,7 +196,7 @@ function render() {
         h('div', { class: 'brand' }, state.brand, h('i', null, '//'), 'DEV'),
         h('span', { class: 'chip' }, 'DEV CONSOLE'),
         h('span', { class: 'grow' }),
-        h('span', { class: 'chip' }, `${location.host} · read-only`),
+        h('span', { class: 'chip' }, `${location.host} · read-only, queue writes`),
         h(
           'span',
           { class: 'chip' },
