@@ -2,7 +2,7 @@ import Cocoa
 
 // devflow-widget-rev: 92
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 87
+let widgetRev = 88
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -695,17 +695,28 @@ func pasteAndSendToClaude(chat: String = "") -> Bool {
         }
     }
     let wait = chat.isEmpty ? 0.0 : 2.0
-    DispatchQueue.main.asyncAfter(deadline: .now() + 1.2 + wait) {
+    // Wait until Claude really is the frontmost app (another app may hold the focus for a moment); never paste into a different app.
+    func attempt(_ n: Int) {
+        let claudeFront = NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.anthropic.claudefordesktop"
+        if !claudeFront {
+            if n >= 14 { sendTrace("giving up: front=\(frontName()) is not Claude after \(n) tries, nothing pasted"); return }
+            if n % 3 == 0, let capp = NSWorkspace.shared.runningApplications.first(where: { $0.bundleIdentifier == "com.anthropic.claudefordesktop" }) {
+                capp.activate(options: [.activateIgnoringOtherApps])
+                _ = runTool("/usr/bin/open", ["-a", "Claude"])
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { attempt(n + 1) }
+            return
+        }
         traceShot("1-before")
-        sendTrace("before paste: front=\(frontName()) " + focusClaudeInput())
-        traceShot("2-focused")
+        sendTrace("before paste (try \(n)): front=\(frontName()) " + focusClaudeInput())
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+            if NSWorkspace.shared.frontmostApplication?.bundleIdentifier != "com.anthropic.claudefordesktop" { sendTrace("front changed to \(frontName()) before paste, retry"); attempt(n + 1); return }
             sendTrace("paste: front=\(frontName())")
             key(9, .maskCommand)   // V
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { sendTrace("return: front=\(frontName())"); key(36, []) }   // Return
         }
     }
-    DispatchQueue.main.asyncAfter(deadline: .now() + 2.2 + wait) { traceShot("3-pasted"); sendTrace("return: front=\(frontName())"); key(36, []) }   // Return
-    DispatchQueue.main.asyncAfter(deadline: .now() + 4.0 + wait) { traceShot("4-after") }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1.2 + wait) { attempt(0) }
     return true
 }
 
