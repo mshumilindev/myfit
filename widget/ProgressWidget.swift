@@ -2,7 +2,7 @@ import Cocoa
 
 // devflow-widget-rev: 92
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 75
+let widgetRev = 76
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -2482,7 +2482,10 @@ final class App: NSObject {
             if on != me.view.shotOpen { me.view.shotOpen = on; me.place() }
             let v = me.view
             guard on, let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return }
+            let keepScroll = v.scrollY
+            v.scrollY = 0
             v.cacheDisplay(in: v.bounds, to: rep)
+            v.scrollY = keepScroll
             let dir = NSHomeDirectory() + "/.devflow/shots"
             try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
             if let d = rep.representation(using: .png, properties: [:]) { try? d.write(to: URL(fileURLWithPath: dir + "/widget.png")) }
