@@ -34,7 +34,11 @@ describe('mid-turn owner messages', () => {
   });
   it('skips short acknowledgements and labels long ones', () => {
     expect(worthAdding('ok')).toBe(false);
-    expect(worthAdding('в канвасі')).toBe(true);
+    // owner rule 29.11: only messages that ask for something become items
+    expect(worthAdding('в канвасі')).toBe(false);
+    expect(worthAdding('додай це в канвас')).toBe(true);
+    expect(worthAdding('здаWIDGET-START-TEST-3: delivery check only')).toBe(false);
+    expect(worthAdding('але ти ж вже їх запустив')).toBe(true);
     expect(worthAdding('cpd')).toBe(false);
     expect(worthAdding('redesign is a new subtask, add it')).toBe(true);
     expect(labelOf('x'.repeat(200)).length).toBe('Owner request: '.length + 90);

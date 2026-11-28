@@ -35,7 +35,17 @@ export function queuedMessages(transcript, since) {
   return out.sort((x, y) => x.ts.localeCompare(y.ts));
 }
 
-export const worthAdding = (text) => text.length > 4 && text.length < 1500 && !SKIP.test(text);
+/** Delivery-probe texts the widget sends into the chat (never a task). */
+const PROBE = /WIDGET-(START-TEST|PROBE)/i;
+/** A message is a task only when it asks for something: an imperative / need / wish marker (uk + en), or a bud: command. */
+const TASK =
+  /(треба|потрібно|необхідно|має |мають |мусить|повинн|зроби|зробити|додай|додати|виправ|перевір|прибер|змін[иі]|створ[иі]|переробі|оновi|онови|запусти|покажи|поверни|відкрий|заміни|видали|перенеси|налаштуй|хочу|хотів би|можливість|давай|роби |ганяй|шукай|\bfix\b|\badd\b|\bmake\b|\bshould\b|\bmust\b|\bneed\b|\bcreate\b|\bremove\b|\bchange\b|\bcheck\b|\bimplement\b|\bupdate\b|\bbuild\b|\bdo not\b|\bstop\b|\bplease\b)/i;
+export const worthAdding = (text) =>
+  text.length > 4 &&
+  text.length < 1500 &&
+  !SKIP.test(text) &&
+  !PROBE.test(text) &&
+  (TASK.test(text) || /^\s*bud\s*:/i.test(text));
 /** `bud: <text>` (blocked until done): the owner's command that files everything after it as locked work. */
 export const budOf = (text) => /^\s*bud\s*:\s*(\S[\s\S]*)$/i.exec(text)?.[1]?.trim() ?? null;
 export const budLabelOf = (text) => `Later: ${text.slice(0, 90)}`;
