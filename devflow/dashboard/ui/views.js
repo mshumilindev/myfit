@@ -139,7 +139,6 @@ function chapters(t) {
       const done = items.filter((i) => i.status === 'done').length;
       const doing = items.some((i) => i.status === 'doing');
       const blocked = items.some((i) => i.status === 'blocked');
-      const pct = Math.round((done / items.length) * 100);
       const tip = h(
         'div',
         { class: `chap-tip${idx > all.length / 2 ? ' end' : ''}`, role: 'tooltip' },
@@ -160,12 +159,44 @@ function chapters(t) {
           tabindex: '0',
           'aria-label': `${key}: ${done} of ${items.length} done`,
         },
-        h('div', { class: 'chap-fill', style: `width:${pct}%` }),
+        h(
+          'div',
+          { class: 'chap-stack' },
+          [
+            ['done', items.filter((i) => i.status === 'done' && !i.stale).length],
+            ['doing', items.filter((i) => i.status === 'doing').length],
+            ['blocked', items.filter((i) => i.status === 'blocked').length],
+            ['skipped', items.filter((i) => i.status === 'skipped').length],
+            [
+              'todo',
+              items.filter((i) => i.status === 'todo' || (i.status === 'done' && i.stale)).length,
+            ],
+          ]
+            .filter(([, n]) => n > 0)
+            .map(([k, n]) => h('i', { class: `cs-${k}`, style: `flex:${n} 1 0` })),
+        ),
         tip,
       );
     }),
   );
-  return h('div', null, bar, h('div', { class: 'chap-lbl t-m' }, [...groups.keys()].join('  ·  ')));
+  const legend = h(
+    'div',
+    { class: 'chap-legend t-m' },
+    [
+      ['done', 'Done'],
+      ['doing', 'In progress'],
+      ['blocked', 'Blocked'],
+      ['skipped', 'Skipped'],
+      ['todo', 'To do / re-run'],
+    ].map(([k, label]) => h('span', null, h('i', { class: `cs-${k}` }), label)),
+  );
+  return h(
+    'div',
+    null,
+    bar,
+    h('div', { class: 'chap-lbl t-m' }, [...groups.keys()].join('  ·  ')),
+    legend,
+  );
 }
 
 function overview(t) {
@@ -488,6 +519,20 @@ function setup(snap) {
           'bash devflow/native/install-widget.sh',
         ),
         row('Health check', 'run to verify', true, 'devflow doctor'),
+      ),
+    ),
+    card(
+      'Self-check',
+      'live, refreshed with the data',
+      h(
+        'div',
+        { class: 'tbl' },
+        (s.checks ?? []).map((c) => row(c.label, c.ok ? 'ok' : 'missing', c.ok, c.ok ? '' : c.fix)),
+      ),
+      h(
+        'p',
+        { class: 't-m' },
+        'One-step install on a new project: node devflow/bin/devflow.mjs init, then bash devflow/native/install-widget.sh.',
       ),
     ),
   ];
@@ -933,6 +978,111 @@ export function promptsCard(feed) {
         ),
       )
     : null;
+}
+
+/** Everything that waits on the owner, in one list: blocked steps (all tasks), cpd branches, prompts to copy. */
+export function waitingView(snap, feed) {
+  const blocked = (snap?.tasks ?? []).flatMap((t) =>
+    t.items.filter((i) => i.status === 'blocked').map((i) => ({ task: t.id, ...i })),
+  );
+  const cpd = (feed?.branches ?? []).filter((b) => b.kind === 'cpd');
+  const promptFor = (task, id) =>
+    (feed?.prompts ?? []).find((p) => String(p.text).includes(task) && String(p.text).includes(id));
+  return [
+    h('div', { class: 'hd' }, h('h1', null, 'Waiting on me')),
+    blocked.length + cpd.length === 0 ? note('Nothing is waiting on you.') : null,
+    ...blocked.map((i) =>
+      card(
+        `${i.task} \u00b7 ${i.id}`,
+        i.why || 'blocked',
+        h('p', null, i.text),
+        promptFor(i.task, i.id)
+          ? h(
+              'button',
+              {
+                class: 'btn',
+                on: {
+                  click: (e) =>
+                    copyText(String(promptFor(i.task, i.id).text), e.currentTarget, 'Copy prompt'),
+                },
+              },
+              'Copy prompt',
+            )
+          : null,
+      ),
+    ),
+    ...cpd.map((b) =>
+      card(
+        b.name,
+        'ready for cpd',
+        b.subject ? h('p', null, b.subject) : null,
+        h(
+          'button',
+          {
+            class: 'btn pri',
+            on: { click: (e) => copyText('cpd', e.currentTarget, 'Copy "cpd"') },
+          },
+          'Copy "cpd"',
+        ),
+      ),
+    ),
+  ];
+}
+
+const hhmm = (ts) => new Date(ts).toTimeString().slice(0, 5);
+const mins = (m) => (m >= 120 ? `${Math.round(m / 60)} h` : `${m} min`);
+
+/** Run summary + what changed (from the journal: ids, kinds and times only). */
+export function activityView(feed) {
+  const i = feed?.insights;
+  if (!i)
+    return [h('div', { class: 'hd' }, h('h1', null, 'Activity')), note('No activity data yet.')];
+  const s = i.session;
+  return [
+    h('div', { class: 'hd' }, h('h1', null, 'Activity')),
+    h(
+      'div',
+      { class: 'kpis' },
+      kpi('Added (24 h)', s.added, 'steps'),
+      kpi('Closed', s.done, `avg ${mins(s.avgMin)} each`),
+      kpi('Skipped', s.skipped, ''),
+      kpi('Blocked', s.blocked, ''),
+    ),
+    card(
+      'Slowest steps',
+      'start of work to done',
+      ...(s.slowest.length
+        ? s.slowest.map((x) => h('p', null, `${x.item} \u00b7 ${mins(x.min)} \u00b7 ${x.text}`))
+        : [note('Nothing closed yet.')]),
+    ),
+    card(
+      'What changed',
+      `last ${i.changes.length} events`,
+      ...i.changes.map((c) =>
+        h('p', { class: 't-m' }, `${hhmm(c.ts)} \u00b7 ${c.type} ${c.item} ${c.text}`),
+      ),
+    ),
+  ];
+}
+
+/** Banners that belong on every page: CI failed, work stalled. */
+export function alerts(feed) {
+  const i = feed?.insights;
+  const stall =
+    i?.stalled && i.lastMoveAt
+      ? h(
+          'div',
+          {
+            class: 'card',
+            role: 'alert',
+            style:
+              'padding:14px 18px;border-color:#e0a030;display:flex;gap:12px;align-items:center',
+          },
+          h('span', { class: 'pill p' }, 'STALLED'),
+          `No progress for ${mins(Math.round((Date.now() - i.lastMoveAt) / 60000))} while work is open (limit ${i.stallMinutes} min).`,
+        )
+      : null;
+  return [ciBanner(feed), stall];
 }
 
 export function taskView(t, tab, selectTab, snap) {

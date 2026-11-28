@@ -16,5 +16,6 @@
     "dir": "wf",
     "minIntervalMs": 3000
   },
-  "dashboardUrl": "http://localhost:5175"
+  "dashboardUrl": "http://localhost:5175",
+  "stallMinutes": 15
 }

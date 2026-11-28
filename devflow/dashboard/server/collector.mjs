@@ -255,6 +255,45 @@ export function setupOf(env = process.env, exists = existsSync, home = env.HOME 
   };
 }
 
+/**
+ * Self-diagnosis shown on the Setup tab: each check says what is wrong and the one command that fixes it.
+ * @param {string} root @param {(...a: string[]) => string} git @param {(p: string) => boolean} [exists]
+ */
+export function checksOf(root, git, exists = existsSync) {
+  const branch = String(CONFIG.publish?.branch ?? 'wf-state');
+  const refOk = () => {
+    try {
+      git('rev-parse', '--verify', '-q', `origin/${branch}`);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const hooked = () => {
+    try {
+      return readFileSync(join(root, dirname(CONFIG.stateDir), 'settings.json'), 'utf8').includes(
+        'wf-context-hook',
+      );
+    } catch {
+      return false;
+    }
+  };
+  return [
+    {
+      label: 'wf state present',
+      ok: [CONFIG.stateDir, CONFIG.mirrorDir].some((d) => exists(join(root, d, 'wf.json'))),
+      fix: 'node devflow/bin/devflow.mjs init',
+    },
+    { label: 'prompt hook wired', ok: hooked(), fix: 'node devflow/bin/devflow.mjs init' },
+    { label: `${branch} fetched`, ok: refOk(), fix: `git fetch origin ${branch}` },
+    {
+      label: 'devflow config readable',
+      ok: Boolean(CONFIG.repo && CONFIG.taskPattern),
+      fix: 'edit devflow/devflow.config.json',
+    },
+  ];
+}
+
 /** Rule files in .claude/rules (names only). @param {string} root */
 export function rulesOf(root) {
   try {
@@ -310,6 +349,7 @@ export function publishedTasks(git) {
           text: b.text,
           stale: b.stale === true,
           stage: String(b.stage ?? '').slice(0, 20),
+          why: String(b.why ?? '').slice(0, 80),
         }));
         const prev = out.get(t.task);
         if (!prev || items.length >= prev.items.length)
@@ -332,7 +372,7 @@ export function publishedTasks(git) {
  * @param {(...a: string[]) => string} git
  */
 export function widgetFeed(git) {
-  const empty = { branches: [], prompts: [], pipeline: [] };
+  const empty = { branches: [], prompts: [], pipeline: [], insights: null };
   const ref = `origin/${CONFIG.publish?.branch ?? 'wf-state'}`;
   const dir = CONFIG.publish?.dir ?? 'wf';
   try {
@@ -490,6 +530,12 @@ export function collect({ root, stateDir, git, gh, linear = {}, now = Date.now()
           stale: i.stale === true,
           stage: String(i.stage ?? '').slice(0, 20),
           text: String(i.text ?? '').slice(0, 70),
+          why: String(
+            i.why ??
+              (i.status === 'blocked'
+                ? `${i.needs ?? '?'}${i.reason ? ` · ${i.reason}` : ''}`
+                : (i.reason ?? '')),
+          ).slice(0, 80),
         })),
         linear: linear[id] ?? null,
         docs: docsOf(root, id),
@@ -515,7 +561,7 @@ export function collect({ root, stateDir, git, gh, linear = {}, now = Date.now()
       deployed: [...closed].sort(),
     },
     rules: rulesOf(root),
-    setup: setupOf(),
+    setup: { ...setupOf(), checks: checksOf(root, git) },
   };
 }
 

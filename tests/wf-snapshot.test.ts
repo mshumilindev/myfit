@@ -138,3 +138,29 @@ describe('aboutOf (what a step is and whether it must still be done)', () => {
     ).toMatch(/must be run again/);
   });
 });
+
+describe('insightsOf (SPO-639 N.3-N.5)', () => {
+  const now = 10_000_000_000;
+  const ev = (type: string, item: string, ago: number) => ({ type, item, ts: now - ago * 60000 });
+  it('summarises the session, builds the feed and flags a stall', async () => {
+    const { insightsOf } = await import('../devflow/bin/wf-snapshot.mjs');
+    const items = [
+      { id: 'A', text: 'first', status: 'done' },
+      { id: 'B', text: 'second', status: 'todo' },
+    ];
+    const r = insightsOf(
+      [ev('add', 'A', 60), ev('doing', 'A', 50), ev('done', 'A', 30)],
+      items,
+      now,
+    );
+    expect(r.session).toMatchObject({ added: 1, done: 1 });
+    expect(r.session.slowest[0]).toMatchObject({ item: 'A', min: 20 });
+    expect(r.changes[0].type).toBe('done');
+    expect(r.stalled).toBe(true);
+    const fresh = insightsOf([ev('done', 'A', 2)], items, now);
+    expect(fresh.stalled).toBe(false);
+    expect(insightsOf([ev('done', 'A', 90)], [{ id: 'A', status: 'done' }], now).stalled).toBe(
+      false,
+    );
+  });
+});

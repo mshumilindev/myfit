@@ -1,7 +1,9 @@
 import { ago, h } from './dom.js';
 import {
+  activityView,
+  alerts,
+  waitingView,
   branchesView,
-  ciBanner,
   emptyState,
   overall,
   pipelineView,
@@ -20,6 +22,7 @@ const state = {
   fetchedAt: 0,
   feed: null,
   build: '',
+  mark: null,
   bkind: 'dev',
 };
 
@@ -66,7 +69,7 @@ function render() {
   const snap = state.snap;
   const tasks = snap?.tasks ?? [];
   if (
-    !['overall', 'branches', 'pipeline'].includes(state.lane) &&
+    !['overall', 'waiting', 'activity', 'branches', 'pipeline'].includes(state.lane) &&
     !tasks.some((t) => t.id === state.lane)
   )
     state.lane = 'overall'; // a closed task's tab disappears
@@ -96,7 +99,7 @@ function render() {
         h('span', { class: 'lane-id' }, 'Σ Overall'),
       ),
     ),
-    ...['branches', 'pipeline'].map((id) =>
+    ...['waiting', 'activity', 'branches', 'pipeline'].map((id) =>
       h(
         'button',
         {
@@ -107,7 +110,16 @@ function render() {
           'span',
           { class: 'lane-t' },
           h('span', { class: 'led o' }),
-          h('span', { class: 'lane-id' }, id === 'branches' ? 'Branches' : 'Pipeline'),
+          h(
+            'span',
+            { class: 'lane-id' },
+            {
+              waiting: 'Waiting on me',
+              activity: 'Activity',
+              branches: 'Branches',
+              pipeline: 'Pipeline',
+            }[id],
+          ),
         ),
       ),
     ),
@@ -137,26 +149,29 @@ function render() {
     ];
   else if (tasks.length === 0)
     main = [stale ? staleBanner(`Data is ${ago(age)}.`) : null, emptyState(snap)];
+  else if (state.lane === 'waiting')
+    main = [...alerts(state.feed), ...waitingView(snap, state.feed)];
+  else if (state.lane === 'activity') main = [...alerts(state.feed), ...activityView(state.feed)];
   else if (state.lane === 'branches')
     main = [
-      ciBanner(state.feed),
+      ...alerts(state.feed),
       ...branchesView(state.feed, snap, state.bkind, (k) => {
         state.bkind = k;
         render();
       }),
     ];
-  else if (state.lane === 'pipeline') main = [ciBanner(state.feed), ...pipelineView(state.feed)];
+  else if (state.lane === 'pipeline') main = [...alerts(state.feed), ...pipelineView(state.feed)];
   else if (state.lane === 'overall')
     main = [
       stale ? staleBanner(`Data is ${ago(age)}.`) : null,
-      ciBanner(state.feed),
+      ...alerts(state.feed),
       ...overall(snap, select),
       promptsCard(state.feed),
     ];
   else
     main = [
       stale ? staleBanner(`Data is ${ago(age)}.`) : null,
-      ciBanner(state.feed),
+      ...alerts(state.feed),
       ...taskView(
         tasks.find((t) => t.id === state.lane),
         state.tab,
@@ -223,6 +238,38 @@ async function loadMeta() {
   }
 }
 
+/** Stack of toasts (newest on top, at most 4, each gone after 9 s). */
+function toast(text, tone) {
+  let box = document.getElementById('toasts');
+  if (!box) {
+    box = h('div', { id: 'toasts', class: 'toasts', 'aria-live': 'polite' });
+    document.body.append(box);
+  }
+  const el = h('div', { class: `toast ${tone}`, on: { click: () => el.remove() } }, text);
+  box.prepend(el);
+  while (box.children.length > 4) box.lastChild.remove();
+  setTimeout(() => el.remove(), 9000);
+}
+
+const markOf = (snap, feed) => ({
+  ci: (feed?.pipeline ?? []).some((r) => r.state === 'fail'),
+  stalled: feed?.insights?.stalled === true,
+  items: new Map((snap?.tasks ?? []).flatMap((t) => t.items.map((i) => [`${t.id}:${i.id}`, i]))),
+});
+
+/** Compares two polls and raises a toast for each new event (never on the first poll). */
+function notifyChanges(before, after) {
+  if (!before) return;
+  if (after.ci && !before.ci) toast('CI failed on main', 'bad');
+  if (after.stalled && !before.stalled) toast('No progress for a while: work is stalled', 'warn');
+  for (const [key, i] of after.items) {
+    const was = before.items.get(key)?.status;
+    if (was === i.status) continue;
+    if (i.status === 'blocked') toast(`${key} blocked${i.why ? `: ${i.why}` : ''}`, 'warn');
+    else if (i.status === 'done' && was) toast(`${key} done`, 'ok');
+  }
+}
+
 async function poll() {
   await loadMeta();
   try {
@@ -230,6 +277,7 @@ async function poll() {
     if (!res.ok) throw new Error(String(res.status));
     const data = await res.json();
     if (data.error) throw new Error(data.error);
+    const before = state.mark;
     state.snap = data;
     state.error = false;
     try {
@@ -238,6 +286,8 @@ async function poll() {
     } catch {
       /* the widget feed is optional */
     }
+    state.mark = markOf(state.snap, state.feed);
+    notifyChanges(before, state.mark);
   } catch {
     state.error = true;
   }

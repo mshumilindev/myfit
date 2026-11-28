@@ -13,6 +13,7 @@ import {
   selectBranchesToDelete,
   taskOfBranch,
   validateSnapshot,
+  checksOf,
   widgetFeed,
 } from '../devflow/dashboard/server/collector.mjs';
 
@@ -662,6 +663,22 @@ describe('widget feed for the dashboard (SPO-639 V.61)', () => {
       widgetFeed(() => {
         throw new Error('no ref');
       }),
-    ).toEqual({ branches: [], prompts: [], pipeline: [] });
+    ).toEqual({ branches: [], prompts: [], pipeline: [], insights: null });
+  });
+});
+
+describe('self-check (SPO-639 N.6)', () => {
+  it('reports a missing state branch with the fix command', () => {
+    const c = checksOf(
+      '/nonexistent',
+      () => {
+        throw new Error('no ref');
+      },
+      () => false,
+    );
+    const b = c.find((x: { label: string }) => x.label.endsWith('fetched'));
+    expect(b?.ok).toBe(false);
+    expect(b?.fix).toMatch(/git fetch origin/);
+    expect(c.every((x: { fix: string }) => x.fix.length > 0 && x.fix.length <= 80)).toBe(true);
   });
 });

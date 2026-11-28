@@ -942,3 +942,79 @@ a:hover {
 .chap-it.s-blocked {
   color: #e5a04b;
 }
+
+.toasts {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 60;
+  max-width: 360px;
+}
+.toast {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #1b212b;
+  border: 1px solid #2c3441;
+  color: #e8ecf2;
+  font-size: 13px;
+  cursor: pointer;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+}
+.toast.bad {
+  border-color: #e5534b;
+}
+.toast.warn {
+  border-color: #e0a030;
+}
+.toast.ok {
+  border-color: #3fb98a;
+}
+
+.chap-stack {
+  display: flex;
+  height: 100%;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.chap-stack i,
+.chap-legend i {
+  display: inline-block;
+}
+.chap-stack i {
+  height: 100%;
+}
+.cs-done {
+  background: #5fbf9a;
+}
+.cs-doing {
+  background: #7b8cff;
+}
+.cs-blocked {
+  background: #e5534b;
+}
+.cs-skipped {
+  background: #e0c040;
+}
+.cs-todo {
+  background: rgba(255, 255, 255, 0.14);
+}
+.chap-legend {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+  font-size: 12px;
+}
+.chap-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.chap-legend i {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}

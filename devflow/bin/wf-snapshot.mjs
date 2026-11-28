@@ -179,6 +179,62 @@ export function summarize(task, items, active, pace, now, events, title = '') {
   };
 }
 
+const STALL_MIN = Number(CONFIG.stallMinutes ?? 15);
+const clip = (v, n = 80) => String(v ?? '').slice(0, n);
+
+/**
+ * Feed, session summary and stall verdict from the journal (ids, kinds and times only; texts come from the items).
+ * @param {any[]} events @param {any[]} items @param {number} now
+ */
+export function insightsOf(events, items, now) {
+  const real = events.filter((e) => e.type !== 'heartbeat');
+  const text = new Map(items.map((i) => [i.id, clip(i.text)]));
+  const changes = real
+    .slice(-25)
+    .reverse()
+    .map((e) => ({
+      ts: e.ts,
+      type: clip(e.type, 12),
+      item: clip(e.item, 12),
+      text: text.get(e.item) ?? '',
+    }));
+  const since = now - 24 * 3600000;
+  const recent = real.filter((e) => e.ts >= since);
+  const count = (t) => recent.filter((e) => e.type === t).length;
+  /** minutes from start of work (doing, else add) to done, per item */
+  const spans = [];
+  for (const d of recent.filter((e) => e.type === 'done' && e.item)) {
+    const start = [...real]
+      .reverse()
+      .find((e) => e.item === d.item && e.ts <= d.ts && (e.type === 'doing' || e.type === 'add'));
+    if (start)
+      spans.push({
+        item: clip(d.item, 12),
+        text: text.get(d.item) ?? '',
+        min: Math.max(0, Math.round((d.ts - start.ts) / 60000)),
+      });
+  }
+  spans.sort((a, b) => b.min - a.min);
+  const avg = spans.length ? Math.round(spans.reduce((n, x) => n + x.min, 0) / spans.length) : 0;
+  const lastMoveAt = real.length ? real[real.length - 1].ts : 0;
+  const open = items.filter((i) => i.status === 'todo' || i.status === 'doing');
+  const stalled = open.length > 0 && lastMoveAt > 0 && now - lastMoveAt > STALL_MIN * 60000;
+  return {
+    changes,
+    session: {
+      added: count('add'),
+      done: count('done'),
+      skipped: count('skip'),
+      blocked: count('block'),
+      avgMin: avg,
+      slowest: spans.slice(0, 5),
+    },
+    lastMoveAt,
+    stalled,
+    stallMinutes: STALL_MIN,
+  };
+}
+
 const git = (root, args) => {
   try {
     return execFileSync('git', ['-C', root, ...args], {
@@ -430,6 +486,7 @@ export function buildSnapshot({
     pipeline: pipelineOf(root),
     dashboardUrl,
     repo,
+    insights: insightsOf(events, wf.items ?? [], now),
   };
 }
 
