@@ -1,6 +1,6 @@
 import Cocoa
 
-// devflow-widget-rev: 63
+// devflow-widget-rev: 64
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
 let widgetRev = 61
 func revOf(_ src: String) -> Int {
@@ -13,7 +13,7 @@ struct Card { let task: String; let pct: Int; let done: Int; let total: Int; let
 struct Branch { let name: String; let kind: String; let ahead: Int; let subject: String; let date: String; var blurb = "" }
 struct Stage { let stage: String; let state: String; let detail: String; let url: String }
 struct Prompt { let label: String; let text: String }
-struct Snapshot { var cards: [Card] = []; var branches: [Branch] = []; var prompts: [Prompt] = []; var pipeline: [Stage] = []; var dashboard = ""; var repo = ""; var changes: [String] = []; var slowest: [String] = []; var summary = ""; var stalled = false; var stallMin = 15; var lastMove = 0.0; var project = ""; var logo = ""; var logoLight = "" }
+struct Snapshot { var cards: [Card] = []; var branches: [Branch] = []; var prompts: [Prompt] = []; var pipeline: [Stage] = []; var dashboard = ""; var repo = ""; var changes: [String] = []; var slowest: [String] = []; var summary = ""; var act: [Int] = []; var stalled = false; var stallMin = 15; var lastMove = 0.0; var project = ""; var logo = ""; var logoLight = "" }
 
 // Own clone of the wf-state branch, outside protected folders (Desktop/Documents).
 let defaultClone = NSString(string: "~/.devflow/wf-state").expandingTildeInPath
@@ -166,6 +166,7 @@ func loadSnapshot() -> Snapshot {
                 snap.stallMin = num(ins["stallMinutes"])
                 snap.lastMove = (ins["lastMoveAt"] as? NSNumber)?.doubleValue ?? 0
                 if let se = ins["session"] as? [String: Any] {
+                    snap.act = [num(se["added"]), num(se["done"]), num(se["skipped"]), num(se["blocked"]), num(se["avgMin"])]
                     snap.summary = "added \(num(se["added"])) \u{00B7} closed \(num(se["done"])) \u{00B7} skipped \(num(se["skipped"])) \u{00B7} blocked \(num(se["blocked"])) \u{00B7} avg \(num(se["avgMin"])) min"
                     snap.slowest = ((se["slowest"] as? [[String: Any]]) ?? []).map { "\(str($0["item"])) \u{00B7} \(num($0["min"])) min \u{00B7} \(str($0["text"]))" }
                 }
@@ -953,13 +954,31 @@ final class WidgetView: NSView {
         } else if tab == 6 {
             if snap.summary.isEmpty { text("No activity data yet", pad, y, 12, false, 0.6, draw); y += 24 }
             else {
-                text("Last 24 h", pad, y, 12, true, 0.95, draw); y += 18
-                y += wrapped(snap.summary, pad, y, w - 2 * pad, 11, 0.7, draw)
-                y += 8
-                text("Slowest steps", pad, y, 12, true, 0.95, draw); y += 18
+                text("LAST 24 H", pad, y, 10.5, true, 0.5, draw); y += 18
+                if snap.act.count == 5 {
+                    // Four stat tiles (added / closed / skipped / blocked) and the average step, per the approved design.
+                    let tiles: [(String, String, NSColor)] = [("added", "doing", color("doing")), ("closed", "done", color("done")), ("skipped", "skipped", color("skipped")), ("blocked", "blocked", color("blocked"))]
+                    let gapT: CGFloat = 8
+                    let tw = (w - 2 * pad - 3 * gapT) / 4
+                    for (i, t) in tiles.enumerated() {
+                        let tx = pad + CGFloat(i) * (tw + gapT)
+                        if draw {
+                            ov(0.08).setFill()
+                            NSBezierPath(roundedRect: NSRect(x: tx, y: y, width: tw, height: 52), xRadius: 12, yRadius: 12).fill()
+                        }
+                        text("\(snap.act[i])", tx + 10, y + 7, 22, true, 1, draw, c: t.2)
+                        text(t.0, tx + 10, y + 34, 10.5, false, 0.55, draw)
+                    }
+                    y += 62
+                    text("Average step: \(snap.act[4]) min", pad, y, 11.5, false, 0.55, draw); y += 22
+                } else {
+                    y += wrapped(snap.summary, pad, y, w - 2 * pad, 11, 0.7, draw)
+                    y += 8
+                }
+                text("SLOWEST STEPS", pad, y, 10.5, true, 0.5, draw); y += 18
                 for l in snap.slowest { y += wrapped(l, pad, y, w - 2 * pad, 10.5, 0.6, draw) }
                 y += 8
-                text("What changed", pad, y, 12, true, 0.95, draw); y += 18
+                text("WHAT CHANGED", pad, y, 10.5, true, 0.5, draw); y += 18
                 for l in snap.changes.prefix(12) { y += wrapped(l, pad, y, w - 2 * pad, 10.5, 0.6, draw) }
             }
         } else if tab == 3 {
@@ -972,21 +991,38 @@ final class WidgetView: NSView {
                 let m = ["ok": "done", "running": "doing", "fail": "blocked"][st.state] ?? "todo"
                 stages.append((st.stage, m, st.detail))
             }
-            for (name, st, detail) in stages {
+            for (idx, (name, st, detail)) in stages.enumerated() {
                 let rowTop = y
+                let rowH: CGFloat = 54
                 let target: () -> Void = {
                     if name == "Development" { self.tab = 0; self.onChange() }
                     else if name == "Waiting for cpd" { self.tab = 2; self.onChange() }
                     else if let u = self.snap.pipeline.first(where: { $0.stage == name })?.url, let url = URL(string: u), !u.isEmpty { NSWorkspace.shared.open(url) }
                 }
-                if draw { hits.append(Hit(rect: NSRect(x: pad - 4, y: rowTop - 4, width: w - 2 * pad + 8, height: 40), action: target)) }
-                text("\u{25CF}", pad, y, 14, true, 1, draw, c: color(st))
-                text(name, pad + 20, y + 1, 12, true, 0.95, draw)
-                text(statusName(st), 0, y + 1, 11, true, 0.9, draw, right: w - pad, c: color(st))
-                y += 18
-                if !detail.isEmpty { text(detail, pad + 20, y, 10.5, false, 0.55, draw); y += 16 }
-                y += 8
+                if draw {
+                    hits.append(Hit(rect: NSRect(x: pad - 4, y: rowTop, width: w - 2 * pad + 8, height: rowH), action: target))
+                    ov(0.07).setFill()
+                    NSBezierPath(roundedRect: NSRect(x: pad - 4, y: rowTop, width: w - 2 * pad + 8, height: rowH), xRadius: 14, yRadius: 14).fill()
+                    if st == "blocked" {
+                        color(st).setFill()
+                        NSBezierPath(roundedRect: NSRect(x: pad - 4, y: rowTop + 10, width: 3, height: rowH - 20), xRadius: 1.5, yRadius: 1.5).fill()
+                    }
+                    color(st).setFill()
+                    NSBezierPath(ovalIn: NSRect(x: pad + 8, y: rowTop + rowH / 2 - 6, width: 12, height: 12)).fill()
+                }
+                text(name, pad + 32, rowTop + 10, 13, true, 0.95, draw)
+                if !detail.isEmpty { text(detail, pad + 32, rowTop + 29, 11.5, false, 0.55, draw) }
+                text(statusName(st), 0, rowTop + rowH / 2 - 7, 11.5, true, 0.95, draw, right: w - pad - 6, c: color(st))
+                y += rowH
+                if idx < stages.count - 1 {
+                    if draw {
+                        ov(0.18).setFill()
+                        NSBezierPath(roundedRect: NSRect(x: pad + 13, y: y, width: 2, height: 14), xRadius: 1, yRadius: 1).fill()
+                    }
+                    y += 14
+                }
             }
+            y += 8
         } else {
             let rows = snap.branches.filter { $0.kind == "cpd" }
             y += wrapped(cpdInfo, pad, y, w - 2 * pad, 10.5, 0.6, draw) + 8
