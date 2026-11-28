@@ -160,6 +160,14 @@ export function buildEvent(cmd, { positional, flags }, now = Date.now()) {
       return { type: 'answer', ts: now, question: first, text: rest.join(' '), via: 'chat' };
     case 'dismissq':
       return { type: 'dismissq', ts: now, question: first };
+    case 'chat':
+      // wf chat <claude.ai link>  (active task)  or  wf chat --task <id> <link>
+      return {
+        type: 'chat',
+        ts: now,
+        text: positional.join(' '),
+        ...(typeof flags.task === 'string' ? { task: flags.task } : {}),
+      };
     case 'summary': {
       // wf summary <text...>  (active task)  or  wf summary --task <id> <text...>
       return {

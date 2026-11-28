@@ -2,14 +2,14 @@ import Cocoa
 
 // devflow-widget-rev: 92
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 66
+let widgetRev = 67
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
 }
 
 struct Item { let id: String; let text: String; let status: String; let why: String; let evidence: String; let stage: String; let stale: Bool; var about = ""; var from = ""; var cid = ""; var na = false; var locked = false }
-struct Card { let task: String; let pct: Int; let done: Int; let total: Int; let eta: String; let now: String; let items: [Item]; let at: Double; let source: String; let branch: String; var title = ""; var blurb = ""; var nextKind = ""; var nextLabel = ""; var nextPrompt = ""; var nextNote = ""; var nextStage = ""; var doingList: [(String, String, String)] = []; var questions: [Question] = [] }
+struct Card { let task: String; let pct: Int; let done: Int; let total: Int; let eta: String; let now: String; let items: [Item]; let at: Double; let source: String; let branch: String; var title = ""; var blurb = ""; var nextKind = ""; var nextLabel = ""; var nextPrompt = ""; var nextNote = ""; var nextStage = ""; var doingList: [(String, String, String)] = []; var questions: [Question] = []; var chat = "" }
 struct Question { let id: String; let text: String; let status: String; var options: [String] = []; var answer = ""; var item = ""; var askedAt = 0.0 }
 func parseQuestions(_ v: Any?) -> [Question] {
     ((v as? [[String: Any]]) ?? []).map { Question(id: str($0["id"]), text: str($0["text"]), status: str($0["status"]), options: ((($0["options"]) as? [String]) ?? []), answer: str($0["answer"]), item: str($0["item"]), askedAt: (($0["askedAt"] as? NSNumber)?.doubleValue ?? 0)) }
@@ -250,6 +250,7 @@ func loadSnapshot() -> Snapshot {
             let items = ((t["blocks"] as? [[String: Any]]) ?? []).map {
                 Item(id: str($0["id"]), text: str($0["text"]), status: str($0["status"]), why: str($0["why"]), evidence: str($0["evidence"]), stage: str($0["stage"]), stale: ($0["stale"] as? Bool) ?? false, about: str($0["about"]), from: str($0["from"]), cid: str($0["cid"]), na: ($0["na"] as? Bool) ?? false, locked: ($0["lockedNow"] as? Bool) ?? false)
             }
+            defer { if let i = snap.cards.indices.last, snap.cards[i].chat.isEmpty { snap.cards[i].chat = str(t["chat"]) } }
             snap.cards.append(Card(task: str(t["task"]), pct: num(t["pct"]), done: num(t["done"]), total: num(t["total"]),
                                    eta: str(t["eta"]), now: str(t["now"]), items: items, at: at, source: src, branch: str(t["branch"]), title: str(t["title"]), blurb: str(t["summary"]),
                                    nextKind: str((t["next"] as? [String: Any])?["kind"]), nextLabel: str((t["next"] as? [String: Any])?["label"]), nextPrompt: str((t["next"] as? [String: Any])?["prompt"]), nextNote: str((t["next"] as? [String: Any])?["note"]), nextStage: str((t["next"] as? [String: Any])?["stage"]), doingList: ((t["doingCards"] as? [[String: Any]]) ?? []).map { (str($0["label"]), str($0["note"]), str($0["stage"])) }, questions: parseQuestions(t["questions"])))
@@ -596,9 +597,15 @@ func activateClaude() {
 
 /// Types the clipboard into the Claude chat that is open: activate the app, Cmd+V, Return. Needs the Accessibility permission (asked once).
 /// Returns false when the permission is missing, so the caller keeps the copy-and-paste fallback.
-func pasteAndSendToClaude() -> Bool {
+func pasteAndSendToClaude(chat: String = "") -> Bool {
     let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
     if !AXIsProcessTrustedWithOptions(opts) { return false }
+    // the task is bound to one chat: open it in the Claude app first, so the paste lands there
+    var wait = 0.0
+    if chat.hasPrefix("https://claude.ai/"), let u = URL(string: chat), let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.anthropic.claudefordesktop") {
+        NSWorkspace.shared.open([u], withApplicationAt: appURL, configuration: NSWorkspace.OpenConfiguration())
+        wait = 1.2
+    }
     activateClaude()
     func key(_ code: CGKeyCode, _ flags: CGEventFlags) {
         let src = CGEventSource(stateID: .combinedSessionState)
@@ -608,8 +615,8 @@ func pasteAndSendToClaude() -> Bool {
             e?.post(tap: .cghidEventTap)
         }
     }
-    DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { key(9, .maskCommand) }   // V
-    DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { key(36, []) }            // Return
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1.0 + wait) { key(9, .maskCommand) }   // V
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1.6 + wait) { key(36, []) }            // Return
     return true
 }
 
@@ -1008,7 +1015,7 @@ final class WidgetView: NSView {
     /// Copy + start: the prompt goes straight into the open Claude chat and is sent, so an idle chat wakes up.
     func sendToClaude(_ s: String, _ label: String) {
         copyText(s, label)
-        lastSendOK = pasteAndSendToClaude()
+        lastSendOK = pasteAndSendToClaude(chat: cur?.chat ?? "")
         if lastSendOK {
             toast = "Sent to Claude"
         } else {

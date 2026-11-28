@@ -9,7 +9,14 @@ import { execFileSync } from 'node:child_process';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import process from 'node:process';
-import { cleanSummary, stageList, stageBaseOf, guessStage, isLockedNow } from '../core/wf-core.mjs';
+import {
+  cleanSummary,
+  CHAT_RE,
+  stageList,
+  stageBaseOf,
+  guessStage,
+  isLockedNow,
+} from '../core/wf-core.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CONFIG = JSON.parse(readFileSync(join(HERE, '..', 'devflow.config.json'), 'utf8'));
@@ -230,6 +237,7 @@ export function summarize(
   title = '',
   summary = '',
   questions = [],
+  chat = '',
 ) {
   // conditional steps (e.g. a functions deploy) stay hidden and uncounted until `wf need <id>` makes them part of the task
   const items = allItems.filter((i) => !(i.optional && i.status === 'todo'));
@@ -249,6 +257,7 @@ export function summarize(
     task,
     title,
     summary: cleanSummary(summary),
+    chat: typeof chat === 'string' && CHAT_RE.test(chat) ? chat : '',
     active,
     pct: Math.round((done / Math.max(1, items.length)) * 100),
     done,
@@ -594,6 +603,7 @@ export function buildSnapshot({
         wf.task.title ?? '',
         wf.task.summary ?? '',
         wf.questions ?? [],
+        wf.task.chat ?? '',
       ),
     );
   for (const p of wf.parked ?? []) {
@@ -607,6 +617,7 @@ export function buildSnapshot({
       p.task.title ?? '',
       p.task.summary ?? '',
       p.questions ?? [],
+      p.task.chat ?? '',
     );
     if (t.pct < 100) tasks.push(t);
   }

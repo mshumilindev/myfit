@@ -6,10 +6,13 @@
 
 export const KINDS = ['ac', 'step', 'extra'];
 /** Why an item may wait for the owner. No generic "decision": the owner's rule is that Claude decides and goes on. */
+/** The Claude chat a task belongs to: only claude.ai links, so the widget never opens anything else. */
+export const CHAT_RE = /^https:\/\/claude\.ai\/(code\/session_|chat\/)[A-Za-z0-9_-]{6,80}$/;
 export const NEEDS = ['design', 'cpd', 'access', 'legal', 'irreversible'];
 const EVENT_TYPES = [
   'start',
   'summary',
+  'chat',
   'add',
   'doing',
   'done',
@@ -127,6 +130,8 @@ export function validateEvent(event) {
   if (['answer', 'dismissq'].includes(event.type) && !ID_RE.test(event.question ?? ''))
     throw new Error(`${event.type} needs a question id (ASK.n)`);
   if (event.type === 'answer' && !cleanQuestion(event.text)) throw new Error('answer needs text');
+  if (event.type === 'chat' && !CHAT_RE.test(String(event.text ?? '').trim()))
+    throw new Error('chat needs a https://claude.ai/code/session_… or /chat/… link');
   if (event.type === 'summary' && !cleanSummary(event.text))
     throw new Error('summary needs text (one short line for the widget card)');
   if (event.type === 'skip' && !String(event.reason ?? '').trim())
@@ -385,6 +390,18 @@ export function reduce(state, event) {
         stall: 0,
         parked,
       };
+    }
+    case 'chat': {
+      // The Claude chat this task lives in; the widget's Start/Finish buttons open it before sending.
+      const url = String(event.text).trim();
+      if (!state.task) throw new Error('no active task');
+      if (!event.task || event.task === state.task.id)
+        return { ...next, task: { ...state.task, chat: url } };
+      const parked = (state.parked ?? []).map((p) =>
+        p.task.id === event.task ? { ...p, task: { ...p.task, chat: url } } : p,
+      );
+      if (!parked.some((p) => p.task.id === event.task)) throw new Error(`no task: ${event.task}`);
+      return { ...next, parked };
     }
     case 'summary': {
       // Short widget description of the active task (or a parked one): the card shows it under the title.
