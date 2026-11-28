@@ -36,6 +36,9 @@ export function queuedMessages(transcript, since) {
 }
 
 export const worthAdding = (text) => text.length > 4 && text.length < 1500 && !SKIP.test(text);
+/** `bud: <text>` (blocked until done): the owner's command that files everything after it as locked work. */
+export const budOf = (text) => /^\s*bud\s*:\s*(\S[\s\S]*)$/i.exec(text)?.[1]?.trim() ?? null;
+export const budLabelOf = (text) => `Later: ${text.slice(0, 90)}`;
 export const labelOf = (text) => `Owner request: ${text.slice(0, 90)}`;
 
 /** Cursor file: the timestamp of the last message handled. First run starts 20 minutes back so history is not replayed. */

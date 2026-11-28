@@ -1,0 +1,89 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- untyped ESM wf events */
+/** "bud" (blocked until done): locked items wait until every other item is closed. */
+import { describe, expect, it } from 'vitest';
+import { reduce, nextItem, progress, isLockedNow } from '../devflow/core/wf-core.mjs';
+import { budOf, budLabelOf } from '../devflow/core/wf-intake.mjs';
+import { decideStop } from '../devflow/core/wf-stop.mjs';
+
+const item = (id: string, status: string, extra: object = {}) => ({
+  id,
+  text: id,
+  kind: 'step',
+  status,
+  stage: 'Development',
+  ...extra,
+});
+const state = (items: object[]) => ({
+  task: { id: 'T', title: 't', ts: 1 },
+  items,
+  stall: 0,
+  parked: [],
+});
+
+describe('locked items (bud)', () => {
+  it('is locked while any other item is todo, doing or blocked', () => {
+    for (const other of ['todo', 'doing', 'blocked']) {
+      const s: any = state([item('a', other), item('L.1', 'todo', { locked: true })]);
+      expect(isLockedNow(s.items, s.items[1])).toBe(true);
+    }
+  });
+
+  it('opens when everything else is closed; skipped steps do not hold it', () => {
+    const s: any = state([
+      item('a', 'done'),
+      item('b', 'skipped'),
+      item('L.1', 'todo', { locked: true }),
+    ]);
+    expect(isLockedNow(s.items, s.items[2])).toBe(false);
+    expect(nextItem(s).id).toBe('L.1');
+  });
+
+  it('cannot start early, and is never the next step while locked', () => {
+    const s: any = state([item('a', 'todo'), item('L.1', 'todo', { locked: true })]);
+    expect(nextItem(s).id).toBe('a');
+    expect(() => reduce(s, { type: 'doing', ts: 2, item: 'L.1' } as never)).toThrow(/locked/);
+  });
+
+  it('does not block other work and does not hold the stop hook', () => {
+    const s: any = state([item('a', 'done'), item('L.1', 'todo', { locked: true })]);
+    s.items.push(item('b', 'blocked'));
+    const r = decideStop({ input: {}, state: s, mtimeMs: Date.now(), now: Date.now() });
+    expect(r.block).toBe(false);
+    s.items.push(item('c', 'todo'));
+    expect(decideStop({ input: {}, state: s, mtimeMs: Date.now(), now: Date.now() }).block).toBe(
+      true,
+    );
+  });
+
+  it('counts in the total but never as done; lock and unlock events work', () => {
+    let s: any = state([item('a', 'done'), item('b', 'todo')]);
+    s = reduce(s, { type: 'lock', ts: 3, item: 'b' } as never);
+    expect(s.items[1].locked).toBe(true);
+    expect(progress(s)).toMatchObject({ done: 1, total: 2, pct: 50 });
+    s = reduce(s, { type: 'unlock', ts: 4, item: 'b' } as never);
+    expect(s.items[1].locked).toBeUndefined();
+  });
+
+  it('adding a locked item does not make finished work outdated', () => {
+    let s: any = state([item('a', 'done')]);
+    s = reduce(s, {
+      type: 'add',
+      ts: 5,
+      item: 'L.1',
+      kind: 'extra',
+      text: 'x',
+      locked: true,
+    } as never);
+    expect(s.lastAdd).toBeUndefined();
+  });
+});
+
+describe('bud command', () => {
+  it('parses "bud: text" only at the start of a message', () => {
+    expect(budOf('bud: name the plugin')).toBe('name the plugin');
+    expect(budOf('  BUD : a\nb')).toBe('a\nb');
+    expect(budOf('we said bud: no')).toBeNull();
+    expect(budOf('bud:')).toBeNull();
+    expect(budLabelOf('x')).toBe('Later: x');
+  });
+});

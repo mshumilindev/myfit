@@ -42,6 +42,8 @@ import { fileURLToPath } from 'node:url';
 import {
   labelOf,
   ownerMessages,
+  budOf,
+  budLabelOf,
   readCursor,
   worthAdding,
   writeCursor,
@@ -58,7 +60,7 @@ import {
 } from '../core/wf-core.mjs';
 import { eventsFromInbox } from '../core/wf-inbox.mjs';
 
-const BOOLEAN_FLAGS = new Set(['force', 'verify', 'no-branch', 'live', 'optional', 'na']);
+const BOOLEAN_FLAGS = new Set(['force', 'verify', 'no-branch', 'live', 'optional', 'na', 'locked']);
 const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
 /** Cross-process lock (O_EXCL lockfile) so parallel `wf` calls never lose updates; stale locks expire. */
@@ -160,6 +162,7 @@ export function buildEvent(cmd, { positional, flags }, now = Date.now()) {
         text: typeof flags.text === 'string' ? flags.text : '',
         verify: flags.verify === true,
         ...(flags.optional ? { optional: true } : {}),
+        ...(flags.locked ? { locked: true } : {}),
         // explicit from day one: a missing stage means Development, never a keyword guess that hides work elsewhere
         // --feature "<name>" files the item under its own category "Development · <name>" (several features in one task:
         // the next feature never starts before the previous one is fully done)
@@ -189,6 +192,8 @@ export function buildEvent(cmd, { positional, flags }, now = Date.now()) {
     case 'note':
       return { type: cmd, ts: now, item: first, text: rest.join(' ') };
     case 'need':
+    case 'lock':
+    case 'unlock':
     case 'unblock':
     case 'unskip':
       return { type: cmd, ts: now, item: first };
@@ -544,12 +549,26 @@ export function intakeFromTranscript({ dir = defaultDir(), transcript = newestTr
     const known = new Set(state.items.map((i) => i.text));
     const ids = [];
     for (const m of fresh) {
-      if (!worthAdding(m.text) || known.has(labelOf(m.text))) continue;
+      const bud = budOf(m.text);
+      const label = bud ? budLabelOf(bud) : labelOf(m.text);
+      if (!worthAdding(m.text) || known.has(label)) continue;
+      const prefix = bud ? 'L' : 'R';
       do n += 1;
-      while (state.items.some((i) => i.id === `R.${n}`));
-      known.add(labelOf(m.text));
-      const r = run(['add', `R.${n}`, '--kind', 'extra', '--text', labelOf(m.text)], { dir });
-      if (r.code === 0) ids.push(`R.${n}`);
+      while (state.items.some((i) => i.id === `${prefix}.${n}`));
+      known.add(label);
+      const r = run(
+        [
+          'add',
+          `${prefix}.${n}`,
+          '--kind',
+          'extra',
+          '--text',
+          label,
+          ...(bud ? ['--locked', '--feature', 'Later'] : []),
+        ],
+        { dir },
+      );
+      if (r.code === 0) ids.push(`${prefix}.${n}`);
     }
     writeCursor(cursorFile, fresh[fresh.length - 1].ts);
     return ids;

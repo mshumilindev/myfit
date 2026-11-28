@@ -17,6 +17,8 @@ const EVENT_TYPES = [
   'unblock',
   'unskip',
   'need',
+  'lock',
+  'unlock',
   'note',
   'reuse',
   'na',
@@ -84,6 +86,8 @@ export function validateEvent(event) {
       'unblock',
       'unskip',
       'need',
+      'lock',
+      'unlock',
       'note',
       'reuse',
       'na',
@@ -220,13 +224,27 @@ const isOpen = (i) => i.status === 'todo' || i.status === 'doing';
 /** The earliest category with an open item that comes before `item`'s category, or null. */
 /** A conditional step nobody needed yet: hidden, uncounted, never blocks anything until `wf need <id>`. */
 export const isHidden = (i) => i.optional === true && i.status === 'todo';
+/**
+ * A locked item ("bud": blocked until done) waits until every other visible item is closed: no todo, doing or blocked
+ * work left. Skipped steps do not hold it (they were closed on purpose). It is hidden from "next" and cannot start early.
+ */
+export const everythingElseClosed = (items, self) =>
+  !items.some(
+    (i) =>
+      i !== self &&
+      !i.locked &&
+      !isHidden(i) &&
+      (i.status === 'todo' || i.status === 'doing' || i.status === 'blocked'),
+  );
+export const isLockedNow = (items, i) =>
+  i.locked === true && i.status === 'todo' && !everythingElseClosed(items, i);
 export function blockingStage(items, item) {
   if (item.kind === 'extra') return null;
   const mine = stageNameOf(item);
   for (const st of stageList(items)) {
     if (st === mine) return null;
     const open = items.filter(
-      (i) => stageNameOf(i) === st && isOpen(i) && !isHidden(i) && i.id !== item.id,
+      (i) => stageNameOf(i) === st && isOpen(i) && !isHidden(i) && !i.locked && i.id !== item.id,
     );
     if (open.length) return { stage: st, ids: open.map((i) => i.id) };
   }
@@ -238,7 +256,11 @@ export function nextItem(state) {
   if (doing) return doing;
   for (const st of stageList(state.items)) {
     const todo = state.items.filter(
-      (i) => stageNameOf(i) === st && i.status === 'todo' && !isHidden(i),
+      (i) =>
+        stageNameOf(i) === st &&
+        i.status === 'todo' &&
+        !isHidden(i) &&
+        !isLockedNow(state.items, i),
     );
     if (todo.length) return orderTodo(todo)[0];
   }
@@ -363,9 +385,13 @@ export function reduce(state, event) {
         status: 'todo',
         ...(event.verify ? { verify: true } : {}),
         ...(event.optional ? { optional: true } : {}),
+        ...(event.locked ? { locked: true } : {}),
         ...(event.stage ? { stage: String(event.stage).slice(0, 40) } : {}),
       });
-      if (!DOWNSTREAM_BASES.has(stageBaseOf(guessStage(next.items[next.items.length - 1]))))
+      if (
+        !event.locked &&
+        !DOWNSTREAM_BASES.has(stageBaseOf(guessStage(next.items[next.items.length - 1])))
+      )
         next.lastAdd = Math.max(next.lastAdd ?? 0, event.ts);
       return next;
     case 'na': {
@@ -395,6 +421,14 @@ export function reduce(state, event) {
       item.noteAt = event.ts;
       return next;
     }
+    case 'lock': {
+      findItem(next, event.item).locked = true;
+      return next;
+    }
+    case 'unlock': {
+      delete findItem(next, event.item).locked;
+      return next;
+    }
     case 'need': {
       const item = findItem(next, event.item);
       delete item.optional;
@@ -405,6 +439,10 @@ export function reduce(state, event) {
       // an outdated finished item goes back to "in progress" while it is proven again
       const outdated = item.status === 'done' && staleItems(next).some((i) => i.id === item.id);
       if (!outdated) assertFrom(item, ['todo', 'doing', 'blocked'], event.type);
+      if (item.status === 'todo' && isLockedNow(next.items, item))
+        throw new Error(
+          `${item.id} is locked (bud): it starts only when all other work is closed. Close or skip the rest, or wf unlock ${item.id}.`,
+        );
       if (item.status === 'todo') gateOrder(next, item, event);
       item.status = 'doing';
       // the live note belongs to the work being done: a new start clears the old one unless it brings its own

@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url';
 import { isValidState, nextItem, stageNameOf } from '../core/wf-core.mjs';
 import { kickInbox } from '../core/wf-inbox.mjs';
 import {
+  budLabelOf,
+  budOf,
   labelOf,
   queuedMessages,
   readCursor,
@@ -48,14 +50,21 @@ try {
         let n = state.items.filter((i) => i.id.startsWith('R.')).length;
         const known = new Set(state.items.map((i) => i.text));
         for (const m of fresh) {
-          if (!worthAdding(m.text) || known.has(labelOf(m.text))) continue;
+          const bud = budOf(m.text);
+          const label = bud ? budLabelOf(bud) : labelOf(m.text);
+          if (!worthAdding(m.text) || known.has(label)) continue;
           n += 1;
-          known.add(labelOf(m.text));
-          spawnSync('node', [wf, 'add', `R.${n}`, '--kind', 'extra', '--text', labelOf(m.text)], {
-            cwd: root,
-            env: { ...process.env, WF_PUBLISH: '0' },
-            timeout: 6000,
-          });
+          known.add(label);
+          const flags = bud ? ['--locked', '--feature', 'Later'] : [];
+          spawnSync(
+            'node',
+            [wf, 'add', `${bud ? 'L' : 'R'}.${n}`, '--kind', 'extra', '--text', label, ...flags],
+            {
+              cwd: root,
+              env: { ...process.env, WF_PUBLISH: '0' },
+              timeout: 6000,
+            },
+          );
         }
       }
       writeCursor(cursorFile, fresh[fresh.length - 1].ts);

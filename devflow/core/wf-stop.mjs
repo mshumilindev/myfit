@@ -4,7 +4,14 @@
  * (a stale state from another day never traps an unrelated chat), and this is not already a hook-forced continuation
  * (`stop_hook_active`, which prevents endless loops; the external loop re-enters instead).
  */
-import { nextItem, staleItems, stageBaseOf, guessStage, stageNameOf } from './wf-core.mjs';
+import {
+  nextItem,
+  staleItems,
+  stageBaseOf,
+  guessStage,
+  stageNameOf,
+  isLockedNow,
+} from './wf-core.mjs';
 
 export const FRESH_MS = 6 * 60 * 60 * 1000;
 
@@ -24,7 +31,11 @@ export function decideStop({ input = {}, state, mtimeMs, now = Date.now() }) {
   if (typeof mtimeMs === 'number' && now - mtimeMs > FRESH_MS)
     return { block: false, reason: 'stale state' };
   const open = [
-    ...state.items.filter((i) => (i.status === 'todo' && !i.optional) || i.status === 'doing'),
+    ...state.items.filter(
+      (i) =>
+        (i.status === 'todo' && !i.optional && !isLockedNow(state.items, i)) ||
+        i.status === 'doing',
+    ),
     // outdated tests are open work too (CI and deploys wait for the owner's cpd instead)
     ...staleItems(state).filter((i) => stageBaseOf(guessStage(i)) === 'Tests'),
   ];
