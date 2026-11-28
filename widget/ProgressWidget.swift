@@ -9,7 +9,11 @@ func revOf(_ src: String) -> Int {
 }
 
 struct Item { let id: String; let text: String; let status: String; let why: String; let evidence: String; let stage: String; let stale: Bool; var about = ""; var from = ""; var cid = ""; var na = false; var locked = false }
-struct Card { let task: String; let pct: Int; let done: Int; let total: Int; let eta: String; let now: String; let items: [Item]; let at: Double; let source: String; let branch: String; var title = ""; var blurb = ""; var nextKind = ""; var nextLabel = ""; var nextPrompt = ""; var nextNote = ""; var nextStage = ""; var doingList: [(String, String, String)] = [] }
+struct Card { let task: String; let pct: Int; let done: Int; let total: Int; let eta: String; let now: String; let items: [Item]; let at: Double; let source: String; let branch: String; var title = ""; var blurb = ""; var nextKind = ""; var nextLabel = ""; var nextPrompt = ""; var nextNote = ""; var nextStage = ""; var doingList: [(String, String, String)] = []; var questions: [Question] = [] }
+struct Question { let id: String; let text: String; let status: String; var options: [String] = []; var answer =  }
+func parseQuestions(_ v: Any?) -> [Question] {
+    ((v as? [[String: Any]]) ?? []).map { Question(id: str($0["id"]), text: str($0["text"]), status: str($0["status"]), options: ((($0["options"]) as? [String]) ?? []), answer: str($0["answer"])) }
+}
 struct Branch { let name: String; let kind: String; let ahead: Int; let subject: String; let date: String; var blurb = "" }
 struct Stage { let stage: String; let state: String; let detail: String; let url: String }
 struct Prompt { let label: String; let text: String }
@@ -114,7 +118,7 @@ func pushInbox(_ op: QueueOp) -> Bool {
     var body: [String: Any] = ["v": 1, "id": op.id, "op": op.op, "task": op.task, "ts": op.ts]
     if !op.text.isEmpty { body["text"] = op.text }
     if !op.stage.isEmpty { body["stage"] = op.stage }
-    if !op.item.isEmpty { body["item"] = op.item }
+    if !op.item.isEmpty { body[(op.op == "answer" || op.op == "dismiss") ? "question" : "item"] = op.item }
     guard let data = try? JSONSerialization.data(withJSONObject: body), let json = String(data: data, encoding: .utf8) else { return false }
     let path = "inbox/" + op.task + "/" + op.id + ".json"
     let idx = NSTemporaryDirectory() + "devflow-inbox.index"
@@ -248,7 +252,7 @@ func loadSnapshot() -> Snapshot {
             }
             snap.cards.append(Card(task: str(t["task"]), pct: num(t["pct"]), done: num(t["done"]), total: num(t["total"]),
                                    eta: str(t["eta"]), now: str(t["now"]), items: items, at: at, source: src, branch: str(t["branch"]), title: str(t["title"]), blurb: str(t["summary"]),
-                                   nextKind: str((t["next"] as? [String: Any])?["kind"]), nextLabel: str((t["next"] as? [String: Any])?["label"]), nextPrompt: str((t["next"] as? [String: Any])?["prompt"]), nextNote: str((t["next"] as? [String: Any])?["note"]), nextStage: str((t["next"] as? [String: Any])?["stage"]), doingList: ((t["doingCards"] as? [[String: Any]]) ?? []).map { (str($0["label"]), str($0["note"]), str($0["stage"])) }))
+                                   nextKind: str((t["next"] as? [String: Any])?["kind"]), nextLabel: str((t["next"] as? [String: Any])?["label"]), nextPrompt: str((t["next"] as? [String: Any])?["prompt"]), nextNote: str((t["next"] as? [String: Any])?["note"]), nextStage: str((t["next"] as? [String: Any])?["stage"]), doingList: ((t["doingCards"] as? [[String: Any]]) ?? []).map { (str($0["label"]), str($0["note"]), str($0["stage"])) }, questions: parseQuestions(t["questions"])))
         }
         for b in (o["branches"] as? [[String: Any]]) ?? [] {
             let br = Branch(name: str(b["name"]), kind: str(b["kind"]), ahead: num(b["ahead"]), subject: str(b["subject"]), date: str(b["date"]), blurb: str(b["summary"]))
@@ -645,6 +649,8 @@ final class WidgetView: NSView {
     var composer = false
     var composerStage = queueDefaultStage
     var composerEdit = ""
+    var composerQuestion = ""
+    var composerQuestionText = ""
     var field: NSTextField? = nil
     var collapsed: Bool { !(hovering || pinned || composer) }
     var cur: Card? { snap.cards.isEmpty ? nil : snap.cards[min(cardIdx, snap.cards.count - 1)] }
@@ -1046,8 +1052,28 @@ final class WidgetView: NSView {
         onChange()
     }
 
+    func openAnswer(_ q: Question) {
+        guard cur != nil else { return }
+        composer = true
+        composerEdit = ""
+        composerQuestion = q.id
+        composerQuestionText = q.text
+        ensureField()
+        field?.placeholderString = "Your answer\u{2026}"
+        field?.stringValue = ""
+        field?.textColor = ink()
+        field?.isHidden = false
+        NSApp.activate(ignoringOtherApps: true)
+        window?.makeKeyAndOrderFront(nil)
+        window?.makeFirstResponder(field)
+        onChange()
+    }
+
     func closeComposer() {
         composer = false
+        composerQuestion = ""
+        composerQuestionText = ""
+        field?.placeholderString = "Describe it in a line\u{2026}"
         field?.isHidden = true
         field?.stringValue = ""
         window?.makeFirstResponder(nil)
@@ -1057,7 +1083,8 @@ final class WidgetView: NSView {
     func submitComposer() {
         let t = (field?.stringValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty, let c = cur else { return }
-        if composerEdit.isEmpty { queueSend("enqueue", task: c.task, text: t, stage: composerStage, item: "") }
+        if !composerQuestion.isEmpty { queueSend("answer", task: c.task, text: t, stage: "", item: composerQuestion) }
+        else if composerEdit.isEmpty { queueSend("enqueue", task: c.task, text: t, stage: composerStage, item: "") }
         else { queueSend("edit", task: c.task, text: t, stage: "", item: composerEdit) }
         closeComposer()
     }
@@ -1073,16 +1100,17 @@ final class WidgetView: NSView {
     func drawComposer() {
         let w = bounds.width
         let m: CGFloat = 12
-        let stages = composerStages()
-        var rows = 1
+        let stages = composerQuestion.isEmpty ? composerStages() : []
+        let qh: CGFloat = composerQuestion.isEmpty ? 0 : wrapped(composerQuestionText, 0, 0, w - 2 * m - 32, 12, 0.7, false) + 8
+        var rows = stages.isEmpty ? 0 : 1
         var cx: CGFloat = m + 16
         for s in stages {
             let cw = chipWidth(s, "", 12)
             if cx + cw > w - m - 16 && cx > m + 16 { rows += 1; cx = m + 16 }
             cx += cw + 8
         }
-        var h: CGFloat = 16 + 24 + 12 + 44 + 12
-        h += CGFloat(rows) * 28 + CGFloat(rows - 1) * 8
+        var h: CGFloat = 16 + 24 + 12 + qh + 44
+        if rows > 0 { h += 12 + CGFloat(rows) * 28 + CGFloat(rows - 1) * 8 }
         h += 12 + 32 + 16
         let top = scrollY + bounds.height - h - m
         NSGraphicsContext.saveGraphicsState()
@@ -1101,10 +1129,11 @@ final class WidgetView: NSView {
         sp.stroke()
         hits.append(Hit(rect: sheet) {})
         let x0 = sheet.minX + 16
-        let title = composerEdit.isEmpty ? "Add to the queue" : "Edit queue item"
+        let title = !composerQuestion.isEmpty ? "Answer " + composerQuestion : (composerEdit.isEmpty ? "Add to the queue" : "Edit queue item")
         text(title, x0, top + 16 + 4, 13, true, 1, true)
         chip("\u{2715}", 0, top + 16, h: 24, right: sheet.maxX - 16, true) { self.closeComposer() }
-        let fr = NSRect(x: x0, y: top + 16 + 24 + 12, width: sheet.width - 32, height: 44)
+        if qh > 0 { _ = wrapped(composerQuestionText, x0, top + 16 + 24 + 8, sheet.width - 32, 12, 0.7, true) }
+        let fr = NSRect(x: x0, y: top + 16 + 24 + 12 + qh, width: sheet.width - 32, height: 44)
         ov(0.10).setFill()
         NSBezierPath(roundedRect: fr, xRadius: 12, yRadius: 12).fill()
         accent().setStroke()
@@ -1123,10 +1152,10 @@ final class WidgetView: NSView {
         }
         let by = top + h - 16 - 32
         let taskName = cur?.task ?? ""
-        let hint = "For " + taskName + " \u{00B7} Enter adds \u{00B7} Esc closes"
+        let hint = composerQuestion.isEmpty ? "For " + taskName + " \u{00B7} Enter adds \u{00B7} Esc closes" : "For " + taskName + " \u{00B7} Enter sends \u{00B7} Esc closes"
         text(hint, x0, by + 9, 11.5, false, 0.5, true)
         let canAdd = !(field?.stringValue ?? "").trimmingCharacters(in: .whitespaces).isEmpty
-        chip(composerEdit.isEmpty ? "Add to queue" : "Save", 0, by, filled: canAdd, h: 32, right: sheet.maxX - 16, true) { self.submitComposer() }
+        chip(!composerQuestion.isEmpty ? "Send answer" : (composerEdit.isEmpty ? "Add to queue" : "Save"), 0, by, filled: canAdd, h: 32, right: sheet.maxX - 16, true) { self.submitComposer() }
     }
 
     func queueLane(_ c: Card, _ qi: [Item], _ po: [QueueOp], _ w: CGFloat, _ y: CGFloat, _ draw: Bool) -> CGFloat {
@@ -1171,6 +1200,75 @@ final class WidgetView: NSView {
     @objc func moveMenuPicked(_ sender: NSMenuItem) {
         guard let pair = sender.representedObject as? [String], pair.count == 3 else { return }
         queueSend("move", task: pair[0], text: "", stage: pair[2], item: pair[1])
+    }
+
+    /// Open questions for the owner: wrapped text, quick-answer chips, Answer / Copy question / Dismiss; answered ones fold into a muted line.
+    func questionsBlock(_ c: Card, _ w: CGFloat, _ y0: CGFloat, _ draw: Bool) -> CGFloat {
+        let pad: CGFloat = 20
+        let open = c.questions.filter { $0.status == "open" }
+        let settled = c.questions.filter { $0.status != "open" }.suffix(3)
+        if open.isEmpty && settled.isEmpty { return 0 }
+        var y = y0
+        if !open.isEmpty {
+            _ = caps("OPEN QUESTIONS \u{00B7} \(open.count)", pad, y, 11, 0.08, 1, draw, c: nextCap())
+            y += 20
+        }
+        let inner = w - 2 * pad - 36
+        for q in open {
+            let sent = outbox.contains { $0.task == c.task && $0.item == q.id && ($0.op == "answer" || $0.op == "dismiss") }
+            let th = wrapped(q.text, 0, 0, inner, 13, 1, false, bold: true)
+            // option chips wrap over rows
+            var rows = 0
+            var cx: CGFloat = 0
+            for o in q.options {
+                let cw = chipWidth(o, "", 12)
+                if rows == 0 || cx + cw > inner { rows += 1; cx = 0 }
+                cx += cw + 8
+            }
+            let optH: CGFloat = rows == 0 ? 0 : CGFloat(rows) * 28 + CGFloat(rows - 1) * 8 + 10
+            let h: CGFloat = 14 + th + 10 + optH + 28 + 14
+            if draw {
+                let r = NSRect(x: pad, y: y, width: w - 2 * pad, height: h)
+                surface(r, 16, 0.10, 0.04)
+                accentBar(r, nextCap())
+                _ = wrapped(q.text, pad + 20, y + 14, inner, 13, 1, true, bold: true)
+                var oy = y + 14 + th + 10
+                var ox = pad + 20
+                if !sent {
+                    for o in q.options {
+                        let cw = chipWidth(o, "", 12)
+                        if ox + cw > pad + 20 + inner && ox > pad + 20 { ox = pad + 20; oy += 36 }
+                        let qid = q.id
+                        let task = c.task
+                        let val = o
+                        chip(val, ox, oy, true) { self.queueSend("answer", task: task, text: val, stage: "", item: qid) }
+                        ox += cw + 8
+                    }
+                }
+                let ay = y + h - 14 - 28
+                if sent {
+                    text(outboxError.isEmpty ? "Sent \u{00B7} waiting for the chat\u{2026}" : outboxError, pad + 20, ay + 7, 11.5, false, 0.7, true, c: tcolor("skipped"))
+                } else {
+                    var bx = pad + 20
+                    let qq = q
+                    let task = c.task
+                    let aw = chip("Answer\u{2026}", bx, ay, filled: true, true) { self.openAnswer(qq) }
+                    bx += aw + 8
+                    let ckey = "q:" + q.id
+                    let prompt = c.task + " " + q.id + ": " + q.text + (q.options.isEmpty ? "" : "\nOptions: " + q.options.joined(separator: " / ")) + "\nMy answer: "
+                    let cw = chip(copied == ckey ? "Copied \u{2713}" : "Copy question", bx, ay, true) { self.copyText(prompt, ckey) }
+                    bx += cw + 8
+                    let qid = q.id
+                    chip("Dismiss", bx, ay, true) { self.queueSend("dismiss", task: task, text: "", stage: "", item: qid) }
+                }
+            }
+            y += h + 10
+        }
+        if !settled.isEmpty {
+            let line = "Answered: " + settled.map { $0.id + ($0.status == "answered" ? " \u{2192} " + $0.answer : " (dismissed)") }.joined(separator: " \u{00B7} ")
+            y += wrapped(line, pad, y, w - 2 * pad, 11.5, 0.5, draw) + 6
+        }
+        return y - y0 + 10
     }
 
     /// Height of the message banner for a given panel width: the text wraps, nothing is cut or overflows.
@@ -1521,6 +1619,8 @@ final class WidgetView: NSView {
             }
             y += nh + 16
         }
+
+        y += questionsBlock(c, w, y, draw)
 
         // Queue: the owner's own to-do list for this task, reachable only from here and from the footer button.
         let qn = queueCount(c)
