@@ -33,6 +33,9 @@ const EVENT_TYPES = [
   'qmove',
   'qup',
   'qcancel',
+  'ask',
+  'answer',
+  'dismissq',
 ];
 /** Heartbeats in a row without a new `done` before status asks to change approach (never to stop). */
 /** Ids are identifiers only, so the journal can never hold free text or personal data. */
@@ -54,6 +57,20 @@ export function cleanSummary(text) {
     .trim();
   return t.length > SUMMARY_MAX ? `${t.slice(0, SUMMARY_MAX - 1).trimEnd()}…` : t;
 }
+
+export const QUESTION_MAX = 400;
+export const QUESTION_OPTIONS = 4;
+/** One plain paragraph for a question or an answer (data only: capped, never executed). */
+export const cleanQuestion = (t) =>
+  String(t ?? '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, QUESTION_MAX);
+/** Quick answers Claude offers with a question: at most four, short, unique. */
+export const cleanOptions = (list) =>
+  [...new Set((Array.isArray(list) ? list : []).map((o) => cleanQuestion(o).slice(0, 60)))]
+    .filter(Boolean)
+    .slice(0, QUESTION_OPTIONS);
 
 export const QUEUE_STAGE = 'Development · Queue';
 /** Owner queue text: one line, capped. It is data only: nothing in it is ever executed. */
@@ -105,6 +122,11 @@ export function validateEvent(event) {
   }
   if (['qedit', 'qmove', 'qup', 'qcancel'].includes(event.type) && !ID_RE.test(event.item ?? ''))
     throw new Error(`${event.type} needs an item id`);
+  if (event.type === 'ask' && !cleanQuestion(event.text))
+    throw new Error('ask needs the question text');
+  if (['answer', 'dismissq'].includes(event.type) && !ID_RE.test(event.question ?? ''))
+    throw new Error(`${event.type} needs a question id (ASK.n)`);
+  if (event.type === 'answer' && !cleanQuestion(event.text)) throw new Error('answer needs text');
   if (event.type === 'summary' && !cleanSummary(event.text))
     throw new Error('summary needs text (one short line for the widget card)');
   if (event.type === 'skip' && !String(event.reason ?? '').trim())
@@ -317,7 +339,10 @@ export function reduce(state, event) {
   validateEvent(event);
   const next = { ...state, items: state.items.map((i) => ({ ...i })) };
   // Owner queue operations carry the inbox entry id as `ref`: applying the same entry twice does nothing.
-  if (['enqueue', 'qedit', 'qmove', 'qup', 'qcancel'].includes(event.type) && event.ref) {
+  if (
+    ['enqueue', 'qedit', 'qmove', 'qup', 'qcancel', 'answer', 'dismissq'].includes(event.type) &&
+    event.ref
+  ) {
     if ((state.applied ?? []).includes(event.ref)) return next;
     next.applied = [...(state.applied ?? []), event.ref].slice(-300);
   }
@@ -340,7 +365,12 @@ export function reduce(state, event) {
       if (state.task) {
         if (state.task.id === event.task || parked.some((p) => p.task.id === event.task))
           throw new Error(`task exists: ${event.task}`);
-        parked.push({ task: state.task, items: state.items, stall: state.stall ?? 0 });
+        parked.push({
+          task: state.task,
+          items: state.items,
+          stall: state.stall ?? 0,
+          ...(state.questions?.length ? { questions: state.questions } : {}),
+        });
       }
       return {
         task: {
@@ -372,8 +402,19 @@ export function reduce(state, event) {
       if (at < 0) throw new Error(`no parked task: ${event.task}`);
       const [target] = parked.splice(at, 1);
       if (state.task)
-        parked.push({ task: state.task, items: state.items, stall: state.stall ?? 0 });
-      return { task: target.task, items: target.items, stall: target.stall ?? 0, parked };
+        parked.push({
+          task: state.task,
+          items: state.items,
+          stall: state.stall ?? 0,
+          ...(state.questions?.length ? { questions: state.questions } : {}),
+        });
+      return {
+        task: target.task,
+        items: target.items,
+        stall: target.stall ?? 0,
+        ...(target.questions?.length ? { questions: target.questions } : {}),
+        parked,
+      };
     }
     case 'add':
       if (next.items.some((i) => i.id === event.item))
@@ -527,6 +568,38 @@ export function reduce(state, event) {
       next.lastAdd = Math.max(next.lastAdd ?? 0, event.ts);
       return next;
     }
+    case 'ask': {
+      const list = [...(state.questions ?? [])];
+      const n = list.reduce((m, q) => {
+        const k = /^ASK\.(\d+)$/.exec(q.id);
+        return k ? Math.max(m, Number(k[1])) : m;
+      }, 0);
+      if (event.item && !ID_RE.test(event.item)) throw new Error('ask: bad item id');
+      const options = cleanOptions(event.options);
+      list.push({
+        id: `ASK.${n + 1}`,
+        text: cleanQuestion(event.text),
+        ...(options.length ? { options } : {}),
+        ...(event.item ? { item: event.item } : {}),
+        status: 'open',
+        askedAt: event.ts,
+      });
+      return { ...next, questions: list };
+    }
+    case 'answer':
+    case 'dismissq': {
+      const list = (state.questions ?? []).map((q) => ({ ...q }));
+      const q = list.find((x) => x.id === event.question);
+      if (!q) throw new Error(`unknown question: ${event.question}`);
+      if (q.status !== 'open') return next; // already settled: a repeat is a no-op
+      if (event.type === 'answer') {
+        q.status = 'answered';
+        q.answer = cleanQuestion(event.text);
+        q.via = ['widget', 'chat', 'dashboard'].includes(event.via) ? event.via : 'chat';
+      } else q.status = 'dismissed';
+      q.answeredAt = event.ts;
+      return { ...next, questions: list };
+    }
     case 'qedit': {
       const item = findItem(next, event.item);
       assertFrom(item, ['todo'], event.type);
@@ -603,9 +676,11 @@ export function progress(state) {
 
 /** What the journal stores: type, ts, ids and categories only. */
 export function toJournalEntry(event) {
-  const { type, ts, item, kind, needs, task, ref } = event;
+  const { type, ts, item, kind, needs, task, ref, question } = event;
   return Object.fromEntries(
-    Object.entries({ type, ts, item, kind, needs, task, ref }).filter(([, v]) => v !== undefined),
+    Object.entries({ type, ts, item, kind, needs, task, ref, question }).filter(
+      ([, v]) => v !== undefined,
+    ),
   );
 }
 
@@ -644,6 +719,9 @@ export function renderStatus(state) {
       : 'чекає на мене: —',
     `доказів: ${withEvidence}/${done} · без прогресу: ${state.stall ?? 0}`,
   ];
+  const openQ = (state.questions ?? []).filter((q) => q.status === 'open');
+  if (openQ.length)
+    out.push(`відкриті питання (${openQ.length}): ${openQ.map((q) => q.id).join(' ')}`);
   if (!state.task.summary) {
     out.push(
       '! немає короткого опису для віджета: wf summary <текст> (≤120 символів, англійською)',

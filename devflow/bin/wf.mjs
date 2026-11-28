@@ -146,6 +146,20 @@ export function buildEvent(cmd, { positional, flags }, now = Date.now()) {
         title: rest.join(' '),
         ...(typeof flags.summary === 'string' ? { summary: flags.summary } : {}),
       };
+    case 'ask':
+      // wf ask "<question>" [--options "a|b|c"] [--item ID]
+      return {
+        type: 'ask',
+        ts: now,
+        text: positional.join(' '),
+        ...(typeof flags.options === 'string' ? { options: flags.options.split('|') } : {}),
+        ...(typeof flags.item === 'string' ? { item: flags.item } : {}),
+      };
+    case 'answer':
+      // wf answer ASK.n "<text>"  (the owner answered in chat)
+      return { type: 'answer', ts: now, question: first, text: rest.join(' '), via: 'chat' };
+    case 'dismissq':
+      return { type: 'dismissq', ts: now, question: first };
     case 'summary': {
       // wf summary <text...>  (active task)  or  wf summary --task <id> <text...>
       return {

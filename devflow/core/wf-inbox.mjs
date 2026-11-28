@@ -1,6 +1,6 @@
 /**
  * Owner queue inbox. The widget on the owner's Mac commits small JSON files to the wf-state branch:
- *   inbox/<task>/<id>.json  {v:1, id, op: enqueue|edit|move|up|cancel, task, text?, stage?, item?, ts}
+ *   inbox/<task>/<id>.json  {v:1, id, op: enqueue|edit|move|up|cancel|answer|dismiss, task, text?, stage?, item?, ts}
  * This module is pure: it turns such files into wf events for the active task. Anything malformed is ignored, text is
  * only ever data (cleaned and capped, never executed), and every event carries `ref` so a repeat is a no-op.
  */
@@ -8,9 +8,17 @@ import { existsSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { ID_RE, cleanQueueText } from './wf-core.mjs';
+import { ID_RE, cleanQueueText, cleanQuestion } from './wf-core.mjs';
 
-const OPS = { enqueue: 'enqueue', edit: 'qedit', move: 'qmove', up: 'qup', cancel: 'qcancel' };
+const OPS = {
+  enqueue: 'enqueue',
+  edit: 'qedit',
+  move: 'qmove',
+  up: 'qup',
+  cancel: 'qcancel',
+  answer: 'answer',
+  dismiss: 'dismissq',
+};
 
 /** @param {{path:string, body:string}[]} files @param {any} state @param {number} now */
 export function eventsFromInbox(files, state, now = Date.now()) {
@@ -37,6 +45,19 @@ export function eventsFromInbox(files, state, now = Date.now()) {
         clientId: e.id,
         text: cleanQueueText(e.text),
         stage: e.stage,
+      });
+    } else if (type === 'answer' || type === 'dismissq') {
+      // the owner answers or dismisses a question: `question` is the ASK.n id
+      if (!ID_RE.test(e.question ?? '')) continue;
+      if (type === 'answer' && !cleanQuestion(e.text)) continue;
+      out.push({
+        type,
+        ts,
+        ref: e.id,
+        question: e.question,
+        ...(type === 'answer'
+          ? { text: cleanQuestion(e.text), via: e.via === 'dashboard' ? 'dashboard' : 'widget' }
+          : {}),
       });
     } else if (ID_RE.test(e.item ?? '')) {
       out.push({
