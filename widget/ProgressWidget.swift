@@ -2,7 +2,7 @@ import Cocoa
 
 // devflow-widget-rev: 92
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 88
+let widgetRev = 89
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -628,6 +628,21 @@ func findInput(_ e: AXUIElement, _ depth: Int) -> AXUIElement? {
     }
     return nil
 }
+/// Compact dump of the Claude window's accessibility tree for the trace (role, title, position), depth- and size-limited.
+func axDump(_ e: AXUIElement, _ depth: Int, _ out: inout [String]) {
+    if depth > 9 || out.count > 60 { return }
+    let role = axStr(e, kAXRoleAttribute as String)
+    var pos: CFTypeRef?; var siz: CFTypeRef?
+    var p = CGPoint.zero; var sz = CGSize.zero
+    if AXUIElementCopyAttributeValue(e, kAXPositionAttribute as CFString, &pos) == .success, let v = pos { AXValueGetValue(v as! AXValue, .cgPoint, &p) }
+    if AXUIElementCopyAttributeValue(e, kAXSizeAttribute as CFString, &siz) == .success, let v = siz { AXValueGetValue(v as! AXValue, .cgSize, &sz) }
+    let t = axStr(e, kAXTitleAttribute as String).prefix(30)
+    if ["AXTextArea", "AXTextField", "AXButton", "AXWebArea", "AXGroup"].contains(role) && (role != "AXGroup" || depth < 4) {
+        out.append(String(repeating: " ", count: depth) + "\(role) '\(t)' @(\(Int(p.x)),\(Int(p.y))) \(Int(sz.width))x\(Int(sz.height))")
+    }
+    var kids: CFTypeRef?
+    if AXUIElementCopyAttributeValue(e, kAXChildrenAttribute as CFString, &kids) == .success, let arr = kids as? [AXUIElement] { for k in arr { axDump(k, depth + 1, &out) } }
+}
 /// Electron builds its accessibility tree only when asked: without this the Claude window reports "no focused element".
 func wakeClaudeAX(_ ax: AXUIElement) {
     _ = AXUIElementSetAttributeValue(ax, "AXManualAccessibility" as CFString, kCFBooleanTrue)
@@ -663,6 +678,9 @@ func focusClaudeInput() -> String {
         let r = AXUIElementSetAttributeValue(inp, kAXFocusedAttribute as CFString, kCFBooleanTrue)
         return "focus was \(focusRole), input found by AX, set focus=\(r.rawValue)"
     }
+    var dump: [String] = []
+    axDump(root, 0, &dump)
+    sendTrace("AX tree (\(dump.count) lines):\n" + dump.joined(separator: "\n"))
     // last resort: click the lower middle of the window, where the chat input lives
     if let b = claudeWindowBounds(app.processIdentifier) {
         let pt = CGPoint(x: b.midX, y: b.maxY - 70)
