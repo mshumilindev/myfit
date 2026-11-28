@@ -727,6 +727,12 @@ export function renderStatus(state) {
   const out = [
     `${state.task.id} · ${done}/${total} (${pct}%) · лишилось ${left}%`,
     line('в роботі:    ', doing),
+    ...doing
+      .filter((i) => typeof i.pct !== 'number')
+      .map(
+        (i) =>
+          `! ${i.id}: прогрес кроку не звітовано, смужка в віджеті порожня: wf note ${i.id} "<що робиться>" --pct <0-100>`,
+      ),
     `наступне:    ${nextItem(state)?.id ?? '—'}`,
     ...(state.items.some((i) => i.from === 'owner' && i.status === 'todo')
       ? [
