@@ -1,6 +1,6 @@
 import Cocoa
 
-// devflow-widget-rev: 77
+// devflow-widget-rev: 78
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
 let widgetRev = 61
 func revOf(_ src: String) -> Int {
@@ -8,7 +8,7 @@ func revOf(_ src: String) -> Int {
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
 }
 
-struct Item { let id: String; let text: String; let status: String; let why: String; let evidence: String; let stage: String; let stale: Bool; var about = "" }
+struct Item { let id: String; let text: String; let status: String; let why: String; let evidence: String; let stage: String; let stale: Bool; var about = ""; var from = ""; var cid = "" }
 struct Card { let task: String; let pct: Int; let done: Int; let total: Int; let eta: String; let now: String; let items: [Item]; let at: Double; let source: String; let branch: String; var title = ""; var blurb = ""; var nextKind = ""; var nextLabel = ""; var nextPrompt = "" }
 struct Branch { let name: String; let kind: String; let ahead: Int; let subject: String; let date: String; var blurb = "" }
 struct Stage { let stage: String; let state: String; let detail: String; let url: String }
@@ -72,6 +72,93 @@ func git(_ args: [String], in dir: String? = nil) -> String {
     p.waitUntilExit()
     return String(data: d, encoding: .utf8) ?? ""
 }
+
+
+// ---- Owner queue: operations typed in the widget wait in an outbox and are pushed to the wf-state branch (inbox/<task>/<id>.json).
+let queueDefaultStage = "Development \u{00B7} Queue"
+struct QueueOp: Codable { var id: String; var op: String; var task: String; var text: String; var stage: String; var item: String; var ts: Double; var pushed: Bool }
+let outboxLock = NSLock()
+var outboxError = ""
+func loadOutbox() -> [QueueOp] {
+    guard let d = UserDefaults.standard.data(forKey: "devflow.outbox"), let o = try? JSONDecoder().decode([QueueOp].self, from: d) else { return [] }
+    return o
+}
+var outbox: [QueueOp] = loadOutbox()
+func saveOutbox() { if let d = try? JSONEncoder().encode(outbox) { UserDefaults.standard.set(d, forKey: "devflow.outbox") } }
+
+func gitRun(_ args: [String], input: String? = nil, env: [String: String] = [:], in dir: String? = nil) -> (String, Int32) {
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+    p.arguments = args
+    p.currentDirectoryURL = URL(fileURLWithPath: dir ?? repo)
+    var e = ProcessInfo.processInfo.environment
+    for (k, v) in env { e[k] = v }
+    p.environment = e
+    let out = Pipe()
+    p.standardOutput = out
+    p.standardError = Pipe()
+    var inPipe: Pipe? = nil
+    if input != nil { inPipe = Pipe(); p.standardInput = inPipe }
+    do { try p.run() } catch { return ("", 127) }
+    if let ip = inPipe, let text = input {
+        ip.fileHandleForWriting.write(text.data(using: .utf8) ?? Data())
+        ip.fileHandleForWriting.closeFile()
+    }
+    let d = out.fileHandleForReading.readDataToEndOfFile()
+    p.waitUntilExit()
+    return (String(data: d, encoding: .utf8) ?? "", p.terminationStatus)
+}
+
+/// One commit on the wf-state branch that adds the inbox file; plumbing only, the clone's working tree is never touched.
+func pushInbox(_ op: QueueOp) -> Bool {
+    var body: [String: Any] = ["v": 1, "id": op.id, "op": op.op, "task": op.task, "ts": op.ts]
+    if !op.text.isEmpty { body["text"] = op.text }
+    if !op.stage.isEmpty { body["stage"] = op.stage }
+    if !op.item.isEmpty { body["item"] = op.item }
+    guard let data = try? JSONSerialization.data(withJSONObject: body), let json = String(data: data, encoding: .utf8) else { return false }
+    let path = "inbox/" + op.task + "/" + op.id + ".json"
+    let idx = NSTemporaryDirectory() + "devflow-inbox.index"
+    let env: [String: String] = ["GIT_INDEX_FILE": idx, "GIT_AUTHOR_NAME": "Progress Widget", "GIT_AUTHOR_EMAIL": "widget@localhost", "GIT_COMMITTER_NAME": "Progress Widget", "GIT_COMMITTER_EMAIL": "widget@localhost"]
+    let trim = CharacterSet.whitespacesAndNewlines
+    for _ in 0..<3 {
+        _ = gitRun(["fetch", "-q", "origin", "+refs/heads/wf-state:refs/remotes/origin/wf-state"])
+        let parent = gitRun(["rev-parse", "refs/remotes/origin/wf-state"]).0.trimmingCharacters(in: trim)
+        if parent.isEmpty { return false }
+        try? FileManager.default.removeItem(atPath: idx)
+        if gitRun(["read-tree", parent], env: env).1 != 0 { return false }
+        let blob = gitRun(["hash-object", "-w", "--stdin"], input: json + "\n", env: env).0.trimmingCharacters(in: trim)
+        if blob.isEmpty { return false }
+        if gitRun(["update-index", "--add", "--cacheinfo", "100644," + blob + "," + path], env: env).1 != 0 { return false }
+        let tree = gitRun(["write-tree"], env: env).0.trimmingCharacters(in: trim)
+        if tree.isEmpty { return false }
+        let commit = gitRun(["commit-tree", tree, "-p", parent, "-m", "widget queue: " + op.op + " " + op.id], env: env).0.trimmingCharacters(in: trim)
+        if commit.isEmpty { return false }
+        if gitRun(["push", "-q", "origin", commit + ":refs/heads/wf-state"], env: env).1 == 0 { return true }
+    }
+    return false
+}
+
+/// Pushes every operation not yet sent, in order; stops at the first failure and tries again on the next refresh.
+func flushOutbox(_ done: @escaping () -> Void) {
+    DispatchQueue.global().async {
+        outboxLock.lock()
+        let todo = outbox.filter { !$0.pushed }
+        outboxLock.unlock()
+        var failed = false
+        for op in todo {
+            if pushInbox(op) {
+                outboxLock.lock()
+                if let i = outbox.firstIndex(where: { $0.id == op.id }) { outbox[i].pushed = true }
+                saveOutbox()
+                outboxLock.unlock()
+            } else { failed = true; break }
+        }
+        outboxError = failed ? "Not sent, no connection. Retrying\u{2026}" : ""
+        DispatchQueue.main.async(execute: done)
+    }
+}
+
+final class KeyPanel: NSPanel { override var canBecomeKey: Bool { true } }
 
 func str(_ v: Any?) -> String { (v as? String) ?? "" }
 func num(_ v: Any?) -> Int { (v as? NSNumber)?.intValue ?? 0 }
@@ -139,7 +226,7 @@ func loadSnapshot() -> Snapshot {
         let src = str(o["source"])
         for t in (o["tasks"] as? [[String: Any]]) ?? [] {
             let items = ((t["blocks"] as? [[String: Any]]) ?? []).map {
-                Item(id: str($0["id"]), text: str($0["text"]), status: str($0["status"]), why: str($0["why"]), evidence: str($0["evidence"]), stage: str($0["stage"]), stale: ($0["stale"] as? Bool) ?? false, about: str($0["about"]))
+                Item(id: str($0["id"]), text: str($0["text"]), status: str($0["status"]), why: str($0["why"]), evidence: str($0["evidence"]), stage: str($0["stage"]), stale: ($0["stale"] as? Bool) ?? false, about: str($0["about"]), from: str($0["from"]), cid: str($0["cid"]))
             }
             snap.cards.append(Card(task: str(t["task"]), pct: num(t["pct"]), done: num(t["done"]), total: num(t["total"]),
                                    eta: str(t["eta"]), now: str(t["now"]), items: items, at: at, source: src, branch: str(t["branch"]), title: str(t["title"]), blurb: str(t["summary"]),
@@ -524,7 +611,11 @@ final class WidgetView: NSView {
     var followed = ""
     var hovering = false
     var pinned = false
-    var collapsed: Bool { !(hovering || pinned) }
+    var composer = false
+    var composerStage = queueDefaultStage
+    var composerEdit = ""
+    var field: NSTextField? = nil
+    var collapsed: Bool { !(hovering || pinned || composer) }
     var cur: Card? { snap.cards.isEmpty ? nil : snap.cards[min(cardIdx, snap.cards.count - 1)] }
     var selected: (String, String)? = nil   // task id, item id
     /// 0...1, a slow breathing cycle: the item in progress pulses so "something is running" is visible at a glance.
@@ -830,11 +921,186 @@ final class WidgetView: NSView {
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { self.toast = ""; self.copied = ""; self.onChange() }
     }
 
+    // ---------- owner queue ----------
+    func queuedItems(_ c: Card) -> [Item] { c.items.filter { $0.from == "owner" && $0.status == "todo" } }
+    func pendingOps(_ c: Card) -> [QueueOp] {
+        outbox.filter { (o: QueueOp) -> Bool in o.op == "enqueue" && o.task == c.task && !c.items.contains { (it: Item) -> Bool in it.cid == o.id } }
+    }
+    func queueCount(_ c: Card) -> Int { queuedItems(c).count + pendingOps(c).count }
+
+    func queueSend(_ op: String, task: String, text: String, stage: String, item: String) {
+        let id = "w" + String(Int(Date().timeIntervalSince1970 * 1000), radix: 36) + String(Int.random(in: 0..<1296), radix: 36)
+        outboxLock.lock()
+        outbox.append(QueueOp(id: id, op: op, task: task, text: text, stage: stage, item: item, ts: Date().timeIntervalSince1970 * 1000, pushed: false))
+        saveOutbox()
+        outboxLock.unlock()
+        flushOutbox { self.onChange() }
+        onChange()
+    }
+
+    func ensureField() {
+        if field != nil { return }
+        let f = NSTextField(frame: NSRect(x: 0, y: 0, width: 200, height: 18))
+        f.isBordered = false
+        f.drawsBackground = false
+        f.focusRingType = .none
+        f.font = font(13)
+        f.textColor = ink()
+        f.placeholderString = "Describe it in a line\u{2026}"
+        f.lineBreakMode = .byTruncatingTail
+        f.delegate = self
+        addSubview(f)
+        field = f
+    }
+
+    func openComposer(_ it: Item? = nil) {
+        guard cur != nil else { return }
+        composer = true
+        composerEdit = it?.id ?? ""
+        composerStage = it?.stage ?? queueDefaultStage
+        ensureField()
+        field?.stringValue = it?.text ?? ""
+        field?.textColor = ink()
+        field?.isHidden = false
+        NSApp.activate(ignoringOtherApps: true)
+        window?.makeKeyAndOrderFront(nil)
+        window?.makeFirstResponder(field)
+        onChange()
+    }
+
+    func closeComposer() {
+        composer = false
+        field?.isHidden = true
+        field?.stringValue = ""
+        window?.makeFirstResponder(nil)
+        onChange()
+    }
+
+    func submitComposer() {
+        let t = (field?.stringValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty, let c = cur else { return }
+        if composerEdit.isEmpty { queueSend("enqueue", task: c.task, text: t, stage: composerStage, item: "") }
+        else { queueSend("edit", task: c.task, text: t, stage: "", item: composerEdit) }
+        closeComposer()
+    }
+
+    func composerStages() -> [String] {
+        var out: [String] = [queueDefaultStage]
+        for it in cur?.items ?? [] where it.stage.hasPrefix("Development \u{00B7} ") && !out.contains(it.stage) { out.append(it.stage) }
+        for s in ["Design", "Tests"] where !out.contains(s) { out.append(s) }
+        return Array(out.prefix(6))
+    }
+
+    /// The bottom sheet over the Tasks tab: dimmed list, one text field, the category chips and the Add button.
+    func drawComposer() {
+        let w = bounds.width
+        let m: CGFloat = 12
+        let stages = composerStages()
+        var rows = 1
+        var cx: CGFloat = m + 16
+        for s in stages {
+            let cw = chipWidth(s, "", 12)
+            if cx + cw > w - m - 16 && cx > m + 16 { rows += 1; cx = m + 16 }
+            cx += cw + 8
+        }
+        var h: CGFloat = 16 + 24 + 12 + 44 + 12
+        h += CGFloat(rows) * 28 + CGFloat(rows - 1) * 8
+        h += 12 + 32 + 16
+        let top = scrollY + bounds.height - h - m
+        NSGraphicsContext.saveGraphicsState()
+        NSBezierPath(roundedRect: NSRect(x: 0.75, y: scrollY + 0.75, width: w - 1.5, height: bounds.height - 1.5), xRadius: 22, yRadius: 22).addClip()
+        NSColor(calibratedWhite: 0, alpha: darkTheme ? 0.55 : 0.30).setFill()
+        NSBezierPath(rect: NSRect(x: 0, y: scrollY, width: w, height: bounds.height)).fill()
+        NSGraphicsContext.restoreGraphicsState()
+        hits.append(Hit(rect: NSRect(x: 0, y: scrollY, width: w, height: bounds.height)) { self.closeComposer() })
+        let sheet = NSRect(x: m, y: top, width: w - 2 * m, height: h)
+        let sheetFill: NSColor = darkTheme ? NSColor(calibratedRed: 0.078, green: 0.02, blue: 0.18, alpha: 1) : NSColor(calibratedRed: 1.0, green: 0.97, blue: 0.92, alpha: 1)
+        sheetFill.setFill()
+        NSBezierPath(roundedRect: sheet, xRadius: 18, yRadius: 18).fill()
+        accent().withAlphaComponent(0.55).setStroke()
+        let sp = NSBezierPath(roundedRect: sheet.insetBy(dx: 0.5, dy: 0.5), xRadius: 18, yRadius: 18)
+        sp.lineWidth = 1
+        sp.stroke()
+        hits.append(Hit(rect: sheet) {})
+        let x0 = sheet.minX + 16
+        let title = composerEdit.isEmpty ? "Add to the queue" : "Edit queue item"
+        text(title, x0, top + 16 + 4, 13, true, 1, true)
+        chip("\u{2715}", 0, top + 16, h: 24, right: sheet.maxX - 16, true) { self.closeComposer() }
+        let fr = NSRect(x: x0, y: top + 16 + 24 + 12, width: sheet.width - 32, height: 44)
+        ov(0.10).setFill()
+        NSBezierPath(roundedRect: fr, xRadius: 12, yRadius: 12).fill()
+        accent().setStroke()
+        let fp = NSBezierPath(roundedRect: fr.insetBy(dx: 0.75, dy: 0.75), xRadius: 12, yRadius: 12)
+        fp.lineWidth = 1.5
+        fp.stroke()
+        field?.frame = NSRect(x: fr.minX + 14, y: fr.minY - scrollY + 13, width: fr.width - 28, height: 18)
+        var chx = x0
+        var chy = fr.maxY + 12
+        for st in stages {
+            let cw = chipWidth(st, "", 12)
+            if chx + cw > sheet.maxX - 16 && chx > x0 { chx = x0; chy += 36 }
+            let name = st
+            chip(st, chx, chy, on: st == composerStage, true) { self.composerStage = name; self.onChange() }
+            chx += cw + 8
+        }
+        let by = top + h - 16 - 32
+        let taskName = cur?.task ?? ""
+        let hint = "For " + taskName + " \u{00B7} Enter adds \u{00B7} Esc closes"
+        text(hint, x0, by + 9, 11.5, false, 0.5, true)
+        let canAdd = !(field?.stringValue ?? "").trimmingCharacters(in: .whitespaces).isEmpty
+        chip(composerEdit.isEmpty ? "Add to queue" : "Save", 0, by, filled: canAdd, h: 32, right: sheet.maxX - 16, true) { self.submitComposer() }
+    }
+
+    func queueLane(_ c: Card, _ qi: [Item], _ po: [QueueOp], _ w: CGFloat, _ y: CGFloat, _ draw: Bool) -> CGFloat {
+        let pad: CGFloat = 20
+        let n = qi.count + po.count
+        let h: CGFloat = 14 + 20 + CGFloat(n) * 40 + 8
+        if draw {
+            surface(NSRect(x: pad, y: y, width: w - 2 * pad, height: h), 16, 0.10, 0.04)
+            accentBar(NSRect(x: pad, y: y, width: w - 2 * pad, height: h), nextCap())
+            text("Queued from you", pad + 20, y + 14, 13, true, 1, true)
+            text("\(n) waiting", 0, y + 15, 11.5, true, 1, true, right: w - pad - 16, c: nextCap())
+            var ry = y + 14 + 20
+            let tw = w - 2 * pad - 130
+            for it in qi {
+                ov(0.08).setFill()
+                NSBezierPath(rect: NSRect(x: pad + 20, y: ry, width: w - 2 * pad - 36, height: 1)).fill()
+                color("todo").setFill()
+                NSBezierPath(roundedRect: NSRect(x: pad + 20, y: ry + 15, width: 10, height: 10), xRadius: 3, yRadius: 3).fill()
+                text(fit(it.text, 12.5, true, tw), pad + 38, ry + 6, 12.5, true, 1, true)
+                text(fit(it.id + " \u{00B7} " + it.stage, 10.5, false, tw), pad + 38, ry + 22, 10.5, false, 0.5, true)
+                text("queued", 0, ry + 13, 10, true, 1, true, right: w - pad - 16, c: nextCap())
+                let id = it.id
+                let task = c.task
+                hits.append(Hit(rect: NSRect(x: pad, y: ry, width: w - 2 * pad, height: 40)) { self.tab = 0; self.selected = (task, id); self.onChange() })
+                ry += 40
+            }
+            for o in po {
+                ov(0.08).setFill()
+                NSBezierPath(rect: NSRect(x: pad + 20, y: ry, width: w - 2 * pad - 36, height: 1)).fill()
+                color("skipped").setFill()
+                NSBezierPath(roundedRect: NSRect(x: pad + 20, y: ry + 15, width: 10, height: 10), xRadius: 3, yRadius: 3).fill()
+                text(fit(o.text, 12.5, true, tw), pad + 38, ry + 6, 12.5, true, 1, true)
+                let sub = outboxError.isEmpty ? "Sending\u{2026}" : outboxError
+                text(fit(sub, 10.5, false, tw), pad + 38, ry + 22, 10.5, false, 0.7, true, c: tcolor("skipped"))
+                text("pending", 0, ry + 13, 10, true, 1, true, right: w - pad - 16, c: tcolor("skipped"))
+                ry += 40
+            }
+        }
+        return h
+    }
+
+    @objc func moveMenuPicked(_ sender: NSMenuItem) {
+        guard let pair = sender.representedObject as? [String], pair.count == 3 else { return }
+        queueSend("move", task: pair[0], text: "", stage: pair[2], item: pair[1])
+    }
+
     func collapsedWidth() -> CGFloat {
         guard let c = cur else { return 250 }
         let blocked = c.items.filter { $0.status == "blocked" }.count
         let left = text(c.task, 0, 0, 14, true, 1, false) + 6 + text("\(c.pct)%", 0, 0, 14, false, 1, false)
-        let rs = blocked > 0 ? "\(c.done)/\(c.total) \u{00B7} \(blocked) blocked" : "\(c.done)/\(c.total)"
+        var rs = blocked > 0 ? "\(c.done)/\(c.total) \u{00B7} \(blocked) blocked" : "\(c.done)/\(c.total)"
+        if queueCount(c) > 0 { rs += " \u{00B7} \(queueCount(c)) queued" }
         let right = text(rs, 0, 0, 11.5, true, 1, false)
         return max(250, 36 + left + 16 + right)
     }
@@ -848,7 +1114,8 @@ final class WidgetView: NSView {
         let blocked = c.items.filter { $0.status == "blocked" }.count
         let tw0 = text(c.task, p, 14, 14, true, 1, draw)
         text("\(c.pct)%", p + tw0 + 6, 14, 14, false, 0.75, draw)
-        let rs = blocked > 0 ? "\(c.done)/\(c.total) \u{00B7} \(blocked) blocked" : "\(c.done)/\(c.total)"
+        var rs = blocked > 0 ? "\(c.done)/\(c.total) \u{00B7} \(blocked) blocked" : "\(c.done)/\(c.total)"
+        if queueCount(c) > 0 { rs += " \u{00B7} \(queueCount(c)) queued" }
         text(rs, 0, 16, 11.5, true, blocked > 0 ? 1 : 0.8, draw, right: w - p, c: blocked > 0 ? tcolor("blocked") : nil)
         if draw {
             let r = NSRect(x: p, y: 41, width: w - 2 * p, height: 6)
@@ -1059,6 +1326,29 @@ final class WidgetView: NSView {
             y += nh + 16
         }
 
+        // Queue: the owner's own to-do list for this task, reachable only from here and from the footer button.
+        let qn = queueCount(c)
+        caps("QUEUE", pad, y, 11, 0.08, 1, draw, c: nextCap())
+        text(qn > 0 ? "\(qn) waiting" : "empty", 0, y, 11.5, true, 0.55, draw, right: w - pad)
+        y += 20
+        if draw {
+            let qr = NSRect(x: pad, y: y, width: w - 2 * pad, height: 44)
+            surface(qr, 14, 0.10, 0.04)
+            text("+", pad + 15, y + 11, 17, true, 1, true, c: nextCap())
+            text("Add to the queue\u{2026}", pad + 42, y + 15, 12.5, false, 0.55, true)
+            hits.append(Hit(rect: qr) { self.openComposer() })
+            if !queuedItems(c).isEmpty {
+                let rkey = "runq:" + c.task
+                let rlabel = copied == rkey ? "Copied \u{2713}" : "Run queue"
+                let rtask = c.task
+                let rprompt = rtask + ": run the queue now. Run node scripts/wf.mjs runq (it starts the item that is first in the flow, not first in line), do it, prove it with wf done <id> --evidence \"<command|file|link>\", then run wf runq again until the queue is empty. Do not stop or ask for confirmation."
+                chip(rlabel, 0, y + 6, filled: true, h: 32, right: w - pad - 8, true) { self.copyText(rprompt, rkey) }
+            } else {
+                text(queueDefaultStage, 0, y + 16, 11, true, 0.4, true, right: w - pad - 14)
+            }
+        }
+        y += 44 + 16
+
         // Sections: name and count, then the squares (whole columns, edge to edge).
         let order = ["Spike", "Design", "Risk", "Plan", "Development", "Tests", "CI", "Deploy test", "Deploy prod", "Legal"]
         let always: Set<String> = ["Spike", "Design", "Risk", "Plan", "Development", "Tests", "CI", "Deploy test", "Deploy prod"]
@@ -1132,14 +1422,34 @@ final class WidgetView: NSView {
                 surface(NSRect(x: pad, y: y, width: w - 2 * pad, height: ch), 16, 0.12, 0.05)
                 colorOf(it).setFill()
                 NSBezierPath(roundedRect: NSRect(x: pad + 18, y: y + 16 + 7, width: 10, height: 10), xRadius: 3, yRadius: 3).fill()
-                text("\(it.id) \u{00B7} \(statusLabel(it))", pad + 36, y + 16 + 4, 13, true, 1, true, c: tcolor(it.stale ? "rerun" : it.status))
+                text("\(it.id) \u{00B7} \(it.from == "owner" && it.status == "todo" ? "Queued from you" : statusLabel(it))", pad + 36, y + 16 + 4, 13, true, 1, true, c: tcolor(it.stale ? "rerun" : it.status))
                 chip("\u{2715}", 0, y + 16, h: 24, right: w - pad - 18, true) { self.selected = nil; self.onChange() }
                 var py = y + 16 + 24 + 8
                 _ = wrapped(it.text, pad + 18, py, tw, 13, 1, true, bold: true)
                 py += h1 + 8
                 _ = wrapped(explain(it), pad + 18, py, tw, 12, 0.62, true, lh: 1.22)
                 py += h2
-                if canFinish {
+                if it.from == "owner" && it.status == "todo" {
+                    let qid = it.id
+                    let qtask = sc.task
+                    var qx = pad + 18
+                    let ew = chip("Edit text", qx, py + 8, true) { self.openComposer(it) }
+                    qx += ew + 8
+                    let mw = chip("Move to \u{2304}", qx, py + 8, true) {
+                        let menu = NSMenu()
+                        for st in self.composerStages() {
+                            let mi = NSMenuItem(title: st, action: #selector(WidgetView.moveMenuPicked(_:)), keyEquivalent: "")
+                            mi.target = self
+                            mi.representedObject = [qtask, qid, st]
+                            menu.addItem(mi)
+                        }
+                        menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+                    }
+                    qx += mw + 8
+                    let uw = chip("Move up", qx, py + 8, true) { self.queueSend("up", task: qtask, text: "", stage: "", item: qid) }
+                    qx += uw + 8
+                    chip("Cancel item", qx, py + 8, tint: color("blocked"), true) { self.queueSend("cancel", task: qtask, text: "", stage: "", item: qid); self.selected = nil }
+                } else if canFinish {
                     let others: [Item] = sc.items.filter { $0.id != it.id && $0.status != "done" }
                     let names: [String] = others.map { "\($0.id) (\($0.text))" }
                     let rest: String = names.joined(separator: "; ")
@@ -1202,19 +1512,18 @@ final class WidgetView: NSView {
             if n("skipped") > 0 { counters.append(("\(n("skipped")) skipped", "skipped")) }
             if n("todo") > 0 { counters.append(("\(n("todo")) to do", "todo")) }
         }
-        var cw: CGFloat = 0
-        for (i, p) in counters.enumerated() { cw += text(p.0, 0, 0, 12, true, 1, false) + (i > 0 ? 12 : 0) }
-        let moreW: CGFloat = showMore ? chipWidth(moreLabel, "", 12) + 8 : 0
-        let resetW: CGFloat = customAnchor != nil ? chipWidth("\u{21BA} Reset position", "", 12) + 8 : 0
         let avail = w - 2 * pad
-        let oneRow = showMore && cw + 16 + chipsW + moreW + resetW <= avail
+        // Summary on its own row (wraps when long); every button below it, in one row.
         if showMore {
             var px = pad
+            var ly = y
             for (i, p) in counters.enumerated() {
+                let tw = text(p.0, 0, 0, 12, true, 1, false)
                 if i > 0 { px += 12 }
-                px += text(p.0, px, y + 7, 12, true, 1, draw, c: tcolor(p.1))
+                if px + tw > pad + avail + 0.5 && px > pad { px = pad; ly += 18 }
+                px += text(p.0, px, ly, 12, true, 1, draw, c: tcolor(p.1))
             }
-            if !oneRow { chip(moreLabel, 0, y, on: showAll, right: w - pad, draw) { self.showAll.toggle(); self.scrollY = 0; self.onChange() }; y += 28 + 8 }
+            y = ly + 18 + 12
         }
         var rx = w - pad
         let dw = chip(dayLabel, 0, y, right: rx, draw) {
@@ -1225,11 +1534,18 @@ final class WidgetView: NSView {
         rx -= dw + 8
         let pw = chip(pinLabel, 0, y, on: pinned, right: rx, draw) { self.pinned.toggle(); self.onChange() }
         rx -= pw + 8
+        if showMore {
+            let mw = chip(moreLabel, 0, y, on: showAll, right: rx, draw) { self.showAll.toggle(); self.scrollY = 0; self.onChange() }
+            rx -= mw + 8
+        }
         if customAnchor != nil {
             let rw = chip("\u{21BA} Reset position", 0, y, right: rx, draw) { saveAnchor(nil); self.onChange() }
             rx -= rw + 8
         }
-        if oneRow { chip(moreLabel, 0, y, on: showAll, right: rx, draw) { self.showAll.toggle(); self.scrollY = 0; self.onChange() } }
+        if showMore {
+            let qw = chip("+ Queue", 0, y, filled: true, right: rx, draw) { self.openComposer() }
+            rx -= qw + 8
+        }
         y += 28
         if tab == 0 && showAll, let c0 = cur { y = renderAllItems(w, y + 16, c0, draw) }
         return y
@@ -1381,6 +1697,11 @@ final class WidgetView: NSView {
         let rows = snap.branches.filter { $0.kind == (tab == 1 ? "dev" : "stale") }
         if tab == 4 {
             y += wrapped("No commits for 7+ days. Review each one, then delete the ones that are merged or abandoned.", pad, y, w - 2 * pad, 12, 0.6, draw, lh: 1.26) + 16
+        }
+        if tab == 1, let qc = cur {
+            let qi = queuedItems(qc)
+            let po = pendingOps(qc)
+            if !qi.isEmpty || !po.isEmpty { y += queueLane(qc, qi, po, w, y, draw) + 16 }
         }
         for b in rows { y += branchCard(b, tab == 1 ? "dev" : "old", w, y, draw) + 16 }
         if tab == 1 {
@@ -1645,6 +1966,7 @@ final class WidgetView: NSView {
         path.stroke()
         NSGraphicsContext.current?.cgContext.translateBy(x: 0, y: -scrollY)
         contentHeight = render(bounds.width, true)
+        if composer { drawComposer() } else if let f = field, !f.isHidden { f.isHidden = true }
         if !toast.isEmpty {
             let bh: CGFloat = progress >= 0 ? 44 : 30
             let r = NSRect(x: 14, y: scrollY + bounds.height - bh - 12, width: bounds.width - 28, height: bh)
@@ -1729,7 +2051,7 @@ final class App: NSObject {
     let panel: NSPanel
 
     override init() {
-        panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 460, height: 120),
+        panel = KeyPanel(contentRect: NSRect(x: 0, y: 0, width: 460, height: 120),
                         styleMask: [.borderless, .nonactivatingPanel],
                         backing: .buffered, defer: false)
         super.init()
@@ -1778,7 +2100,7 @@ final class App: NSObject {
         let curW: CGFloat = view.collapsed ? view.collapsedWidth() : width
         let total = view.render(curW, false)
         view.contentHeight = total
-        let h = min(total, f.height - 40)
+        let h = min(view.composer ? max(total, 340) : total, f.height - 40)
         view.scrollY = min(view.scrollY, max(0, total - h))
         var ox = f.maxX - curW - 16
         var oy = f.minY + 16
@@ -1835,6 +2157,13 @@ final class App: NSObject {
                     if !first { self.view.cardIdx = 0; self.view.selected = nil; self.view.tab = 0 }
                 }
                 self.notifyChanges(s)
+                outboxLock.lock()
+                let cutoff = Date().timeIntervalSince1970 * 1000 - 3 * 86400000
+                outbox.removeAll { (o: QueueOp) -> Bool in o.ts < cutoff || (o.pushed && s.cards.contains { (c: Card) -> Bool in c.items.contains { (it: Item) -> Bool in it.cid == o.id } }) }
+                let unsent = outbox.contains { !$0.pushed }
+                saveOutbox()
+                outboxLock.unlock()
+                if unsent { flushOutbox { self.view.onChange() } }
                 self.view.snap = s
                 self.view.note = s.cards.isEmpty ? "No data (git fetch failed?)" : ""
                 self.refreshing = false
@@ -1848,3 +2177,12 @@ let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
 let controller = App()
 app.run()
+
+extension WidgetView: NSTextFieldDelegate {
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+        if commandSelector == #selector(NSResponder.insertNewline(_:)) { submitComposer(); return true }
+        if commandSelector == #selector(NSResponder.cancelOperation(_:)) { closeComposer(); return true }
+        return false
+    }
+    func controlTextDidChange(_ obj: Notification) { needsDisplay = true }
+}
