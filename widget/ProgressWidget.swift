@@ -2,7 +2,7 @@ import Cocoa
 
 // devflow-widget-rev: 92
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 86
+let widgetRev = 87
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -605,6 +605,12 @@ func sendTrace(_ line: String) {
     if let h = FileHandle(forWritingAtPath: path) { h.seekToEndOfFile(); h.write(l.data(using: .utf8) ?? Data()); h.closeFile() }
     else { try? l.write(toFile: path, atomically: true, encoding: .utf8) }
 }
+/// Probe-only: screenshots of the whole screen at the key moments of a send (never on a real click), so the failure can be seen.
+var traceShots = false
+func traceShot(_ name: String) {
+    guard traceShots else { return }
+    _ = runTool("/usr/sbin/screencapture", ["-x", NSHomeDirectory() + "/.devflow/shots/send-" + name + ".png"])
+}
 func frontName() -> String { NSWorkspace.shared.frontmostApplication?.localizedName ?? "?" }
 func axStr(_ e: AXUIElement, _ a: String) -> String {
     var v: CFTypeRef?
@@ -690,13 +696,16 @@ func pasteAndSendToClaude(chat: String = "") -> Bool {
     }
     let wait = chat.isEmpty ? 0.0 : 2.0
     DispatchQueue.main.asyncAfter(deadline: .now() + 1.2 + wait) {
+        traceShot("1-before")
         sendTrace("before paste: front=\(frontName()) " + focusClaudeInput())
+        traceShot("2-focused")
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
             sendTrace("paste: front=\(frontName())")
             key(9, .maskCommand)   // V
         }
     }
-    DispatchQueue.main.asyncAfter(deadline: .now() + 2.2 + wait) { sendTrace("return: front=\(frontName())"); key(36, []) }   // Return
+    DispatchQueue.main.asyncAfter(deadline: .now() + 2.2 + wait) { traceShot("3-pasted"); sendTrace("return: front=\(frontName())"); key(36, []) }   // Return
+    DispatchQueue.main.asyncAfter(deadline: .now() + 4.0 + wait) { traceShot("4-after") }
     return true
 }
 
@@ -2582,7 +2591,9 @@ final class App: NSObject {
                 let trusted = AXIsProcessTrusted()
                 let claude = NSWorkspace.shared.runningApplications.first(where: { $0.localizedName == "Claude" })
                 let bid = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.anthropic.claudefordesktop")?.path ?? "none"
+                traceShots = true
                 me.view.sendToClaude(txt.trimmingCharacters(in: .whitespacesAndNewlines), "probe")
+                DispatchQueue.main.asyncAfter(deadline: .now() + 10) { traceShots = false }
                 let names = NSWorkspace.shared.runningApplications.compactMap { $0.localizedName }.filter { $0.lowercased().contains("claude") }
                 let rep = "trusted=\(trusted) claudeRunning=\(claude != nil) claudeBundle=\(claude?.bundleIdentifier ?? "none") urlForBundle=\(bid) names=\(names) chat=\(me.view.cur?.chat ?? "") sendOK=\(me.view.lastSendOK) toast=\(me.view.toast)\n"
                 try? rep.write(toFile: NSHomeDirectory() + "/.devflow/probe-result.txt", atomically: true, encoding: .utf8)
