@@ -8,7 +8,7 @@ func revOf(_ src: String) -> Int {
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
 }
 
-struct Item { let id: String; let text: String; let status: String; let why: String; let evidence: String; let stage: String; let stale: Bool; var about = ""; var from = ""; var cid = "" }
+struct Item { let id: String; let text: String; let status: String; let why: String; let evidence: String; let stage: String; let stale: Bool; var about = ""; var from = ""; var cid = ""; var na = false }
 struct Card { let task: String; let pct: Int; let done: Int; let total: Int; let eta: String; let now: String; let items: [Item]; let at: Double; let source: String; let branch: String; var title = ""; var blurb = ""; var nextKind = ""; var nextLabel = ""; var nextPrompt = "" }
 struct Branch { let name: String; let kind: String; let ahead: Int; let subject: String; let date: String; var blurb = "" }
 struct Stage { let stage: String; let state: String; let detail: String; let url: String }
@@ -226,7 +226,7 @@ func loadSnapshot() -> Snapshot {
         let src = str(o["source"])
         for t in (o["tasks"] as? [[String: Any]]) ?? [] {
             let items = ((t["blocks"] as? [[String: Any]]) ?? []).map {
-                Item(id: str($0["id"]), text: str($0["text"]), status: str($0["status"]), why: str($0["why"]), evidence: str($0["evidence"]), stage: str($0["stage"]), stale: ($0["stale"] as? Bool) ?? false, about: str($0["about"]), from: str($0["from"]), cid: str($0["cid"]))
+                Item(id: str($0["id"]), text: str($0["text"]), status: str($0["status"]), why: str($0["why"]), evidence: str($0["evidence"]), stage: str($0["stage"]), stale: ($0["stale"] as? Bool) ?? false, about: str($0["about"]), from: str($0["from"]), cid: str($0["cid"]), na: ($0["na"] as? Bool) ?? false)
             }
             snap.cards.append(Card(task: str(t["task"]), pct: num(t["pct"]), done: num(t["done"]), total: num(t["total"]),
                                    eta: str(t["eta"]), now: str(t["now"]), items: items, at: at, source: src, branch: str(t["branch"]), title: str(t["title"]), blurb: str(t["summary"]),
@@ -1363,8 +1363,10 @@ final class WidgetView: NSView {
             if c.nextKind == "cpd" { nlabel = "Run cpd" } else if copied == nkey { nlabel = "Copied \u{2713}" }
             let nkind = c.nextKind
             let nprompt = c.nextPrompt
-            let bw = chipWidth(nlabel, "", 12)
-            let tw = w - 2 * pad - 36 - bw - 14
+            // something is already in progress: no button, the card only says what is being done
+            let showBtn = c.nextKind != "doing"
+            let bw: CGFloat = showBtn ? chipWidth(nlabel, "", 12) : 0
+            let tw = w - 2 * pad - 36 - bw - (showBtn ? 14 : 0)
             let th = wrapped(c.nextLabel, 0, 0, tw, 14, 1, false, bold: true)
             let innerH: CGFloat = max(13 + 4 + th, 32)
             let nh: CGFloat = 32 + innerH
@@ -1380,8 +1382,10 @@ final class WidgetView: NSView {
                 let cy: CGFloat = y + 16 + (ch - (17 + th)) / 2
                 caps(c.nextKind == "doing" ? "IN PROGRESS" : "NEXT STEP", pad + 18, cy, 10.5, 0.1, 1, true, c: nextCap())
                 _ = wrapped(c.nextLabel, pad + 18, cy + 17, tw, 14, 1, true, bold: true)
-                chip(nlabel, 0, y + (nh - 32) / 2, filled: true, h: 32, right: w - pad - 18, true) {
-                    if nkind == "cpd" { self.runCpd() } else { self.copyText(nprompt, nkey) }
+                if showBtn {
+                    chip(nlabel, 0, y + (nh - 32) / 2, filled: true, h: 32, right: w - pad - 18, true) {
+                        if nkind == "cpd" { self.runCpd() } else { self.copyText(nprompt, nkey) }
+                    }
                 }
             }
             y += nh + 16
@@ -1420,7 +1424,7 @@ final class WidgetView: NSView {
         for it in c.items { let g = it.stage.isEmpty ? "Development" : it.stage; if !groups.contains(g) { groups.append(g) } }
         for g in groups {
             let its = c.items.filter { ($0.stage.isEmpty ? "Development" : $0.stage) == g }
-            let gd = its.filter { ($0.status == "done" && !$0.stale) || $0.status == "skipped" }.count
+            let gd = its.filter { ($0.status == "done" && !$0.stale) || ($0.status == "skipped" && $0.na) }.count
             let full = gd == its.count && !its.isEmpty
             caps(g, pad, y, 11, 0.08, darkTheme ? 0.62 : 0.62, draw)
             text("\(gd)/\(its.count)", 0, y, 11.5, true, full ? 1 : 0.55, draw, right: w - pad, c: full ? tcolor("done") : nil)
@@ -1438,11 +1442,11 @@ final class WidgetView: NSView {
                     if it.status == "doing" {
                         pulsing.append(r)
                         color("doing").setFill()
-                    } else if it.status == "skipped" {
+                    } else if it.status == "skipped" && it.na {
                         color("done").withAlphaComponent(0.35).setFill()
                     } else { colorOf(it).setFill() }
                     NSBezierPath(roundedRect: r, xRadius: 3.5, yRadius: 3.5).fill()
-                    if it.status == "skipped" {
+                    if it.status == "skipped" && it.na {
                         // not needed for this task: crossed out, and counted as done
                         let cross = NSBezierPath()
                         cross.move(to: NSPoint(x: r.minX + 4, y: r.minY + 4))
@@ -1644,7 +1648,7 @@ final class WidgetView: NSView {
         }
         for st in order {
             let grp = c0.items.filter { ($0.stage.isEmpty ? "Development" : $0.stage) == st }
-            let doneN = grp.filter { ($0.status == "done" && !$0.stale) || $0.status == "skipped" }.count
+            let doneN = grp.filter { ($0.status == "done" && !$0.stale) || ($0.status == "skipped" && $0.na) }.count
             let isOpen = (doneN < grp.count) != toggledStages.contains(st)
             let stName = st.isEmpty ? "Other" : st
             let head = (isOpen ? "\u{25BE} " : "\u{25B8} ") + stName + " \u{00B7} \(doneN)/\(grp.count)"
