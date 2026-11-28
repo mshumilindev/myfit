@@ -89,7 +89,8 @@ const server = createDashServer({
     refreshPublished();
     return widgetFeed(git);
   },
-  linearIssue: (id) => (isTaskId(id) ? issueOf({ key: loadKey(ROOT), id }) : null),
+  linearIssue: (/** @type {string} */ id) =>
+    isTaskId(id) ? issueOf({ key: loadKey(ROOT), id }) : null,
   collect: () => {
     refreshPublished();
     const first = collect({ root: ROOT, git, gh });

@@ -325,7 +325,7 @@ function readWf(root, stateDir) {
  * Tasks that other sessions (cloud chats) published to the state branch, so the console shows their plans, not zeros.
  * `git` is the injected runner; no branch or no data = empty list.
  * @param {(...a: string[]) => string} git
- * @returns {Map<string, { items: any[], branch: string | null }>}
+ * @returns {Map<string, { items: any[], branch: string | null, at?: number, title?: string, summary?: string }>}
  */
 export function publishedTasks(git) {
   const out = new Map();
@@ -458,7 +458,7 @@ export function ciJobs(gh) {
 }
 
 /**
- * @param {{ root: string, stateDir?: string, git: (...args: string[]) => string, gh?: (path: string) => string, linear?: Record<string, { state: string, syncedSecAgo: number | null }>, now?: number }} o
+ * @param {{ root: string, stateDir?: string, git: (...args: string[]) => string, gh?: (path: string) => string, linear?: Record<string, { state: string, syncedSecAgo: number | null, summary?: string }>, now?: number }} o
  */
 export function collect({ root, stateDir, git, gh, linear = {}, now = Date.now() }) {
   /** @param {...string} a */
@@ -505,7 +505,7 @@ export function collect({ root, stateDir, git, gh, linear = {}, now = Date.now()
       const isWf = wf?.task?.id === id;
       const pub = published.get(id);
       // A stale local/mirror copy must not hide newer progress: the newer of the two wins (no restart needed).
-      const pubNewer = !!pub && pub.at > (wf?.mtimeMs ?? 0);
+      const pubNewer = !!pub && (pub.at ?? 0) > (wf?.mtimeMs ?? 0);
       let items =
         isWf && Array.isArray(wf.items) && !pubNewer ? wf.items : (pub?.items ?? wf?.items ?? []);
       if (isWf && !pubNewer) {

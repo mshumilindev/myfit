@@ -54,7 +54,8 @@ export function pushInbox({ root, branch = 'wf-state', remote = 'origin', op }) 
     GIT_COMMITTER_NAME: 'Dev Console',
     GIT_COMMITTER_EMAIL: 'console@localhost',
   };
-  const git = (/** @type {string[]} */ args, /** @type {string | undefined} */ input) =>
+  /** @param {string[]} args @param {string} [input] */
+  const git = (args, input) =>
     execFileSync('git', args, {
       cwd: root,
       env,

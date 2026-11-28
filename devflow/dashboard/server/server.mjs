@@ -22,7 +22,7 @@ const HEADERS = {
 };
 
 /**
- * @param {{ uiRoot: string, collect: () => Promise<unknown> | unknown, port?: number, meta?: { brand?: string }, doc?: (id: string, dir: string, name: string) => string | null }} opts
+ * @param {{ uiRoot: string, collect: () => Promise<unknown> | unknown, port?: number, meta?: { brand?: string, build?: string }, doc?: (id: string, dir: string, name: string) => string | null, linearIssue?: (id: string) => unknown, widget?: () => unknown, queue?: (body: unknown) => unknown }} opts
  * @returns {import('node:http').Server}
  */
 export function createDashServer({
