@@ -661,7 +661,8 @@ export function reduce(state, event) {
     case 'drop': {
       // owner-requested removal of a junk item (e.g. one filed from a non-task message); a finished item with proof stays
       const item = findItem(next, event.item);
-      if (item.status === 'done') throw new Error(`${item.id} is done with proof; it cannot be dropped`);
+      if (item.status === 'done' && !event.force)
+        throw new Error(`${item.id} is done with proof; it cannot be dropped (owner may pass --force for an abandoned idea)`);
       next.items = next.items.filter((i) => i !== item);
       return next;
     }

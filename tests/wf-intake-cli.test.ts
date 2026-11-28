@@ -10,7 +10,7 @@ const transcript = [
   line({
     type: 'user',
     timestamp: '2026-11-28T10:00:00.000Z',
-    message: { content: 'turn opening request about the widget' },
+    message: { content: 'please change the widget label' },
   }),
   line({
     type: 'user',
@@ -34,7 +34,7 @@ const transcript = [
 describe('the wf CLI files every owner message itself (hooks do not run in cloud sessions)', () => {
   it('parses both turn-opening and mid-turn messages, skipping tool results and reminders', () => {
     expect(ownerMessages(transcript, '').map((m) => m.text)).toEqual([
-      'turn opening request about the widget',
+      'please change the widget label',
       'a mid-turn request to add something',
     ]);
   });

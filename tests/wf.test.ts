@@ -148,7 +148,8 @@ describe('wf CLI', () => {
     const journal = readFileSync(join(dir, 'wf-events.jsonl'), 'utf8');
     expect(journal).not.toContain('secret');
     expect(journal).not.toContain('vitest run');
-    expect(journal.trim().split('\n')).toHaveLength(4);
+    // +1 event: wf auto-starts the next item after add (owner rule 28.11 "завжди щось in progress")
+    expect(journal.trim().split('\n')).toHaveLength(5);
   });
 
   it('status without state is a clear message; unknown command is rejected', () => {
@@ -264,7 +265,7 @@ describe('wf hardening, round 2', () => {
     );
     const items = JSON.parse(readFileSync(join(dir, 'wf.json'), 'utf8')).items;
     expect(items).toHaveLength(12);
-    expect(readFileSync(join(dir, 'wf-events.jsonl'), 'utf8').trim().split('\n')).toHaveLength(13);
+    expect(readFileSync(join(dir, 'wf-events.jsonl'), 'utf8').trim().split('\n')).toHaveLength(14); // start + 12 adds + 1 auto-start
     expect(readdirSync(dir).sort()).toEqual(['wf-events.jsonl', 'wf.json']);
   }, 30000);
 
@@ -415,7 +416,8 @@ describe('wf verify gate, mutation-survivor guards', () => {
     expect(r.code).toBe(2);
     expect(r.out).toMatch(/PASS/);
     const state = JSON.parse(readFileSync(join(dir, 'wf.json'), 'utf8'));
-    expect(state.items[0].status).toBe('todo');
+    // stays open (not done); the auto-start rule has already moved it to doing
+    expect(state.items[0].status).toBe('doing');
   });
 
   it('state with a non-boolean verify flag is rejected', () => {
