@@ -1,6 +1,6 @@
 import Cocoa
 
-// devflow-widget-rev: 75
+// devflow-widget-rev: 76
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
 let widgetRev = 61
 func revOf(_ src: String) -> Int {
@@ -1236,10 +1236,15 @@ final class WidgetView: NSView {
     func renderAllItems(_ w: CGFloat, _ y0: CGFloat, _ c0: Card, _ draw: Bool) -> CGFloat {
         let pad: CGFloat = 20
         var y = y0
-        var order: [String] = []
-        for it in c0.items where !order.contains(it.stage) { order.append(it.stage) }
+        // Same stage order as the squares: Spike, Design, Risk, Plan, Development, Tests, CI, Deploy test, Deploy prod, then the rest.
+        let canon = ["Spike", "Design", "Risk", "Plan", "Development", "Tests", "CI", "Deploy test", "Deploy prod", "Legal"]
+        var order: [String] = canon.filter { g in c0.items.contains { ($0.stage.isEmpty ? "Development" : $0.stage) == g } }
+        for it in c0.items {
+            let g = it.stage.isEmpty ? "Development" : it.stage
+            if !order.contains(g) { order.append(g) }
+        }
         for st in order {
-            let grp = c0.items.filter { $0.stage == st }
+            let grp = c0.items.filter { ($0.stage.isEmpty ? "Development" : $0.stage) == st }
             let doneN = grp.filter { $0.status == "done" && !$0.stale }.count
             let isOpen = (doneN < grp.count) != toggledStages.contains(st)
             let stName = st.isEmpty ? "Other" : st
