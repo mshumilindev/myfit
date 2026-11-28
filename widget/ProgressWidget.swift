@@ -1656,7 +1656,8 @@ final class WidgetView: NSView {
             // CardKinds layout: header row (28 px tile + caps), title, one-line note, then the thin progress bar (in progress) or the Start it chip (next step)
             let ix: CGFloat = pad + 16
             let tw = w - 2 * pad - 32
-            let th = wrapped(nc.1, 0, 0, tw, 14, 1, false, bold: true)
+            let titleLine: String = fit(nc.1, 14, true, tw)
+            let th = wrapped(titleLine, 0, 0, tw, 14, 1, false, bold: true)
             // the live note is one line (CardKinds), the rest is cut with an ellipsis
             let noteLine: String = nc.2.isEmpty ? "" : fit(nc.2, 12, false, tw)
             let tn: CGFloat = noteLine.isEmpty ? 0 : wrapped(noteLine, 0, 0, tw, 12, 0.7, false)
@@ -1686,7 +1687,7 @@ final class WidgetView: NSView {
                 g.stroke()
                 caps((nc.0 == "doing" ? "IN PROGRESS" : "NEXT STEP") + (nc.4.isEmpty ? "" : " \u{00B7} " + nc.4), ix + 38, y + 14 + 8, 10.5, 0.1, 1, true, c: kc)
                 var ty = y + 14 + 28 + 10
-                _ = wrapped(nc.1, ix, ty, tw, 14, 1, true, bold: true)
+                _ = wrapped(titleLine, ix, ty, tw, 14, 1, true, bold: true)
                 ty += th
                 if tn > 0 { ty += 4; _ = wrapped(noteLine, ix, ty, tw, 12, 0.7, true); ty += tn }
                 if nc.0 == "doing" {
@@ -1915,17 +1916,22 @@ final class WidgetView: NSView {
             if n("skipped") > 0 { counters.append(("\(n("skipped")) skipped", "skipped")) }
         }
         let avail = w - 2 * pad
-        // Summary on its own row (wraps when long); every button below it, in one row.
+        // Main-foot: counters left and buttons right share one row when they fit; otherwise counters wrap above.
+        var chipsTotal = chipsW + 8 + (showMore ? chipWidth(moreLabel, "", 12) + 8 : 0)
+        if customAnchor != nil { chipsTotal += chipWidth("\u{21BA} Reset position", "", 12) + 8 }
+        var countersW: CGFloat = 0
+        for (i, p) in counters.enumerated() { countersW += text(p.0, 0, 0, 12, true, 1, false) + (i > 0 ? 12 : 0) }
+        let sameRow = showMore && countersW + 16 + chipsTotal <= avail
         if showMore {
             var px = pad
-            var ly = y
+            var ly = y + (sameRow ? 5 : 0)
             for (i, p) in counters.enumerated() {
                 let tw = text(p.0, 0, 0, 12, true, 1, false)
                 if i > 0 { px += 12 }
                 if px + tw > pad + avail + 0.5 && px > pad { px = pad; ly += 18 }
                 px += text(p.0, px, ly, 12, true, 1, draw, c: tcolor(p.1))
             }
-            y = ly + 18 + 12
+            if !sameRow { y = ly + 18 + 12 }
         }
         var rx = w - pad
         let dw = chip(dayLabel, 0, y, right: rx, draw) {
@@ -1943,10 +1949,6 @@ final class WidgetView: NSView {
         if customAnchor != nil {
             let rw = chip("\u{21BA} Reset position", 0, y, right: rx, draw) { saveAnchor(nil); self.onChange() }
             rx -= rw + 8
-        }
-        if showMore {
-            let qw = chip("+ Queue", 0, y, filled: true, right: rx, draw) { self.openComposer() }
-            rx -= qw + 8
         }
         y += 28
         if tab == 0 && showAll, let c0 = cur { y = renderAllItems(w, y + 16, c0, draw) }
