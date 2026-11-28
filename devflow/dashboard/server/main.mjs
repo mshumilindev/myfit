@@ -73,7 +73,12 @@ try {
 }
 
 const server = createDashServer({
-  meta: { brand },
+  meta: {
+    brand,
+    get build() {
+      return startDigest.slice(0, 12);
+    },
+  },
   uiRoot: join(HERE, '../ui'),
   port: PORT,
   doc: (id, dir, name) => readDoc(ROOT, id, dir, name),

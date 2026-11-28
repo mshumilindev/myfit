@@ -19,6 +19,7 @@ const state = {
   tab: 'overview',
   fetchedAt: 0,
   feed: null,
+  build: '',
   bkind: 'dev',
 };
 
@@ -210,13 +211,20 @@ function render() {
 async function loadMeta() {
   try {
     const res = await fetch('/api/meta', { cache: 'no-store' });
-    if (res.ok) state.brand = (await res.json()).brand ?? '';
+    if (res.ok) {
+      const m = await res.json();
+      state.brand = m.brand ?? '';
+      // a new server build means new UI code: reload the page instead of making the owner restart anything
+      if (m.build && state.build && m.build !== state.build) location.reload();
+      state.build = m.build ?? state.build;
+    }
   } catch {
     /* brand is cosmetic */
   }
 }
 
 async function poll() {
+  await loadMeta();
   try {
     const res = await fetch('/api/snapshot', { cache: 'no-store' });
     if (!res.ok) throw new Error(String(res.status));
@@ -237,5 +245,5 @@ async function poll() {
 }
 
 render();
-loadMeta().then(poll);
+poll();
 setInterval(poll, 5000);

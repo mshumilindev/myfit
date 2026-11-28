@@ -3,7 +3,7 @@
  * branches and unmerged `SPO-N*` branches. Read-only; git and the file system are injected so it is testable.
  * Output strings are short identifiers/counters only (no free text, no PII) and pass `validateSnapshot`.
  */
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -273,7 +273,8 @@ function readWf(root, stateDir) {
   // this machine shows the plan live; a real local state wins when both exist.
   for (const dir of [stateDir ?? join(root, '.claude/state'), join(root, CONFIG.mirrorDir)]) {
     try {
-      return JSON.parse(readFileSync(join(dir, 'wf.json'), 'utf8'));
+      const file = join(dir, 'wf.json');
+      return { ...JSON.parse(readFileSync(file, 'utf8')), mtimeMs: statSync(file).mtimeMs };
     } catch {
       /* try the next source */
     }
@@ -312,7 +313,12 @@ export function publishedTasks(git) {
         }));
         const prev = out.get(t.task);
         if (!prev || items.length >= prev.items.length)
-          out.set(t.task, { items, branch: t.branch ?? null, title: String(t.title ?? '') });
+          out.set(t.task, {
+            items,
+            branch: t.branch ?? null,
+            title: String(t.title ?? ''),
+            at: Number(snap.updatedAt ?? 0),
+          });
       }
     } catch {
       /* unreadable source: skip it */
@@ -446,8 +452,11 @@ export function collect({ root, stateDir, git, gh, linear = {}, now = Date.now()
     .map((id) => {
       const isWf = wf?.task?.id === id;
       const pub = published.get(id);
-      let items = isWf && Array.isArray(wf.items) ? wf.items : (pub?.items ?? []);
-      if (isWf) {
+      // A stale local/mirror copy must not hide newer progress: the newer of the two wins (no restart needed).
+      const pubNewer = !!pub && pub.at > (wf?.mtimeMs ?? 0);
+      let items =
+        isWf && Array.isArray(wf.items) && !pubNewer ? wf.items : (pub?.items ?? wf?.items ?? []);
+      if (isWf && !pubNewer) {
         // Same verdict as the widget (it is published in the snapshot): outdated tests/CI/deploy are not progress.
         const meta = new Map((pub?.items ?? []).map((/** @type {any} */ i) => [i.id, i]));
         items = items.map((/** @type {any} */ i) => ({
