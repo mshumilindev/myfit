@@ -25,10 +25,14 @@ try {
   const file = join(dir, 'wf.json');
   let transcript = '';
   let event = '';
+  let tool = '';
+  let command = '';
   try {
     const payload = JSON.parse(readFileSync(0, 'utf8'));
     transcript = payload.transcript_path ?? '';
     event = payload.hook_event_name ?? '';
+    tool = payload.tool_name ?? '';
+    command = String(payload.tool_input?.command ?? '');
   } catch {
     /* no payload */
   }
@@ -71,6 +75,30 @@ try {
       if (next) {
         const wf = fileURLToPath(new URL('./wf.mjs', import.meta.url));
         spawnSync('node', [wf, 'doing', next.id], { cwd: root, timeout: 6000 });
+      }
+    }
+  }
+  // A commit is the moment a step's work is finished: say so, so the item is closed before the next step starts.
+  if (
+    event === 'PostToolUse' &&
+    tool === 'Bash' &&
+    /\bgit\s+commit\b/.test(command) &&
+    existsSync(file)
+  ) {
+    const state = JSON.parse(readFileSync(file, 'utf8'));
+    if (isValidState(state) && state.task) {
+      const doing = state.items.filter((i) => i.status === 'doing').map((i) => i.id);
+      const extra =
+        doing.length > 1
+          ? ` More than one item is in progress (${doing.join(', ')}): only one may be.`
+          : '';
+      if (doing.length) {
+        const msg = `wf: you just committed. If the work of ${doing.join(', ')} is finished, run now: node scripts/wf.mjs done <id> --evidence "<proof>" (then the next item starts). If it is not finished, keep it doing; if it cannot go on, wf block/skip it with a reason.${extra}`;
+        process.stdout.write(
+          JSON.stringify({
+            hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: msg },
+          }),
+        );
       }
     }
   }
