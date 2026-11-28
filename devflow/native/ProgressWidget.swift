@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 58
+// devflow-widget-rev: 59
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 58
+let widgetRev = 59
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -214,18 +214,31 @@ var lastUpdateCheck = Date.distantPast
 
 var lastToolError = ""
 // A new build must keep the SAME code identity, otherwise macOS forgets the folder permission the owner already gave.
-// Signs the whole app with the "Devflow Widget" certificate when the installer created it, else ad-hoc with a fixed identifier.
-func ensureSigningIdentity() {
-    if runTool("/usr/bin/security", ["find-certificate", "-c", "Devflow Widget"]) == 0 { return }
-    let script = "T=$(mktemp -d) && printf '[req]\\ndistinguished_name=dn\\nx509_extensions=ext\\nprompt=no\\n[dn]\\nCN=Devflow Widget\\n[ext]\\nkeyUsage=critical,digitalSignature\\nextendedKeyUsage=critical,codeSigning\\nbasicConstraints=critical,CA:false\\n' > $T/o.cnf && openssl req -x509 -newkey rsa:2048 -nodes -keyout $T/k.pem -out $T/c.pem -days 3650 -config $T/o.cnf && openssl pkcs12 -export -inkey $T/k.pem -in $T/c.pem -out $T/i.p12 -passout pass:devflow && security import $T/i.p12 -k $HOME/Library/Keychains/login.keychain-db -P devflow -A; rm -rf $T"
-    _ = runTool("/bin/bash", ["-c", script])
-}
+// The certificate lives in its own keychain (~/.devflow/sign.keychain-db, throwaway password), so no login-keychain prompt ever appears.
+let signScript = #"""
+APP="$1"; IDENT="Devflow Widget"; SK="$HOME/.devflow/sign.keychain-db"
+if [ ! -f "$SK" ]; then
+  T="$(mktemp -d)"
+  printf '[req]\ndistinguished_name=dn\nx509_extensions=ext\nprompt=no\n[dn]\nCN=%s\n[ext]\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=critical,codeSigning\nbasicConstraints=critical,CA:false\n' "$IDENT" > "$T/o.cnf"
+  openssl req -x509 -newkey rsa:2048 -nodes -keyout "$T/k.pem" -out "$T/c.pem" -days 3650 -config "$T/o.cnf" >/dev/null 2>&1 \
+    && openssl pkcs12 -export -inkey "$T/k.pem" -in "$T/c.pem" -out "$T/i.p12" -passout pass:devflow >/dev/null 2>&1 \
+    && security create-keychain -p devflow "$SK" >/dev/null 2>&1 \
+    && security set-keychain-settings "$SK" >/dev/null 2>&1 \
+    && security import "$T/i.p12" -k "$SK" -P devflow -T /usr/bin/codesign >/dev/null 2>&1 \
+    && security set-key-partition-list -S apple-tool:,apple: -s -k devflow "$SK" >/dev/null 2>&1
+  rm -rf "$T"
+fi
+security unlock-keychain -p devflow "$SK" >/dev/null 2>&1
+if security find-certificate -c "$IDENT" "$SK" >/dev/null 2>&1; then
+  codesign -f --keychain "$SK" -s "$IDENT" -i dev.devflow.progresswidget "$APP"
+else
+  codesign -f -s - -i dev.devflow.progresswidget "$APP"
+fi
+"""#
 
 func signApp(_ exe: String) {
-    ensureSigningIdentity()
     let app = URL(fileURLWithPath: exe).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().path
-    let ident = runTool("/usr/bin/security", ["find-certificate", "-c", "Devflow Widget"]) == 0 ? "Devflow Widget" : "-"
-    _ = runTool("/usr/bin/codesign", ["-f", "-s", ident, "-i", "dev.devflow.progresswidget", app])
+    _ = runTool("/bin/bash", ["-c", signScript, "sign", app])
 }
 
 let cpdInfo = "cpd = commit + push + deploy. You say the word; Claude runs the local checks, pushes to main, waits for green CI, deploys to the test site and then to prod, and verifies it live. Nothing is pushed or deployed without it."
