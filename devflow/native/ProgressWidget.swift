@@ -2,7 +2,7 @@ import Cocoa
 
 // devflow-widget-rev: 92
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 83
+let widgetRev = 84
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -2506,7 +2506,12 @@ final class App: NSObject {
                 let rep = "trusted=\(trusted) claudeRunning=\(claude != nil) claudeBundle=\(claude?.bundleIdentifier ?? "none") urlForBundle=\(bid) names=\(names) chat=\(me.view.cur?.chat ?? "") sendOK=\(me.view.lastSendOK) toast=\(me.view.toast)\n"
                 try? rep.write(toFile: NSHomeDirectory() + "/.devflow/probe-result.txt", atomically: true, encoding: .utf8)
             }
-            let on = FileManager.default.fileExists(atPath: NSHomeDirectory() + "/.devflow/shot-on")
+            // the flag keeps the panel expanded only while it is fresh (touched in the last 20 min); a forgotten flag is removed so the collapsed widget always works
+            let flag = NSHomeDirectory() + "/.devflow/shot-on"
+            var on = false
+            if let at = try? FileManager.default.attributesOfItem(atPath: flag), let mt = at[.modificationDate] as? Date {
+                if Date().timeIntervalSince(mt) < 20 * 60 { on = true } else { try? FileManager.default.removeItem(atPath: flag) }
+            }
             if on != me.view.shotOpen { me.view.shotOpen = on; me.place() }
             let v = me.view
             guard on, let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return }
