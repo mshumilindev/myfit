@@ -26,6 +26,7 @@ const EVENT_TYPES = [
   'reuse',
   'na',
   'retext',
+  'drop',
   'restage',
   'skip',
   'also',
@@ -112,6 +113,7 @@ export function validateEvent(event) {
       'reuse',
       'na',
       'retext',
+      'drop',
       'restage',
       'skip',
     ].includes(event.type) &&
@@ -653,6 +655,13 @@ export function reduce(state, event) {
       const item = findItem(next, event.item);
       assertFrom(item, ['todo'], event.type);
       if (item.from !== 'owner') throw new Error(`${item.id} is not a queued owner item`);
+      next.items = next.items.filter((i) => i !== item);
+      return next;
+    }
+    case 'drop': {
+      // owner-requested removal of a junk item (e.g. one filed from a non-task message); a finished item with proof stays
+      const item = findItem(next, event.item);
+      if (item.status === 'done') throw new Error(`${item.id} is done with proof; it cannot be dropped`);
       next.items = next.items.filter((i) => i !== item);
       return next;
     }

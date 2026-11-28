@@ -251,6 +251,8 @@ export function buildEvent(cmd, { positional, flags }, now = Date.now()) {
     case 'qup':
     case 'qcancel':
       return { type: cmd, ts: now, item: first };
+    case 'drop':
+      return { type: cmd, ts: now, item: first };
     case 'retext':
       return {
         type: cmd,
