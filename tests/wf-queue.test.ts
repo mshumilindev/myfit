@@ -174,3 +174,15 @@ describe('queueRunOrder: start the queue by flow, not by line', () => {
     expect(order).toEqual(['Q.2', 'Q.3', 'Q.1']);
   });
 });
+
+describe('re-run of a finished item', () => {
+  it('done on a done item replaces its evidence (outdated tests are proven again)', async () => {
+    const core = await import('../devflow/core/wf-core.mjs');
+    let st: any = core.emptyState();
+    st = core.reduce(st, { type: 'start', ts: 1, task: 'T-1', title: 't' });
+    st = core.reduce(st, { type: 'add', ts: 2, item: 'a', kind: 'step', text: 'x', stage: 'Tests' });
+    st = core.reduce(st, { type: 'done', ts: 3, item: 'a', evidence: 'first' });
+    st = core.reduce(st, { type: 'done', ts: 4, item: 'a', evidence: 'second' });
+    expect(st.items.find((i: any) => i.id === 'a').evidence).toBe('second');
+  });
+});

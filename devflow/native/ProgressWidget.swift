@@ -1,6 +1,6 @@
 import Cocoa
 
-// devflow-widget-rev: 81
+// devflow-widget-rev: 82
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
 let widgetRev = 61
 func revOf(_ src: String) -> Int {
@@ -2016,7 +2016,7 @@ final class WidgetView: NSView {
         path.stroke()
         NSGraphicsContext.current?.cgContext.translateBy(x: 0, y: -scrollY)
         contentHeight = render(bounds.width, true)
-        if composer { drawComposer() } else if let f = field, !f.isHidden { f.isHidden = true }
+        if composer { hover = nil; hoverRect = .zero; drawComposer() } else if let f = field, !f.isHidden { f.isHidden = true }
         if !toast.isEmpty && !collapsed {
             let bh = toastHeight(bounds.width - 28 + 28)
             drawToast(NSRect(x: 14, y: scrollY + bounds.height - bh - 12, width: bounds.width - 28, height: bh))
@@ -2055,13 +2055,15 @@ final class WidgetView: NSView {
     override func mouseMoved(with event: NSEvent) {
         var p = convert(event.locationInWindow, from: nil)
         p.y += scrollY
-        let over = hits.last { $0.rect.contains(p) }?.rect ?? .zero
+        var over = hits.last { $0.rect.contains(p) }?.rect ?? .zero
+        // The sheet sits above everything: the dimmed backdrop is not a hover target and nothing under it reacts.
+        if composer && over.width >= bounds.width - 1 { over = .zero }
         if over != hoverHit {
             hoverHit = over
             if over == .zero { NSCursor.arrow.set() } else { NSCursor.pointingHand.set() }
             needsDisplay = true
         }
-        let found = squares.first { $0.0.contains(p) }
+        let found = composer ? nil : squares.first { $0.0.contains(p) }
         if found?.1.id != hover?.id || (found == nil) != (hover == nil) {
             hover = found?.1
             hoverRect = found?.0 ?? .zero

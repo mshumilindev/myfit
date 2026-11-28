@@ -294,7 +294,8 @@ export function reduce(state, event) {
     }
     case 'done': {
       const item = findItem(next, event.item);
-      assertFrom(item, ['todo', 'doing'], event.type);
+      // done -> done is a re-run: a downstream item that went outdated is proven again with fresh evidence
+      assertFrom(item, ['todo', 'doing', 'done'], event.type);
       if (item.status === 'todo') gateOrder(next, item, event);
       if (item.verify && event.verdict !== 'PASS') {
         throw new Error(
