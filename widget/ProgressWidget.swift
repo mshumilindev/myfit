@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 59
+// devflow-widget-rev: 60
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 59
+let widgetRev = 60
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -13,7 +13,7 @@ struct Card { let task: String; let pct: Int; let done: Int; let total: Int; let
 struct Branch { let name: String; let kind: String; let ahead: Int; let subject: String; let date: String }
 struct Stage { let stage: String; let state: String; let detail: String; let url: String }
 struct Prompt { let label: String; let text: String }
-struct Snapshot { var cards: [Card] = []; var branches: [Branch] = []; var prompts: [Prompt] = []; var pipeline: [Stage] = []; var dashboard = ""; var repo = ""; var changes: [String] = []; var slowest: [String] = []; var summary = ""; var stalled = false; var stallMin = 15; var lastMove = 0.0; var project = ""; var logo = "" }
+struct Snapshot { var cards: [Card] = []; var branches: [Branch] = []; var prompts: [Prompt] = []; var pipeline: [Stage] = []; var dashboard = ""; var repo = ""; var changes: [String] = []; var slowest: [String] = []; var summary = ""; var stalled = false; var stallMin = 15; var lastMove = 0.0; var project = ""; var logo = ""; var logoLight = "" }
 
 // Own clone of the wf-state branch, outside protected folders (Desktop/Documents).
 let defaultClone = NSString(string: "~/.devflow/wf-state").expandingTildeInPath
@@ -158,6 +158,7 @@ func loadSnapshot() -> Snapshot {
             let pj = o["project"] as? [String: Any]
             snap.project = str(pj?["name"])
             snap.logo = str(pj?["logo"])
+            snap.logoLight = str(pj?["logoLight"])
             if let ins = o["insights"] as? [String: Any] {
                 snap.stalled = (ins["stalled"] as? Bool) ?? false
                 snap.stallMin = num(ins["stallMinutes"])
@@ -176,9 +177,11 @@ func loadSnapshot() -> Snapshot {
     }
     snap.cards.sort { $0.at > $1.at }
     if !snap.project.isEmpty { projectNames[repo] = snap.project }
-    if snap.logo.isEmpty { currentLogo = nil }
+    // Two wordmarks when the project has them: white for the dark panel, dark ink for the day panel.
+    let logoPath = (!darkTheme && !snap.logoLight.isEmpty) ? snap.logoLight : snap.logo
+    if logoPath.isEmpty { currentLogo = nil }
     else {
-        let data = gitData(["show", "refs/remotes/origin/wf-state:" + snap.logo])
+        let data = gitData(["show", "refs/remotes/origin/wf-state:" + logoPath])
         currentLogo = data.isEmpty ? nil : NSImage(data: data)
     }
     if let live = liveBranches(force: forceLive) {
