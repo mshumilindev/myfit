@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 51
+// devflow-widget-rev: 52
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 51
+let widgetRev = 52
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -13,7 +13,7 @@ struct Card { let task: String; let pct: Int; let done: Int; let total: Int; let
 struct Branch { let name: String; let kind: String; let ahead: Int; let subject: String; let date: String }
 struct Stage { let stage: String; let state: String; let detail: String; let url: String }
 struct Prompt { let label: String; let text: String }
-struct Snapshot { var cards: [Card] = []; var branches: [Branch] = []; var prompts: [Prompt] = []; var pipeline: [Stage] = []; var dashboard = ""; var repo = "" }
+struct Snapshot { var cards: [Card] = []; var branches: [Branch] = []; var prompts: [Prompt] = []; var pipeline: [Stage] = []; var dashboard = ""; var repo = ""; var changes: [String] = []; var slowest: [String] = []; var summary = ""; var stalled = false; var stallMin = 15; var lastMove = 0.0 }
 
 // Own clone of the wf-state branch, outside protected folders (Desktop/Documents).
 let repo = NSString(string: "~/.devflow/wf-state").expandingTildeInPath
@@ -113,6 +113,20 @@ func loadSnapshot() -> Snapshot {
             snap.pipeline = ((o["pipeline"] as? [[String: Any]]) ?? []).map { Stage(stage: str($0["stage"]), state: str($0["state"]), detail: str($0["detail"]), url: str($0["url"])) }
             let d = str(o["dashboardUrl"]); if !d.isEmpty { snap.dashboard = d }
             let rp = str(o["repo"]); if !rp.isEmpty { snap.repo = rp }
+            if let ins = o["insights"] as? [String: Any] {
+                snap.stalled = (ins["stalled"] as? Bool) ?? false
+                snap.stallMin = num(ins["stallMinutes"])
+                snap.lastMove = (ins["lastMoveAt"] as? NSNumber)?.doubleValue ?? 0
+                if let se = ins["session"] as? [String: Any] {
+                    snap.summary = "added \(num(se["added"])) \u{00B7} closed \(num(se["done"])) \u{00B7} skipped \(num(se["skipped"])) \u{00B7} blocked \(num(se["blocked"])) \u{00B7} avg \(num(se["avgMin"])) min"
+                    snap.slowest = ((se["slowest"] as? [[String: Any]]) ?? []).map { "\(str($0["item"])) \u{00B7} \(num($0["min"])) min \u{00B7} \(str($0["text"]))" }
+                }
+                let fmt = DateFormatter(); fmt.dateFormat = "HH:mm"
+                snap.changes = ((ins["changes"] as? [[String: Any]]) ?? []).map { c in
+                    let d = Date(timeIntervalSince1970: ((c["ts"] as? NSNumber)?.doubleValue ?? 0) / 1000)
+                    return "\(fmt.string(from: d)) \u{00B7} \(str(c["type"])) \(str(c["item"])) \(str(c["text"]))"
+                }
+            }
         }
     }
     snap.cards.sort { $0.at > $1.at }
@@ -485,6 +499,7 @@ final class WidgetView: NSView {
         x += pill("cpd (\(cpdN))", x, y, active: tab == 2, draw) { self.tab = 2; self.onChange() } + 6
         x += pill("Old (\(oldN))", x, y, active: tab == 4, draw) { self.tab = 4; self.onChange() } + 6
         _ = pill("Pipeline", x, y, active: tab == 3, draw) { self.tab = 3; self.onChange() }
+        let waitN = snap.cards.reduce(0) { $0 + $1.items.filter { $0.status == "blocked" }.count } + cpdN
         let dash = snap.dashboard
         pill("Dashboard \u{2197}", 0, y, active: false, right: w - pad, draw) {
             if let u = URL(string: dash), !dash.isEmpty {
@@ -492,6 +507,21 @@ final class WidgetView: NSView {
             }
         }
         y += 34
+        var x2 = pad
+        x2 += pill("Waiting on me (\(waitN))", x2, y, active: tab == 5, draw) { self.tab = 5; self.onChange() } + 6
+        _ = pill("Activity", x2, y, active: tab == 6, draw) { self.tab = 6; self.onChange() }
+        y += 34
+
+        if snap.stalled && snap.lastMove > 0 {
+            let bh: CGFloat = 26
+            let mins = Int((Date().timeIntervalSince1970 * 1000 - snap.lastMove) / 60000)
+            if draw {
+                color("skipped").withAlphaComponent(0.18).setFill()
+                NSBezierPath(roundedRect: NSRect(x: pad - 4, y: y, width: w - 2 * pad + 8, height: bh), xRadius: 8, yRadius: 8).fill()
+            }
+            text("\u{25CF} Stalled: no progress for \(mins) min (limit \(snap.stallMin))", pad + 4, y + 6, 11.5, true, 0.95, draw, c: color("skipped"))
+            y += bh + 8
+        }
 
         if let bad = snap.pipeline.first(where: { $0.state == "fail" }) {
             let bh: CGFloat = 26
@@ -705,6 +735,44 @@ final class WidgetView: NSView {
                 y += 26
             }
             if rows.isEmpty && (tab == 4 || snap.cards.count < 2) { text(tab == 4 ? "No old branches" : "No other work in progress", pad, y, 12, false, 0.6, draw); y += 24 }
+        } else if tab == 5 {
+            var any = false
+            for c in snap.cards {
+                for it in c.items where it.status == "blocked" {
+                    any = true
+                    text("\(c.task) \u{00B7} \(it.id)", pad, y, 12, true, 0.95, draw)
+                    y += 18
+                    y += wrapped(it.why, pad, y, w - 2 * pad, 10.5, 0.6, draw)
+                    y += wrapped(it.text, pad, y, w - 2 * pad, 11, 0.8, draw)
+                    if let pr = snap.prompts.first(where: { $0.text.contains(c.task) && $0.text.contains(it.id) }) {
+                        pill("Copy prompt", pad, y, active: false, draw) { self.copyText(pr.text, "prompt") }
+                        y += 30
+                    }
+                    y += 8
+                }
+            }
+            for b in snap.branches where b.kind == "cpd" {
+                any = true
+                text(b.name, pad, y, 12, true, 0.95, draw)
+                text("ready for cpd", 0, y + 1, 11, true, 0.9, draw, right: w - pad, c: color("doing"))
+                y += 18
+                if !b.subject.isEmpty { y += wrapped(b.subject, pad, y, w - 2 * pad, 11, 0.6, draw) }
+                pill("Copy \u{201C}cpd\u{201D}", pad, y, active: false, draw) { self.copyText("cpd", "cpd") }
+                y += 38
+            }
+            if !any { text("Nothing is waiting on you", pad, y, 12, false, 0.6, draw); y += 24 }
+        } else if tab == 6 {
+            if snap.summary.isEmpty { text("No activity data yet", pad, y, 12, false, 0.6, draw); y += 24 }
+            else {
+                text("Last 24 h", pad, y, 12, true, 0.95, draw); y += 18
+                y += wrapped(snap.summary, pad, y, w - 2 * pad, 11, 0.7, draw)
+                y += 8
+                text("Slowest steps", pad, y, 12, true, 0.95, draw); y += 18
+                for l in snap.slowest { y += wrapped(l, pad, y, w - 2 * pad, 10.5, 0.6, draw) }
+                y += 8
+                text("What changed", pad, y, 12, true, 0.95, draw); y += 18
+                for l in snap.changes.prefix(12) { y += wrapped(l, pad, y, w - 2 * pad, 10.5, 0.6, draw) }
+            }
         } else if tab == 3 {
             var stages: [(String, String, String)] = []
             let devDone = snap.cards.first.map { $0.done == $0.total } ?? false
@@ -940,6 +1008,35 @@ final class App: NSObject {
         view.needsDisplay = true
     }
 
+    // macOS notifications for events (CI failed, new blocker, stall); the first load only records the baseline.
+    var baseline: Set<String>? = nil
+    func notify(_ title: String, _ body: String) {
+        func esc(_ t: String) -> String { t.replacingOccurrences(of: "\\", with: "").replacingOccurrences(of: "\"", with: "'") }
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+        p.arguments = ["-e", "display notification \"\(esc(body))\" with title \"\(esc(title))\""]
+        p.standardError = Pipe()
+        try? p.run()
+    }
+    func notifyChanges(_ s: Snapshot) {
+        var marks = Set<String>()
+        var texts: [String: (String, String)] = [:]
+        if let bad = s.pipeline.first(where: { $0.state == "fail" }) { marks.insert("ci:\(bad.detail)"); texts["ci:\(bad.detail)"] = ("CI failed", "\(bad.stage) \(bad.detail)") }
+        if s.stalled { marks.insert("stall:\(Int(s.lastMove))"); texts["stall:\(Int(s.lastMove))"] = ("No progress", "Work is stalled for over \(s.stallMin) min") }
+        for c in s.cards {
+            for it in c.items {
+                if it.status == "blocked" { marks.insert("blk:\(c.task):\(it.id)"); texts["blk:\(c.task):\(it.id)"] = ("Blocked: \(c.task) \(it.id)", it.why) }
+                if it.status == "done" && !it.stale { marks.insert("done:\(c.task):\(it.id)") }
+            }
+        }
+        if let before = baseline {
+            for m in marks.subtracting(before) {
+                if let t = texts[m] { notify(t.0, t.1) }
+            }
+        }
+        baseline = marks
+    }
+
     var refreshing = false
     func refresh() {
         if refreshing { return }
@@ -954,6 +1051,7 @@ final class App: NSObject {
                     self.view.followed = newest.source
                     if !first { self.view.cardIdx = 0; self.view.selected = nil; self.view.tab = 0 }
                 }
+                self.notifyChanges(s)
                 self.view.snap = s
                 self.view.note = s.cards.isEmpty ? "No data (git fetch failed?)" : ""
                 self.refreshing = false
