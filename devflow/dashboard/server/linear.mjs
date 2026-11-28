@@ -59,3 +59,35 @@ export async function linearOf({ key, ids, fetchImpl = fetch, now = Date.now() }
   }
   return out;
 }
+
+/**
+ * One issue for the task modal, fetched on demand. Description is cut so the response stays small.
+ * @param {{ key: string | null, id: string, fetchImpl?: typeof fetch }} o
+ * @returns {Promise<{ id: string, title: string, state: string, url: string, description: string } | null>}
+ */
+export async function issueOf({ key, id, fetchImpl = fetch }) {
+  if (!key) return null;
+  try {
+    const res = await fetchImpl(ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: key },
+      body: JSON.stringify({
+        query: 'query($id:String!){issue(id:$id){identifier title url description state{name}}}',
+        variables: { id },
+      }),
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) return null;
+    const issue = (await res.json())?.data?.issue;
+    if (!issue) return null;
+    return {
+      id: String(issue.identifier ?? id).slice(0, 20),
+      title: String(issue.title ?? '').slice(0, 200),
+      state: String(issue.state?.name ?? 'unknown').slice(0, 30),
+      url: String(issue.url ?? '').startsWith('https://linear.app/') ? String(issue.url) : '',
+      description: String(issue.description ?? '').slice(0, 6000),
+    };
+  } catch {
+    return null;
+  }
+}

@@ -701,6 +701,65 @@ function quality(snap) {
 
 const PENDING = {};
 
+const copyText = (text, btn, label) => {
+  navigator.clipboard?.writeText(text).then(() => {
+    btn.textContent = 'Copied \u2713 paste in chat';
+    setTimeout(() => (btn.textContent = label), 2500);
+  });
+};
+
+/** Prompts for Claude (the dashboard stays read-only: it never deletes anything itself). */
+const branchPrompts = (b) => ({
+  explain: `Explain git branch ${b} to me: what it contains compared with main (commits, changed files), why it exists (linked Linear issue / wf task), the status of its tasks, and whether it is merged, deployed or still open. Read-only, change nothing.`,
+  why: `Explain why git branch ${b} is still not deleted: is its work merged and deployed (CI, deploy test and prod), is it still ahead of main, is there an open PR or an unfinished wf/Linear item, did the cpd step skip it? Read-only: name the reason and the exact next step, change nothing.`,
+  del: `I want to delete git branch ${b}. Do NOT delete anything yet. First check and report: (1) commits not in main, (2) whether its work is merged and deployed (CI and deploy status), (3) open PRs and linked Linear issue, (4) anything unique that would be lost, (5) whether it is safe to delete. Then ask me to confirm explicitly. Only after my yes delete the local and remote branch, never with force.`,
+});
+
+function linearModal(id) {
+  const body = h('div', { class: 'md' }, 'Loading from Linear\u2026');
+  const close = () => overlay.remove();
+  const overlay = h(
+    'div',
+    {
+      style:
+        'position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:50',
+      on: { click: (e) => e.target === overlay && close() },
+    },
+    h(
+      'div',
+      {
+        class: 'card',
+        style: 'max-width:760px;width:92%;max-height:80vh;overflow:auto;padding:22px',
+      },
+      h(
+        'div',
+        { style: 'display:flex;justify-content:space-between;gap:12px;margin-bottom:12px' },
+        h('strong', null, `${id} \u00b7 Linear`),
+        h('button', { class: 'btn', on: { click: close } }, 'Close'),
+      ),
+      body,
+    ),
+  );
+  document.body.append(overlay);
+  fetch(`/api/linear?task=${encodeURIComponent(id)}`)
+    .then((r) => (r.ok ? r.json() : Promise.reject(new Error('none'))))
+    .then((i) => {
+      body.replaceChildren(
+        h('h3', null, i.title),
+        h('p', { class: 't-m' }, `${i.state}${i.url ? ' \u00b7 ' : ''}`),
+        i.url
+          ? h('a', { href: i.url, target: '_blank', rel: 'noreferrer' }, 'Open in Linear \u2197')
+          : null,
+        ...renderMd(i.description || 'No description.'),
+      );
+    })
+    .catch(() =>
+      body.replaceChildren(
+        'Linear is not reachable: set LINEAR_API_KEY locally (see the Setup tab) and check the issue id.',
+      ),
+    );
+}
+
 export function taskView(t, tab, selectTab, snap) {
   const body =
     tab === 'overview'
@@ -736,6 +795,7 @@ export function taskView(t, tab, selectTab, snap) {
         'div',
         null,
         h('h1', null, t.id),
+        t.title ? h('p', { class: 't-m' }, t.title) : null,
         h(
           'div',
           { class: 'sub' },
@@ -758,6 +818,25 @@ export function taskView(t, tab, selectTab, snap) {
                 )
               : h('span', { class: 't-mono' }, t.branch)
             : null,
+          h('button', { class: 'btn', on: { click: () => linearModal(t.id) } }, 'Load from Linear'),
+          ...(t.branch
+            ? [
+                ['Explain', 'explain'],
+                ['Why not deleted?', 'why'],
+                ['Delete\u2026', 'del'],
+              ].map(([label, key]) =>
+                h(
+                  'button',
+                  {
+                    class: 'btn',
+                    on: {
+                      click: (e) => copyText(branchPrompts(t.branch)[key], e.currentTarget, label),
+                    },
+                  },
+                  label,
+                ),
+              )
+            : []),
         ),
       ),
     ),

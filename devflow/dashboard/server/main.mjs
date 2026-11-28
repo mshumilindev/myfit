@@ -5,8 +5,8 @@ import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { collect, readDoc, validateSnapshot } from './collector.mjs';
-import { linearOf, loadKey } from './linear.mjs';
+import { collect, isTaskId, readDoc, validateSnapshot } from './collector.mjs';
+import { issueOf, linearOf, loadKey } from './linear.mjs';
 import { createDashServer } from './server.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -77,6 +77,7 @@ const server = createDashServer({
   uiRoot: join(HERE, '../ui'),
   port: PORT,
   doc: (id, dir, name) => readDoc(ROOT, id, dir, name),
+  linearIssue: (id) => (isTaskId(id) ? issueOf({ key: loadKey(ROOT), id }) : null),
   collect: () => {
     refreshPublished();
     const first = collect({ root: ROOT, git, gh });

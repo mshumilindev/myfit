@@ -18,6 +18,8 @@ const REPO = CONFIG.repo;
 const TASK_CORE = CONFIG.taskPattern.replace(/^\^|\$$/g, '');
 
 export const SNAPSHOT_V = 1;
+/** @param {string} id */
+export const isTaskId = (id) => new RegExp(CONFIG.taskPattern).test(String(id));
 const TASK_RE = new RegExp(CONFIG.taskPattern);
 const STATUSES = ['todo', 'doing', 'done', 'blocked', 'skipped'];
 const PROTECTED = /^(main|master|HEAD|origin|develop|release\/.*)$/;
@@ -309,7 +311,7 @@ export function publishedTasks(git) {
         }));
         const prev = out.get(t.task);
         if (!prev || items.length >= prev.items.length)
-          out.set(t.task, { items, branch: t.branch ?? null });
+          out.set(t.task, { items, branch: t.branch ?? null, title: String(t.title ?? '') });
       }
     } catch {
       /* unreadable source: skip it */
@@ -425,8 +427,10 @@ export function collect({ root, stateDir, git, gh, linear = {}, now = Date.now()
       const rerun = items.filter((/** @type {any} */ i) => i.status === 'done' && i.stale).length;
       const done = counts.done - rerun;
       const branch = [...ready.keys()].find((n) => taskOfBranch(n) === id) ?? pub?.branch ?? null;
+      const title = String((isWf ? wf?.task?.title : '') || pub?.title || '').slice(0, 120);
       return {
         id,
+        title,
         source: isWf || pub ? 'wf' : branch ? 'ready' : 'branch',
         plan: {
           total: items.length,

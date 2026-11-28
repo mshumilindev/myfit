@@ -25,7 +25,7 @@ const HEADERS = {
  * @param {{ uiRoot: string, collect: () => Promise<unknown> | unknown, port?: number, meta?: { brand?: string }, doc?: (id: string, dir: string, name: string) => string | null }} opts
  * @returns {import('node:http').Server}
  */
-export function createDashServer({ uiRoot, collect, port = 5174, doc, meta = {} }) {
+export function createDashServer({ uiRoot, collect, port = 5174, doc, linearIssue, meta = {} }) {
   const root = resolve(uiRoot);
   /** @param {import('node:http').ServerResponse} res @param {number} status @param {string | Buffer} body @param {string} [type] */
   const send = (res, status, body, type = 'application/json; charset=utf-8') => {
@@ -51,6 +51,13 @@ export function createDashServer({ uiRoot, collect, port = 5174, doc, meta = {} 
           return text === null
             ? send(res, 404, JSON.stringify({ error: 'not-found' }))
             : send(res, 200, text, 'text/plain; charset=utf-8');
+        }
+        if (path === '/api/linear' && linearIssue) {
+          const id = new URL(url, 'http://x').searchParams.get('task') ?? '';
+          const issue = await linearIssue(id);
+          return issue
+            ? send(res, 200, JSON.stringify(issue))
+            : send(res, 404, JSON.stringify({ error: 'no-issue-or-key' }));
         }
         return send(res, 404, JSON.stringify({ error: 'not-found' }));
       }

@@ -610,3 +610,28 @@ describe('Setup tab (SPO-639 O.3)', () => {
     expect(setupOf({}, () => false, '/h').linearKey).toBe(false);
   });
 });
+
+describe('Linear issue modal data (SPO-639)', () => {
+  it('returns null without a key and trims a fetched issue; only linear.app urls are kept', async () => {
+    const { issueOf } = await import('../devflow/dashboard/server/linear.mjs');
+    expect(await issueOf({ key: null, id: 'SPO-1' })).toBeNull();
+    const fetchImpl = (async () => ({
+      ok: true,
+      json: async () => ({
+        data: {
+          issue: {
+            identifier: 'SPO-1',
+            title: 'T',
+            url: 'https://evil.example/x',
+            description: 'D'.repeat(9000),
+            state: { name: 'Done' },
+          },
+        },
+      }),
+    })) as unknown as typeof fetch;
+    const i = await issueOf({ key: 'k', id: 'SPO-1', fetchImpl });
+    expect(i?.description.length).toBe(6000);
+    expect(i?.url).toBe('');
+    expect(i?.state).toBe('Done');
+  });
+});
