@@ -2,7 +2,7 @@ import Cocoa
 
 // devflow-widget-rev: 92
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 67
+let widgetRev = 68
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -686,7 +686,8 @@ final class WidgetView: NSView {
     var composerQuestion = ""
     var composerQuestionText = ""
     var field: NSTextField? = nil
-    var collapsed: Bool { !(hovering || pinned || composer) }
+    var shotOpen = false   // Design QA: while ~/.devflow/shot-on exists the panel stays expanded, so the self-shot shows the whole widget
+    var collapsed: Bool { !(hovering || pinned || composer || shotOpen) }
     var cur: Card? { snap.cards.isEmpty ? nil : snap.cards[min(cardIdx, snap.cards.count - 1)] }
     var selected: (String, String)? = nil   // task id, item id
     /// 0...1, a slow breathing cycle: the item in progress pulses so "something is running" is visible at a glance.
@@ -2435,8 +2436,11 @@ final class App: NSObject {
         view.onRefresh = { [weak self] in self?.refresh() }
         // Design QA: while ~/.devflow/shot-on exists, the panel writes its own picture to ~/.devflow/shots/widget.png every 3 s
         Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
-            guard let v = self?.view, FileManager.default.fileExists(atPath: NSHomeDirectory() + "/.devflow/shot-on"),
-                  let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return }
+            guard let me = self else { return }
+            let on = FileManager.default.fileExists(atPath: NSHomeDirectory() + "/.devflow/shot-on")
+            if on != me.view.shotOpen { me.view.shotOpen = on; me.place() }
+            let v = me.view
+            guard on, let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return }
             v.cacheDisplay(in: v.bounds, to: rep)
             let dir = NSHomeDirectory() + "/.devflow/shots"
             try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
