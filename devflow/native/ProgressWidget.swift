@@ -2,7 +2,7 @@ import Cocoa
 
 // devflow-widget-rev: 92
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 90
+let widgetRev = 91
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -222,7 +222,6 @@ let loadLock = NSLock()
 var loadStep = 0            // 0 fetch the branch, 1 read tasks, 2 check branches and CI, 3 ready
 var loadFailed = ""         // title of the step that failed; empty when all is well
 var loadFirstDone = false
-var lastNudge = 0.0   // watchdog: when the widget last woke the chat
 let loadSteps: [(String, String)] = [
     ("Fetching the wf-state branch", "git fetch origin \u{00B7} other chats"),
     ("Reading task state", "tasks and progress from the branch"),
@@ -597,187 +596,6 @@ func activateClaude() {
 
 /// Types the clipboard into the Claude chat that is open: activate the app, Cmd+V, Return. Needs the Accessibility permission (asked once).
 /// Returns false when the permission is missing, so the caller keeps the copy-and-paste fallback.
-/// Step log of the last send (what the owner's Start button really did): ~/.devflow/send-trace.txt
-func sendTrace(_ line: String) {
-    let path = NSHomeDirectory() + "/.devflow/send-trace.txt"
-    let f = DateFormatter(); f.dateFormat = "HH:mm:ss.SSS"
-    let l = f.string(from: Date()) + " " + line + "\n"
-    if let h = FileHandle(forWritingAtPath: path) { h.seekToEndOfFile(); h.write(l.data(using: .utf8) ?? Data()); h.closeFile() }
-    else { try? l.write(toFile: path, atomically: true, encoding: .utf8) }
-}
-/// Probe-only: screenshots of the whole screen at the key moments of a send (never on a real click), so the failure can be seen.
-var traceShots = false
-/// Set when the last send found another conversation open in Claude (nothing was pasted).
-var chatMismatch = false
-func traceShot(_ name: String) {
-    guard traceShots else { return }
-    _ = runTool("/usr/sbin/screencapture", ["-x", NSHomeDirectory() + "/.devflow/shots/send-" + name + ".png"])
-}
-func frontName() -> String { NSWorkspace.shared.frontmostApplication?.localizedName ?? "?" }
-func axStr(_ e: AXUIElement, _ a: String) -> String {
-    var v: CFTypeRef?
-    if AXUIElementCopyAttributeValue(e, a as CFString, &v) == .success, let s = v as? String { return s }
-    return ""
-}
-/// Finds the chat input of the Claude window by accessibility (a text area / text field / editable web element), depth-limited.
-func findInput(_ e: AXUIElement, _ depth: Int) -> AXUIElement? {
-    if depth > 14 { return nil }
-    let role = axStr(e, kAXRoleAttribute as String)
-    if role == "AXTextArea" || role == "AXTextField" { return e }
-    var kids: CFTypeRef?
-    if AXUIElementCopyAttributeValue(e, kAXChildrenAttribute as CFString, &kids) == .success, let arr = kids as? [AXUIElement] {
-        for k in arr { if let f = findInput(k, depth + 1) { return f } }
-    }
-    return nil
-}
-/// URLs of the web areas in the Claude window (AXURL), to know which conversation the window shows.
-func claudeWebURLs(_ e: AXUIElement, _ depth: Int, _ out: inout [String]) {
-    if depth > 9 { return }
-    if axStr(e, kAXRoleAttribute as String) == "AXWebArea" {
-        var u: CFTypeRef?
-        if AXUIElementCopyAttributeValue(e, kAXURLAttribute as CFString, &u) == .success {
-            if let url = u as? URL { out.append(url.absoluteString) } else if let st = u as? String { out.append(st) }
-        }
-        let t = axStr(e, kAXTitleAttribute as String)
-        if !t.isEmpty { out.append("title:" + t) }
-    }
-    var kids: CFTypeRef?
-    if AXUIElementCopyAttributeValue(e, kAXChildrenAttribute as CFString, &kids) == .success, let arr = kids as? [AXUIElement] { for k in arr { claudeWebURLs(k, depth + 1, &out) } }
-}
-/// true = the window shows this chat, false = it shows another one, nil = cannot tell
-func claudeShowsChat(_ chat: String) -> (Bool?, String) {
-    guard let id = chat.split(separator: "/").last.map(String.init), !id.isEmpty,
-          let app = NSWorkspace.shared.runningApplications.first(where: { $0.bundleIdentifier == "com.anthropic.claudefordesktop" }) else { return (nil, "no chat id or app") }
-    let ax = AXUIElementCreateApplication(app.processIdentifier)
-    var w: CFTypeRef?
-    _ = AXUIElementCopyAttributeValue(ax, kAXFocusedWindowAttribute as CFString, &w)
-    let root: AXUIElement = (w.map { $0 as! AXUIElement }) ?? ax
-    var seen: [String] = []
-    claudeWebURLs(root, 0, &seen)
-    let urls = seen.filter { !$0.hasPrefix("title:") }
-    if urls.isEmpty { return (nil, "no AXURL; seen=\(seen)") }
-    return (urls.contains { $0.contains(id) }, "urls=\(urls)")
-}
-/// Compact dump of the Claude window's accessibility tree for the trace (role, title, position), depth- and size-limited.
-func axDump(_ e: AXUIElement, _ depth: Int, _ out: inout [String]) {
-    if depth > 9 || out.count > 60 { return }
-    let role = axStr(e, kAXRoleAttribute as String)
-    var pos: CFTypeRef?; var siz: CFTypeRef?
-    var p = CGPoint.zero; var sz = CGSize.zero
-    if AXUIElementCopyAttributeValue(e, kAXPositionAttribute as CFString, &pos) == .success, let v = pos { AXValueGetValue(v as! AXValue, .cgPoint, &p) }
-    if AXUIElementCopyAttributeValue(e, kAXSizeAttribute as CFString, &siz) == .success, let v = siz { AXValueGetValue(v as! AXValue, .cgSize, &sz) }
-    let t = axStr(e, kAXTitleAttribute as String).prefix(30)
-    if ["AXTextArea", "AXTextField", "AXButton", "AXWebArea", "AXGroup"].contains(role) && (role != "AXGroup" || depth < 4) {
-        out.append(String(repeating: " ", count: depth) + "\(role) '\(t)' @(\(Int(p.x)),\(Int(p.y))) \(Int(sz.width))x\(Int(sz.height))")
-    }
-    var kids: CFTypeRef?
-    if AXUIElementCopyAttributeValue(e, kAXChildrenAttribute as CFString, &kids) == .success, let arr = kids as? [AXUIElement] { for k in arr { axDump(k, depth + 1, &out) } }
-}
-/// Electron builds its accessibility tree only when asked: without this the Claude window reports "no focused element".
-func wakeClaudeAX(_ ax: AXUIElement) {
-    _ = AXUIElementSetAttributeValue(ax, "AXManualAccessibility" as CFString, kCFBooleanTrue)
-    _ = AXUIElementSetAttributeValue(ax, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
-}
-/// Bounds of the Claude main window (screen coordinates, top-left origin) from the window list.
-func claudeWindowBounds(_ pid: pid_t) -> CGRect? {
-    guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else { return nil }
-    var best: CGRect?
-    for w in list where (w[kCGWindowOwnerPID as String] as? Int32) == pid && (w[kCGWindowLayer as String] as? Int) == 0 {
-        if let d = w[kCGWindowBounds as String] as? NSDictionary, let r = CGRect(dictionaryRepresentation: d), r.width > 300, r.height > 300 {
-            if best == nil || r.width * r.height > best!.width * best!.height { best = r }
-        }
-    }
-    return best
-}
-/// Puts the keyboard focus into the Claude chat input; returns what it found, for the trace.
-func focusClaudeInput() -> String {
-    guard let app = NSWorkspace.shared.runningApplications.first(where: { $0.bundleIdentifier == "com.anthropic.claudefordesktop" }) else { return "no Claude app" }
-    app.activate(options: [.activateIgnoringOtherApps])
-    let ax = AXUIElementCreateApplication(app.processIdentifier)
-    wakeClaudeAX(ax)
-    var w: CFTypeRef?
-    _ = AXUIElementCopyAttributeValue(ax, kAXFocusedWindowAttribute as CFString, &w)
-    let root: AXUIElement = (w.map { $0 as! AXUIElement }) ?? ax
-    var fw: CFTypeRef?
-    var focusRole = "none"
-    if AXUIElementCopyAttributeValue(ax, kAXFocusedUIElementAttribute as CFString, &fw) == .success, let f = fw {
-        focusRole = axStr(f as! AXUIElement, kAXRoleAttribute as String)
-        if focusRole == "AXTextArea" || focusRole == "AXTextField" { return "focus already in input (\(focusRole))" }
-    }
-    if let inp = findInput(root, 0) {
-        let r = AXUIElementSetAttributeValue(inp, kAXFocusedAttribute as CFString, kCFBooleanTrue)
-        return "focus was \(focusRole), input found by AX, set focus=\(r.rawValue)"
-    }
-    var dump: [String] = []
-    axDump(root, 0, &dump)
-    sendTrace("AX tree (\(dump.count) lines):\n" + dump.joined(separator: "\n"))
-    // last resort: click the lower middle of the window, where the chat input lives
-    if let b = claudeWindowBounds(app.processIdentifier) {
-        let pt = CGPoint(x: b.midX, y: b.maxY - 70)
-        let src = CGEventSource(stateID: .combinedSessionState)
-        for down in [true, false] {
-            let e = CGEvent(mouseEventSource: src, mouseType: down ? .leftMouseDown : .leftMouseUp, mouseCursorPosition: pt, mouseButton: .left)
-            e?.post(tap: .cghidEventTap)
-        }
-        return "focus was \(focusRole), no AX input; clicked window bottom at (\(Int(pt.x)),\(Int(pt.y))) of bounds \(b)"
-    }
-    return "focus was \(focusRole), no AX input, no window bounds"
-}
-func pasteAndSendToClaude(chat: String = "") -> Bool {
-    let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
-    if !AXIsProcessTrustedWithOptions(opts) { sendTrace("AX not trusted"); return false }
-    chatMismatch = false
-    sendTrace("start: front=\(frontName()) chat=\(chat.isEmpty ? "-" : "set")")
-    // `open -a` really brings the app forward (a background accessory app cannot activate another one by itself);
-    // the task's own chat link opens that chat, so the paste lands in the right place
-    var args = ["-a", "Claude"]
-    if chat.hasPrefix("https://claude.ai/") { args.append(chat) }
-    let rc = runTool("/usr/bin/open", args)
-    sendTrace("open \(args.joined(separator: " ")) rc=\(rc) err=\(lastToolError)")
-    if let capp = NSWorkspace.shared.runningApplications.first(where: { $0.bundleIdentifier == "com.anthropic.claudefordesktop" }) { wakeClaudeAX(AXUIElementCreateApplication(capp.processIdentifier)) }
-    func key(_ code: CGKeyCode, _ flags: CGEventFlags) {
-        let src = CGEventSource(stateID: .combinedSessionState)
-        for down in [true, false] {
-            let e = CGEvent(keyboardEventSource: src, virtualKey: code, keyDown: down)
-            e?.flags = flags
-            e?.post(tap: .cghidEventTap)
-        }
-    }
-    let wait = chat.isEmpty ? 0.0 : 2.0
-    // Wait until Claude really is the frontmost app (another app may hold the focus for a moment); never paste into a different app.
-    func attempt(_ n: Int) {
-        let claudeFront = NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.anthropic.claudefordesktop"
-        if !claudeFront {
-            if n >= 14 { sendTrace("giving up: front=\(frontName()) is not Claude after \(n) tries, nothing pasted"); return }
-            if n % 3 == 0, let capp = NSWorkspace.shared.runningApplications.first(where: { $0.bundleIdentifier == "com.anthropic.claudefordesktop" }) {
-                capp.activate(options: [.activateIgnoringOtherApps])
-                _ = runTool("/usr/bin/open", ["-a", "Claude"])
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { attempt(n + 1) }
-            return
-        }
-        if chat.hasPrefix("https://claude.ai/") {
-            let (shows, why) = claudeShowsChat(chat)
-            sendTrace("chat check: shows=\(shows.map { String($0) } ?? "unknown") \(why)")
-            if shows == false {
-                sendTrace("WRONG CHAT in the Claude window: nothing pasted")
-                chatMismatch = true
-                return
-            }
-        }
-        traceShot("1-before")
-        sendTrace("before paste (try \(n)): front=\(frontName()) " + focusClaudeInput())
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-            if NSWorkspace.shared.frontmostApplication?.bundleIdentifier != "com.anthropic.claudefordesktop" { sendTrace("front changed to \(frontName()) before paste, retry"); attempt(n + 1); return }
-            sendTrace("paste: front=\(frontName())")
-            key(9, .maskCommand)   // V
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { sendTrace("return: front=\(frontName())"); key(36, []) }   // Return
-        }
-    }
-    DispatchQueue.main.asyncAfter(deadline: .now() + 1.2 + wait) { attempt(0) }
-    return true
-}
-
 func branchDays(_ b: Branch) -> Int {
     let f = ISO8601DateFormatter()
     guard let d = f.date(from: b.date) else { return -1 }
@@ -866,7 +684,6 @@ final class WidgetView: NSView {
     var hoverRect = NSRect.zero
     var hoverHit = NSRect.zero
     var onChange: () -> Void = {}
-    var lastSendOK = true
     override var isFlipped: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
@@ -1172,29 +989,15 @@ final class WidgetView: NSView {
         sendToClaude("cpd", "cpd")
     }
     /// Copy + start: the prompt goes straight into the open Claude chat and is sent, so an idle chat wakes up.
+    /// Owner decision 29.11: no automatic sending into Claude (the window cannot be pointed at the task's chat); every button copies its prompt.
     func sendToClaude(_ s: String, _ label: String) {
         copyText(s, label)
-        lastSendOK = pasteAndSendToClaude(chat: cur?.chat ?? "")
-        if lastSendOK {
-            toast = "Sent to Claude"
-        } else {
-            toast = "Copied \u{2014} allow Accessibility for Progress Widget (System Settings \u{2192} Privacy) to send it by itself"
-        }
+        toast = "Copied \u{2014} paste it into this task\u{2019}s chat with \u{2318}V"
         onChange()
         let shown = toast
-        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { if self.toast == shown { self.toast = ""; self.onChange() } }
-        // the real outcome is known a few seconds later: Claude may show another conversation (then nothing was pasted)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 8) {
-            if chatMismatch {
-                self.lastSendOK = false
-                let msg = "Not sent: Claude shows another chat. Open this task\u{2019}s chat, then press \u{2318}V (the text is on your clipboard)"
-                self.toast = msg
-                self.onChange()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 12) { if self.toast == msg { self.toast = ""; self.onChange() } }
-            }
-        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6) { if self.toast == shown { self.toast = ""; self.onChange() } }
     }
-    func sentMark() -> String { lastSendOK ? "Sent \u{2713}" : "Copied \u{2713}" }
+    func sentMark() -> String { "Copied \u{2713}" }
     func copyText(_ s: String, _ label: String) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(s, forType: .string)
@@ -2654,29 +2457,6 @@ final class App: NSObject {
         // Design QA: while ~/.devflow/shot-on exists, the panel writes its own picture to ~/.devflow/shots/widget.png every 3 s
         Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
             guard let me = self else { return }
-            // Unbypassable watchdog: an item is in progress but wf has not moved for 5 min => the widget itself wakes the bound chat
-            if let c = me.view.cur, !c.doingList.isEmpty, me.view.snap.lastMove > 0,
-               !FileManager.default.fileExists(atPath: NSHomeDirectory() + "/.devflow/no-nudge") {
-                let nowMs = Date().timeIntervalSince1970 * 1000
-                if nowMs - me.view.snap.lastMove >= 5 * 60000 && nowMs - lastNudge >= 5 * 60000 {
-                    lastNudge = nowMs
-                    me.view.sendToClaude("WATCHDOG (" + c.task + "): items are in progress but nothing moved for 5 minutes. Run node scripts/wf.mjs status, continue the in-progress item, prove it with wf done --evidence, then take the next one. Do not stop while items are doing/todo without a blocker.", "nudge")
-                }
-            }
-            // Design QA probe: ~/.devflow/probe holds a harmless text; the widget sends it exactly like the Start button and reports what it saw
-            let probe = NSHomeDirectory() + "/.devflow/probe"
-            if let txt = try? String(contentsOfFile: probe, encoding: .utf8), !txt.isEmpty {
-                try? FileManager.default.removeItem(atPath: probe)
-                let trusted = AXIsProcessTrusted()
-                let claude = NSWorkspace.shared.runningApplications.first(where: { $0.localizedName == "Claude" })
-                let bid = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.anthropic.claudefordesktop")?.path ?? "none"
-                traceShots = true
-                me.view.sendToClaude(txt.trimmingCharacters(in: .whitespacesAndNewlines), "probe")
-                DispatchQueue.main.asyncAfter(deadline: .now() + 10) { traceShots = false }
-                let names = NSWorkspace.shared.runningApplications.compactMap { $0.localizedName }.filter { $0.lowercased().contains("claude") }
-                let rep = "trusted=\(trusted) claudeRunning=\(claude != nil) claudeBundle=\(claude?.bundleIdentifier ?? "none") urlForBundle=\(bid) names=\(names) chat=\(me.view.cur?.chat ?? "") sendOK=\(me.view.lastSendOK) toast=\(me.view.toast)\n"
-                try? rep.write(toFile: NSHomeDirectory() + "/.devflow/probe-result.txt", atomically: true, encoding: .utf8)
-            }
             // the flag keeps the panel expanded only while it is fresh (touched in the last 20 min); a forgotten flag is removed so the collapsed widget always works
             let flag = NSHomeDirectory() + "/.devflow/shot-on"
             var on = false
