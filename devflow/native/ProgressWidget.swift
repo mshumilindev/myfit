@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 48
+// devflow-widget-rev: 49
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 48
+let widgetRev = 49
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -277,6 +277,8 @@ func lastLogLine() -> String {
 func openDashboard(_ u: URL, _ say: @escaping (String) -> Void, _ prog: @escaping (String, CGFloat) -> Void) {
     DispatchQueue.global().async {
         let port = dashboardPort(u)
+        // Older dashboard instances (another port or an old build) are stopped first, so only the current one runs.
+        _ = runTool("/bin/zsh", ["-c", "for p in $(pgrep -f devflow/dashboard/server/main.mjs); do lsof -a -p $p -iTCP:\(port) -sTCP:LISTEN >/dev/null 2>&1 || kill $p; done"])
         let up = { runTool("/usr/bin/nc", ["-z", "127.0.0.1", port]) == 0 }
         DispatchQueue.main.async { prog("Checking the dashboard\u{2026}", 0.1) }
         if !up() && (u.host == "localhost" || u.host == "127.0.0.1") {
