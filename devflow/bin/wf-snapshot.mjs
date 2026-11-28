@@ -111,7 +111,8 @@ export function aboutOf(i, stale) {
       : `Finished${i.reused ? ` (earlier run reused: ${i.reused})` : ''}.${proof}`;
   else if (i.status === 'doing') state = 'In progress now.';
   else if (i.status === 'todo' && i.locked && i.lockedNow)
-    state = 'Locked (bud): starts only when all other work is closed. It is counted in the total, not as done.';
+    state =
+      'Locked (bud): starts only when all other work is closed. It is counted in the total, not as done.';
   else if (i.status === 'blocked')
     state = `Blocked: needs ${i.needs ?? 'a decision'}${i.reason ? ` (${i.reason})` : ''}. Only the owner can unblock it.`;
   else if (i.status === 'skipped')
@@ -163,7 +164,7 @@ export function nextStepOf(task, items, stale) {
       stage: clip(stageOf(cur), 40),
       id: clip(cur.id, 20),
       // a short title: the long description belongs to the live note
-      label: clip(`${cur.id} ${cur.text ?? ''}`, 90),
+      label: clipDots(`${cur.id} ${cur.text ?? ''}`, 120),
       note: clip(cur.note ?? '', 160),
       prompt: `${task}: step ${cur.id} (${clip(cur.text, 120)}) is in progress${cur.note ? `: ${clip(cur.note, 160)}` : ''}. Continue it, prove it with wf done ${cur.id} --evidence "<command|file|link>", then take the next open step. Do not stop or ask for confirmation.`,
     };
@@ -260,7 +261,8 @@ export function summarize(task, allItems, active, pace, now, events, title = '',
       .slice(0, 6)
       .map((i) => ({
         id: clip(i.id, 20),
-        label: clip(`${i.id} ${i.text ?? ''}`, 90),
+        stage: clip(stageOf(i), 40),
+        label: clipDots(`${i.id} ${i.text ?? ''}`, 120),
         note: clip(i.note ?? '', 160),
       })),
     eta: etaOf(items, pace, now),
@@ -287,6 +289,13 @@ export function summarize(task, allItems, active, pace, now, events, title = '',
 
 const STALL_MIN = Number(CONFIG.stallMinutes ?? 15);
 const clip = (v, n = 80) => String(v ?? '').slice(0, n);
+/** Cut at a word boundary with an ellipsis, never mid-word. */
+const clipDots = (v, n) => {
+  const t = String(v ?? '');
+  if (t.length <= n) return t;
+  const cut = t.slice(0, n - 1);
+  return `${cut.slice(0, Math.max(cut.lastIndexOf(' '), n - 20)).trimEnd()}…`;
+};
 
 /**
  * Feed, session summary and stall verdict from the journal (ids, kinds and times only; texts come from the items).

@@ -1097,7 +1097,7 @@ export function nextCard(task, feed) {
       ...n.doing.map((d) =>
         card(
           'In progress',
-          d.id,
+          d.stage || d.id,
           h('p', null, d.label),
           d.note ? h('p', { class: 't-m' }, d.note) : null,
         ),

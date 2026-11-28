@@ -1,6 +1,6 @@
 import Cocoa
 
-// devflow-widget-rev: 90
+// devflow-widget-rev: 91
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
 let widgetRev = 61
 func revOf(_ src: String) -> Int {
@@ -9,7 +9,7 @@ func revOf(_ src: String) -> Int {
 }
 
 struct Item { let id: String; let text: String; let status: String; let why: String; let evidence: String; let stage: String; let stale: Bool; var about = ""; var from = ""; var cid = ""; var na = false; var locked = false }
-struct Card { let task: String; let pct: Int; let done: Int; let total: Int; let eta: String; let now: String; let items: [Item]; let at: Double; let source: String; let branch: String; var title = ""; var blurb = ""; var nextKind = ""; var nextLabel = ""; var nextPrompt = ""; var nextNote = ""; var doingList: [(String, String)] = [] }
+struct Card { let task: String; let pct: Int; let done: Int; let total: Int; let eta: String; let now: String; let items: [Item]; let at: Double; let source: String; let branch: String; var title = ""; var blurb = ""; var nextKind = ""; var nextLabel = ""; var nextPrompt = ""; var nextNote = ""; var nextStage = ""; var doingList: [(String, String, String)] = [] }
 struct Branch { let name: String; let kind: String; let ahead: Int; let subject: String; let date: String; var blurb = "" }
 struct Stage { let stage: String; let state: String; let detail: String; let url: String }
 struct Prompt { let label: String; let text: String }
@@ -248,7 +248,7 @@ func loadSnapshot() -> Snapshot {
             }
             snap.cards.append(Card(task: str(t["task"]), pct: num(t["pct"]), done: num(t["done"]), total: num(t["total"]),
                                    eta: str(t["eta"]), now: str(t["now"]), items: items, at: at, source: src, branch: str(t["branch"]), title: str(t["title"]), blurb: str(t["summary"]),
-                                   nextKind: str((t["next"] as? [String: Any])?["kind"]), nextLabel: str((t["next"] as? [String: Any])?["label"]), nextPrompt: str((t["next"] as? [String: Any])?["prompt"]), nextNote: str((t["next"] as? [String: Any])?["note"]), doingList: ((t["doingCards"] as? [[String: Any]]) ?? []).map { (str($0["label"]), str($0["note"])) }))
+                                   nextKind: str((t["next"] as? [String: Any])?["kind"]), nextLabel: str((t["next"] as? [String: Any])?["label"]), nextPrompt: str((t["next"] as? [String: Any])?["prompt"]), nextNote: str((t["next"] as? [String: Any])?["note"]), nextStage: str((t["next"] as? [String: Any])?["stage"]), doingList: ((t["doingCards"] as? [[String: Any]]) ?? []).map { (str($0["label"]), str($0["note"]), str($0["stage"])) }))
         }
         for b in (o["branches"] as? [[String: Any]]) ?? [] {
             let br = Branch(name: str(b["name"]), kind: str(b["kind"]), ahead: num(b["ahead"]), subject: str(b["subject"]), date: str(b["date"]), blurb: str(b["summary"]))
@@ -1474,9 +1474,9 @@ final class WidgetView: NSView {
 
         // Next step card: purple (night) or amber (day) with the one filled button.
         // one card per step in progress (each with its live note); with none in progress, the next step
-        let cardsToDraw: [(String, String, String, String)] = c.doingList.isEmpty
-            ? (c.nextLabel.isEmpty ? [] : [(c.nextKind, c.nextLabel, c.nextNote, c.nextPrompt)])
-            : c.doingList.map { ("doing", $0.0, $0.1, "") }
+        let cardsToDraw: [(String, String, String, String, String)] = c.doingList.isEmpty
+            ? (c.nextLabel.isEmpty ? [] : [(c.nextKind, c.nextLabel, c.nextNote, c.nextPrompt, c.nextStage)])
+            : c.doingList.map { ("doing", $0.0, $0.1, "", $0.2) }
         for (cidx, nc) in cardsToDraw.enumerated() {
             let nkey = "next:" + c.task + ":\(cidx)"
             var nlabel = "Copy prompt"
@@ -1503,7 +1503,7 @@ final class WidgetView: NSView {
                 let ch: CGFloat = innerH
                 // centre title + note together (the note used to push the block below the card)
                 let cy: CGFloat = y + 16 + (ch - (17 + th + (tn > 0 ? 6 + tn : 0))) / 2
-                caps(nc.0 == "doing" ? "IN PROGRESS" : "NEXT STEP", pad + 18, cy, 10.5, 0.1, 1, true, c: nextCap())
+                caps((nc.0 == "doing" ? "IN PROGRESS" : "NEXT STEP") + (nc.4.isEmpty ? "" : " \u{00B7} " + nc.4), pad + 18, cy, 10.5, 0.1, 1, true, c: nextCap())
                 _ = wrapped(nc.1, pad + 18, cy + 17, tw, 14, 1, true, bold: true)
                 if tn > 0 { _ = wrapped(nc.2, pad + 18, cy + 17 + th + 6, tw, 12, 0.7, true) }
                 if showBtn {

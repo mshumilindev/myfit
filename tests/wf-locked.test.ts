@@ -128,3 +128,19 @@ describe('there is always something in progress', () => {
     expect(doing.map((i: any) => i.id)).not.toContain('L.1');
   });
 });
+
+describe('in-progress card', () => {
+  it('carries the category and a title cut at a word, not mid-word', async () => {
+    const { summarize } = await import('../devflow/bin/wf-snapshot.mjs');
+    const long =
+      'Native widget: loading screen with live milestones, idle state, window never covers the chat composer or the message field of any open chat';
+    const items: any[] = [
+      { ...item('WL.5', 'doing', { stage: 'Development · Widget loading screen' }), text: long },
+    ];
+    const s: any = summarize('T', items, true, null, Date.now(), []);
+    expect(s.doingCards[0].stage).toBe('Development · Widget loading screen');
+    expect(s.doingCards[0].label.endsWith('…')).toBe(true);
+    expect(s.doingCards[0].label).not.toMatch(/ \S{1,2}…$/);
+    expect(s.next.stage).toBe('Development · Widget loading screen');
+  });
+});
