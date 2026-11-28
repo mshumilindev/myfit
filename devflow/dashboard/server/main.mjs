@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /** SPO-639 (W17 B2): starts the Dev Console on 127.0.0.1:5174 (strict port; never falls back to another one). */
-import { execFileSync } from 'node:child_process';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { execFileSync, spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { collect, readDoc, validateSnapshot } from './collector.mjs';
@@ -96,16 +97,29 @@ server.on('error', (e) => {
 server.listen(PORT, '127.0.0.1', () => console.log(`[dev-dashboard] http://127.0.0.1:${PORT}`));
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => server.close(() => process.exit(0)));
 
-// A new build must not need a manual restart: when a server file changes the process exits, and the widget
-// starts the fresh one on the next Dashboard click.
-const startedAt = Date.now();
-const newest = () => {
+// A new build must not need a manual restart: the server hashes its own files and, when they change, starts a fresh
+// copy of itself on the same port and exits (content hash, not mtime, so clock skew between machines cannot hide it).
+const digest = () => {
   try {
-    return Math.max(...readdirSync(HERE).map((f) => statSync(join(HERE, f)).mtimeMs));
+    const h = createHash('sha256');
+    for (const dir of [HERE, join(HERE, '../ui')])
+      for (const f of readdirSync(dir).sort()) h.update(readFileSync(join(dir, f)));
+    return h.digest('hex');
   } catch {
-    return 0;
+    return '';
   }
 };
+const startDigest = digest();
 setInterval(() => {
-  if (newest() > startedAt) server.close(() => process.exit(0));
+  const now = digest();
+  if (!now || now === startDigest) return;
+  server.close(() => {
+    spawn(process.execPath, process.argv.slice(1), {
+      cwd: process.cwd(),
+      env: process.env,
+      detached: true,
+      stdio: 'ignore',
+    }).unref();
+    process.exit(0);
+  });
 }, 5000).unref();
