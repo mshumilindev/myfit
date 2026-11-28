@@ -1,6 +1,6 @@
 import Cocoa
 
-// devflow-widget-rev: 70
+// devflow-widget-rev: 71
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
 let widgetRev = 61
 func revOf(_ src: String) -> Int {
@@ -552,6 +552,18 @@ final class WidgetView: NSView {
         text(msg, rect.minX + 30, y + 12, 12.5, true, 1, draw, c: tint.blended(withFraction: 0.35, of: NSColor.white) ?? tint)
         return 48
     }
+    /// The one filled call-to-action chip of the design (accent fill, white text, 32px).
+    func primaryPill(_ label: String, _ x: CGFloat, _ y: CGFloat, _ draw: Bool, _ action: @escaping () -> Void) -> CGFloat {
+        let w = text(label, 0, 0, 11.5, true, 1, false) + 28
+        let r = NSRect(x: x, y: y, width: w, height: 32)
+        if draw {
+            accent().setFill()
+            NSBezierPath(roundedRect: r, xRadius: 16, yRadius: 16).fill()
+            text(label, x + 14, y + 9, 11.5, true, 1, true, c: NSColor.white)
+            hits.append(Hit(rect: r, action: action))
+        }
+        return w
+    }
     func showProgress(_ m: String, _ p: CGFloat) {
         toast = m
         progress = p
@@ -822,10 +834,10 @@ final class WidgetView: NSView {
                 let h1 = wrapped(it.text, 0, 0, tw, 11.5, 0.95, false)
                 let h2 = wrapped(explain(it), 0, 0, tw, 11, 0.7, false)
                 let canFinish = it.status != "done"
-                let inner = box + 30 + h1 + 6 + h2 + 12 + (canFinish ? 32 : 0)
+                let inner = box + 30 + h1 + 6 + h2 + 12 + (canFinish ? 38 : 0)
                 if draw {
                     ov(0.07).setFill()
-                    NSBezierPath(roundedRect: NSRect(x: pad, y: box, width: w - 2 * pad, height: inner - box), xRadius: 8, yRadius: 8).fill()
+                    NSBezierPath(roundedRect: NSRect(x: pad - 4, y: box, width: w - 2 * pad + 8, height: inner - box), xRadius: 16, yRadius: 16).fill()
                     colorOf(it).setFill()
                     NSBezierPath(ovalIn: NSRect(x: pad + 10, y: box + 13, width: 8, height: 8)).fill()
                     text("\(it.id) \u{00B7} \(statusLabel(it))", pad + 24, box + 10, 12, true, 1, true, c: colorOf(it))
@@ -842,7 +854,7 @@ final class WidgetView: NSView {
                         let tail: String = rest.isEmpty ? "" : " Then every other open item: \(rest)."
                         let prompt: String = head + tail + " Reopen skipped items that are still needed, prove each with wf done --evidence, add anything new to wf, and do not stop or ask until the task is 100% done."
                         let label: String = it.status == "skip" || it.status == "skipped" ? "Reopen and finish \u{2192} Claude" : "Finish \u{2192} Claude"
-                        _ = pill(copied == "ex:one" ? "Copied \u{2713} paste in chat" : label, pad + 10, py, active: copied == "ex:one", true) { self.copyText(prompt, "ex:one"); activateClaude() }
+                        _ = primaryPill(copied == "ex:one" ? "Copied \u{2713} paste in chat" : label, pad + 10, py, true) { self.copyText(prompt, "ex:one"); activateClaude() }
                     }
                 }
                 y = inner + 10
@@ -870,13 +882,17 @@ final class WidgetView: NSView {
                 y += 4
                 let n = { (k: String) in c0.items.filter { $0.status == k && !(k == "done" && $0.stale) }.count }
                 let rerunN = c0.items.filter { $0.status == "done" && $0.stale }.count
-                var parts = ["\(n("done")) done"]
-                if rerunN > 0 { parts.append("\(rerunN) to re-run") }
-                if n("doing") > 0 { parts.append("\(n("doing")) in progress") }
-                if n("blocked") > 0 { parts.append("\(n("blocked")) blocked") }
-                if n("skipped") > 0 { parts.append("\(n("skipped")) skipped") }
-                if n("todo") > 0 { parts.append("\(n("todo")) to do") }
-                text(parts.joined(separator: " \u{00B7} "), pad, y + 3, 11.5, true, 0.85, draw)
+                var parts: [(String, NSColor?)] = [("\(n("done")) done", color("done"))]
+                if rerunN > 0 { parts.append(("\(rerunN) re-run", NSColor(calibratedWhite: 0.62, alpha: 1))) }
+                if n("doing") > 0 { parts.append(("\(n("doing")) in progress", color("doing"))) }
+                if n("blocked") > 0 { parts.append(("\(n("blocked")) blocked", NSColor(calibratedRed: 1, green: 0.48, blue: 0.45, alpha: 1))) }
+                if n("skipped") > 0 { parts.append(("\(n("skipped")) skipped", color("skipped"))) }
+                if n("todo") > 0 { parts.append(("\(n("todo")) to do", nil)) }
+                var px = pad
+                for (i, part) in parts.enumerated() {
+                    if i > 0 { px += text(" \u{00B7} ", px, y + 6, 12, true, 0.5, draw) }
+                    px += text(part.0, px, y + 6, 12, true, 1, draw, c: part.1)
+                }
                 pill(showAll ? "Less" : "More", 0, y, active: showAll, right: w - pad, draw) { self.showAll.toggle(); self.scrollY = 0; self.onChange() }
                 y += 30
                 if showAll {
