@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 49
+// devflow-widget-rev: 50
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 49
+let widgetRev = 50
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -526,6 +526,9 @@ final class WidgetView: NSView {
                 y += 22
                 let sub = [c.branch, c.title].filter { !$0.isEmpty }.joined(separator: " \u{00B7} ")
                 if !sub.isEmpty { y += wrapped(sub, pad, y, w - 2 * pad, 11, 0.6, draw) + 6 }
+                let lp = "Load the Linear issue \(c.task) with the Linear tool and give me its title, status and full description, plus the open acceptance criteria. Read-only."
+                pill(copied == "lin:" + c.task ? "Copied \u{2713} paste in chat" : "Load from Linear", pad, y, active: copied == "lin:" + c.task, draw) { self.copyText(lp, "lin:" + c.task) }
+                y += 30
                 let order = ["Spike", "Design", "Risk", "Plan", "Development", "Tests", "CI", "Deploy test", "Deploy prod", "Legal"]
                 var groups = order.filter { g in c.items.contains { ($0.stage.isEmpty ? "Development" : $0.stage) == g } }
                 for it in c.items { let g = it.stage.isEmpty ? "Development" : it.stage; if !groups.contains(g) { groups.append(g) } }
@@ -668,7 +671,7 @@ final class WidgetView: NSView {
                 let ex = "Explain git branch \(nm) to me: what it contains compared with main (commits, changed files), why it exists (linked Linear issue / wf task), the status of its tasks, and whether it is merged, deployed or still open. Read-only, change nothing."
                 let del = "I want to delete git branch \(nm). Do NOT delete anything yet. First check and report: (1) commits not in main, (2) whether its work is merged and deployed (CI and deploy status), (3) open PRs and linked Linear issue, (4) anything unique that would be lost, (5) whether it is safe to delete. Then ask me to confirm explicitly. Only after my yes delete the local and remote branch, never with force."
                 let sh = b.subject.isEmpty ? 0 : wrapped(b.subject, 0, 0, w - 2 * pad - 24, 11, 0.6, false)
-                let ghRow: CGFloat = snap.repo.isEmpty ? 0 : 28
+                let ghRow: CGFloat = 28
                 let cardH = 10 + 18 + sh + 6 + 26 + ghRow + 8
                 let bc = branchColor(b)
                 if draw {
@@ -687,9 +690,11 @@ final class WidgetView: NSView {
                 let swp = "Switch this chat to git branch \(nm): commit or stash anything uncommitted first, then `git switch \(nm)`, run `node scripts/wf.mjs status` and continue the task on this branch. Do not push."
                 let sw = pill(copied == "sw:" + nm ? "Copied \u{2713} paste in chat" : "Switch here", pad + 8 + bw + 6, cy, active: copied == "sw:" + nm, draw) { self.copyText(swp, "sw:" + nm) }
                 pill(copied == "del:" + nm ? "Copied \u{2713} paste in chat" : "Delete\u{2026}", pad + 8 + bw + sw + 12, cy, active: copied == "del:" + nm, draw) { self.copyText(del, "del:" + nm) }
+                let why = "Explain why git branch \(nm) is still not deleted: is its work merged and deployed (CI, deploy test and prod), is it still ahead of main, is there an open PR or an unfinished wf/Linear item, did the cpd step skip it? Read-only: name the reason and the exact next step, change nothing."
+                let wp = pill(copied == "why:" + nm ? "Copied \u{2713} paste in chat" : "Why not deleted?", pad + 8, cy + 28, active: copied == "why:" + nm, draw) { self.copyText(why, "why:" + nm) }
                 if !snap.repo.isEmpty {
                     let ghu = "https://github.com/\(snap.repo)/tree/\(nm)"
-                    pill("Open on GitHub \u{2197}", pad + 8, cy + 28, active: false, draw) { if let u = URL(string: ghu) { NSWorkspace.shared.open(u) } }
+                    pill("Open on GitHub \u{2197}", pad + 8 + wp + 6, cy + 28, active: false, draw) { if let u = URL(string: ghu) { NSWorkspace.shared.open(u) } }
                 }
                 y += cardH + 10
             }
