@@ -160,7 +160,8 @@ export function nextStepOf(task, items, stale) {
       kind: 'doing',
       stage: clip(stageOf(cur), 40),
       id: clip(cur.id, 20),
-      label: clip(`${cur.id} ${cur.text ?? ''}`, 200),
+      // a short title: the long description belongs to the live note
+      label: clip(`${cur.id} ${cur.text ?? ''}`, 90),
       note: clip(cur.note ?? '', 160),
       prompt: `${task}: step ${cur.id} (${clip(cur.text, 120)}) is in progress${cur.note ? `: ${clip(cur.note, 160)}` : ''}. Continue it, prove it with wf done ${cur.id} --evidence "<command|file|link>", then take the next open step. Do not stop or ask for confirmation.`,
     };

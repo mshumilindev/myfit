@@ -40,6 +40,13 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  labelOf,
+  ownerMessages,
+  readCursor,
+  worthAdding,
+  writeCursor,
+} from '../core/wf-intake.mjs';
+import {
   emptyState,
   ID_RE,
   isValidState,
@@ -215,6 +222,8 @@ export function buildEvent(cmd, { positional, flags }, now = Date.now()) {
         item: first,
         evidence: flags.evidence === true ? '' : flags.evidence,
         verdict: readVerdict(flags.verdict),
+        // --force: the work was finished before a new earlier category appeared (retroactive close, evidence still required)
+        ...(flags.force ? { force: true } : {}),
       };
     case 'block':
       return {
@@ -492,6 +501,57 @@ export function branchStep(argv, cwd = ROOT) {
     : `branch: could not create ${name} (${made.out.slice(0, 80)})`;
 }
 
+/** Newest session transcript under ~/.claude/projects (the one being worked in), or ''. */
+export function newestTranscript(home = process.env.HOME ?? '', maxAgeMs = 3 * 3600 * 1000) {
+  let best = '';
+  let bestAt = 0;
+  try {
+    const base = join(home, '.claude', 'projects');
+    for (const d of readdirSync(base)) {
+      const dir = join(base, d);
+      for (const f of readdirSync(dir)) {
+        if (!f.endsWith('.jsonl')) continue;
+        const at = statSync(join(dir, f)).mtimeMs;
+        if (at > bestAt && Date.now() - at < maxAgeMs) {
+          best = join(dir, f);
+          bestAt = at;
+        }
+      }
+    }
+  } catch {
+    /* no transcripts here */
+  }
+  return best;
+}
+
+/** Files each unseen owner message as an R.n item (kind extra). Returns the new ids. Never throws. */
+export function intakeFromTranscript({ dir = defaultDir(), transcript = newestTranscript() } = {}) {
+  try {
+    const file = join(dir, 'wf.json');
+    const state = load(file);
+    if (!transcript || !state?.task) return [];
+    const cursorFile = join(dir, 'wf-intake.json');
+    const since = readCursor(cursorFile);
+    const fresh = ownerMessages(readFileSync(transcript, 'utf8'), since);
+    if (!fresh.length) return [];
+    let n = state.items.filter((i) => /^R\.\d+$/.test(i.id)).length;
+    const known = new Set(state.items.map((i) => i.text));
+    const ids = [];
+    for (const m of fresh) {
+      if (!worthAdding(m.text) || known.has(labelOf(m.text))) continue;
+      do n += 1;
+      while (state.items.some((i) => i.id === `R.${n}`));
+      known.add(labelOf(m.text));
+      const r = run(['add', `R.${n}`, '--kind', 'extra', '--text', labelOf(m.text)], { dir });
+      if (r.code === 0) ids.push(`R.${n}`);
+    }
+    writeCursor(cursorFile, fresh[fresh.length - 1].ts);
+    return ids;
+  } catch {
+    return [];
+  }
+}
+
 if (process.argv[1] && basename(process.argv[1]) === 'wf.mjs') {
   const argv = process.argv.slice(2);
   const note = argv[0] === 'ready' ? branchStep(argv) : '';
@@ -500,6 +560,11 @@ if (process.argv[1] && basename(process.argv[1]) === 'wf.mjs') {
     publishInBackground('ready');
     process.exit(note.includes('could not') ? 2 : 0);
   }
+  // Hooks do not run in cloud sessions, so the CLI itself files every new owner message before it does anything else:
+  // nothing the owner asked can slip past while wf is in use (it is used constantly).
+  const filed = argv[0] === 'help' ? [] : intakeFromTranscript();
+  if (filed.length)
+    console.log(`wf: filed ${filed.length} new owner message(s): ${filed.join(', ')}`);
   const { code, out } = run(argv);
   if (code === 0 && ['start', 'also'].includes(argv[0])) seedPipeline();
   const bnote = code === 0 ? branchStep(argv) : '';
