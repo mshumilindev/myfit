@@ -1,6 +1,6 @@
 import Cocoa
 
-// devflow-widget-rev: 65
+// devflow-widget-rev: 66
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
 let widgetRev = 61
 func revOf(_ src: String) -> Int {
@@ -484,6 +484,9 @@ final class WidgetView: NSView {
     var collapsed: Bool { !(hovering || pinned) }
     var cur: Card? { snap.cards.isEmpty ? nil : snap.cards[min(cardIdx, snap.cards.count - 1)] }
     var selected: (String, String)? = nil   // task id, item id
+    /// 0...1, a slow breathing cycle: the item in progress pulses so "something is running" is visible at a glance.
+    var pulse: CGFloat { CGFloat(0.5 + 0.5 * sin(Date().timeIntervalSinceReferenceDate * 2 * Double.pi / 1.6)) }
+    var hasDoing: Bool { snap.cards.contains { $0.items.contains { $0.status == "doing" } } }
     var toast = ""
     var progress: CGFloat = -1
     var copied = ""
@@ -711,7 +714,8 @@ final class WidgetView: NSView {
                 let bigW = text("\(c.pct)", pad, y - 4, 36, true, 1, draw)
                 text("%", pad + bigW + 1, y + 10, 18, false, 0.7, draw)
                 text("\(c.done)/\(c.total) \u{00B7} \(c.task)", pad + bigW + 28, y + 18, 12.5, false, 0.6, draw)
-                if !c.eta.isEmpty { text(c.eta, 0, y + 18, 11, false, 0.6, draw, right: w - pad) }
+                if c.total > 0 && c.done == c.total { text("Finished \u{2713}", 0, y + 18, 12, true, 1, draw, right: w - pad, c: color("done")) }
+                else if !c.eta.isEmpty { text(c.eta, 0, y + 18, 11, false, 0.6, draw, right: w - pad) }
                 y += 50
                 let sub = [c.branch, c.title].filter { !$0.isEmpty }.joined(separator: " \u{00B7} ")
                 if !sub.isEmpty { y += wrapped(sub, pad, y, w - 2 * pad, 11, 0.6, draw) + 6 }
@@ -751,7 +755,13 @@ final class WidgetView: NSView {
                         if bx + sq > w - pad + 0.5 { bx = pad; y += sq + gx }
                         let r = NSRect(x: bx, y: y, width: sq, height: sq)
                         if draw {
-                            colorOf(it).setFill()
+                            if it.status == "doing" {
+                                // Pulsing: a bright core that breathes plus an expanding halo.
+                                let k = pulse
+                                color("doing").withAlphaComponent(0.25 * (1 - k)).setFill()
+                                NSBezierPath(roundedRect: r.insetBy(dx: -3 * k - 1, dy: -3 * k - 1), xRadius: 5, yRadius: 5).fill()
+                                NSColor(calibratedRed: 0.36 + 0.16 * k, green: 0.66 + 0.14 * k, blue: 1, alpha: 0.7 + 0.3 * k).setFill()
+                            } else { colorOf(it).setFill() }
                             NSBezierPath(roundedRect: r, xRadius: 3, yRadius: 3).fill()
                             if let s = selected, s.0 == c.task, s.1 == it.id {
                                 ink().setStroke()
@@ -1204,6 +1214,10 @@ final class App: NSObject {
         frontChanged()
         refresh()
         Timer.scheduledTimer(withTimeInterval: 4, repeats: true) { _ in self.refresh(); self.frontChanged() }
+        // Pulse frame rate: only while something is in progress and the panel is on screen.
+        Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { _ in
+            if self.view.hasDoing && self.panel.isVisible { self.view.needsDisplay = true }
+        }
     }
 
     @objc func frontChanged() {

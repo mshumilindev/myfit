@@ -37,7 +37,17 @@ try {
       env: { ...process.env, WF_PUBLISH: '0' },
       timeout: 6000,
     });
-    state.items.push({ id: `R.${n}`, text: label, status: 'todo', kind: 'extra' });
+    // The request starts now: mark it in progress so the widget shows a pulsing square before any work begins.
+    if (!state.items.some((i) => i.status === 'doing')) {
+      spawnSync('node', [wf, 'doing', `R.${n}`], {
+        cwd: root,
+        env: { ...process.env, WF_PUBLISH: '0' },
+        timeout: 6000,
+      });
+      state.items.push({ id: `R.${n}`, text: label, status: 'doing', kind: 'extra' });
+    } else {
+      state.items.push({ id: `R.${n}`, text: label, status: 'todo', kind: 'extra' });
+    }
   }
   if (state && isValidState(state) && state.task) {
     console.log(`[wf]\n${renderStatus(state)}`);
