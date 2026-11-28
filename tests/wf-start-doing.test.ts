@@ -20,4 +20,24 @@ describe('context hook starts the request', () => {
     const after = JSON.parse(readFileSync(join(dir, 'wf.json'), 'utf8'));
     expect(after.items.find((i: { id: string }) => i.id === 'R.1')?.status).toBe('doing');
   });
+
+  it('PostToolUse starts the next open item when nothing is in progress', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'wf-doing-'));
+    const state = {
+      task: { id: 'T-1', title: 'x', ts: 1 },
+      items: [{ id: 'A.1', text: 'a', kind: 'step', status: 'todo' }],
+      stall: 0,
+      parked: [],
+    };
+    writeFileSync(join(dir, 'wf.json'), JSON.stringify(state));
+    const r = spawnSync('node', ['devflow/bin/wf-intake-hook.mjs'], {
+      input: JSON.stringify({ hook_event_name: 'PostToolUse' }),
+      env: { ...process.env, WF_STATE_DIR: dir, WF_PUBLISH: '0' },
+      encoding: 'utf8',
+      timeout: 20000,
+    });
+    expect(r.status).toBe(0);
+    const after = JSON.parse(readFileSync(join(dir, 'wf.json'), 'utf8'));
+    expect(after.items[0].status).toBe('doing');
+  });
 });
