@@ -1619,3 +1619,18 @@ body {
 .ld-wrap {
   gap: 12px;
 }
+.ld-title {
+  font-size: 14px;
+}
+.ld-text {
+  font-size: 11.5px;
+  color: var(--di);
+}
+.load-step {
+  min-height: 32px;
+  gap: 12px;
+}
+.load-step small {
+  margin-top: 0;
+  line-height: 1.3;
+}
