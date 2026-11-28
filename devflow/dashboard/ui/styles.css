@@ -1588,3 +1588,26 @@ body {
 .ld-off .q-ghost {
   height: 26px;
 }
+.ld-card .ch {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.ld-off {
+  border-width: 2px;
+}
+.load-step[data-state='done'] i {
+  background: var(--grn);
+}
+.load-step[data-state='done'] i {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--onacc);
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 800;
+}
+.load-step[data-state='done'] i::after {
+  content: '\2713';
+}

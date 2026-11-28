@@ -64,7 +64,7 @@ export function emptyState(snap) {
 }
 
 /** Start-up milestones (board LoadDashboard): what the console is doing while data arrives, or which step failed. */
-export function loadingState(failed) {
+export function loadingState(failed, at = 0) {
   const steps = [
     ['Finding Claude', 'the Claude app is running'],
     ['Reading local task state', '.claude/state/wf.json'],
@@ -72,7 +72,6 @@ export function loadingState(failed) {
     ['Checking branches and CI', ''],
     ['Ready', ''],
   ];
-  const at = 0; // no data yet: the first step is the one running (or failing)
   const list = h(
     'div',
     { class: 'card ld-card' },
