@@ -15,6 +15,8 @@ const EVENT_TYPES = [
   'block',
   'unblock',
   'unskip',
+  'retext',
+  'restage',
   'skip',
   'also',
   'switch',
@@ -39,7 +41,9 @@ export function validateEvent(event) {
   if (event.type === 'block' && !NEEDS.includes(event.needs))
     throw new Error('block needs a valid category');
   if (
-    ['add', 'doing', 'done', 'block', 'unblock', 'unskip', 'skip'].includes(event.type) &&
+    ['add', 'doing', 'done', 'block', 'unblock', 'unskip', 'retext', 'restage', 'skip'].includes(
+      event.type,
+    ) &&
     !ID_RE.test(event.item ?? '')
   ) {
     throw new Error(`${event.type} needs an item id (A-Z a-z 0-9 . _ -, up to 40 chars)`);
@@ -141,6 +145,7 @@ export function reduce(state, event) {
         kind: event.kind,
         status: 'todo',
         ...(event.verify ? { verify: true } : {}),
+        ...(event.stage ? { stage: String(event.stage).slice(0, 20) } : {}),
       });
       return next;
     case 'doing': {
@@ -184,6 +189,16 @@ export function reduce(state, event) {
       item.status = 'todo';
       delete item.needs;
       delete item.reason;
+      return next;
+    }
+    case 'retext': {
+      const item = findItem(next, event.item);
+      item.text = String(event.text ?? '').slice(0, 300);
+      return next;
+    }
+    case 'restage': {
+      const item = findItem(next, event.item);
+      item.stage = String(event.stage ?? '').slice(0, 20);
       return next;
     }
     case 'unskip': {

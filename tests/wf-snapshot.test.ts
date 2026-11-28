@@ -123,3 +123,18 @@ describe('progress excludes outdated downstream items', () => {
     expect(t.pct).toBe(33);
   });
 });
+
+describe('aboutOf (what a step is and whether it must still be done)', () => {
+  it('explains purpose and state for todo, blocked and stale-done items', async () => {
+    const { aboutOf } = await import('../devflow/bin/wf-snapshot.mjs');
+    expect(aboutOf({ id: 'T1', text: 'tests green', status: 'todo' }, false)).toMatch(
+      /Test step.*Not started.*has to be done/,
+    );
+    expect(
+      aboutOf({ id: 'G1', text: 'x', status: 'blocked', needs: 'cpd', reason: 'push' }, false),
+    ).toMatch(/needs cpd.*Only the owner/);
+    expect(
+      aboutOf({ id: 'T1', text: 'tests green', status: 'done', evidence: 'ok' }, true),
+    ).toMatch(/must be run again/);
+  });
+});

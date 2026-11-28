@@ -13,6 +13,7 @@ import {
   selectBranchesToDelete,
   taskOfBranch,
   validateSnapshot,
+  widgetFeed,
 } from '../devflow/dashboard/server/collector.mjs';
 
 const ROOT = resolve(__dirname, '..');
@@ -633,5 +634,34 @@ describe('Linear issue modal data (SPO-639)', () => {
     expect(i?.description.length).toBe(6000);
     expect(i?.url).toBe('');
     expect(i?.state).toBe('Done');
+  });
+});
+
+describe('widget feed for the dashboard (SPO-639 V.61)', () => {
+  it('takes branches, prompts and pipeline from the newest published source', () => {
+    const files = {
+      'wf/a.json': { updatedAt: 1, branches: [{ name: 'old' }] },
+      'wf/b.json': {
+        updatedAt: 2,
+        branches: [{ name: 'new', kind: 'dev' }],
+        prompts: [{ label: 'x', text: 'y' }],
+        pipeline: [{ stage: 'CI (main)', state: 'fail' }],
+      },
+    };
+    const git = (...a: string[]) =>
+      a[0] === 'ls-tree'
+        ? Object.keys(files).join('\n')
+        : JSON.stringify(files[a[1].split(':')[1] as keyof typeof files]);
+    const f = widgetFeed(git);
+    expect(f.branches).toEqual([{ name: 'new', kind: 'dev' }]);
+    expect(f.pipeline[0].state).toBe('fail');
+    expect(f.prompts).toHaveLength(1);
+  });
+  it('is empty (never throws) without a state branch', () => {
+    expect(
+      widgetFeed(() => {
+        throw new Error('no ref');
+      }),
+    ).toEqual({ branches: [], prompts: [], pipeline: [] });
   });
 });

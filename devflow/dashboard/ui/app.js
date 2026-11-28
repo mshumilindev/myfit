@@ -1,5 +1,14 @@
 import { ago, h } from './dom.js';
-import { emptyState, overall, staleBanner, taskView } from './views.js';
+import {
+  branchesView,
+  ciBanner,
+  emptyState,
+  overall,
+  pipelineView,
+  promptsCard,
+  staleBanner,
+  taskView,
+} from './views.js';
 
 const STALE_MS = 10 * 60 * 1000;
 const state = {
@@ -9,6 +18,8 @@ const state = {
   lane: 'overall',
   tab: 'overview',
   fetchedAt: 0,
+  feed: null,
+  bkind: 'dev',
 };
 
 const read = (k, d) => {
@@ -53,7 +64,11 @@ function render() {
   const root = document.getElementById('root');
   const snap = state.snap;
   const tasks = snap?.tasks ?? [];
-  if (state.lane !== 'overall' && !tasks.some((t) => t.id === state.lane)) state.lane = 'overall'; // a closed task's tab disappears
+  if (
+    !['overall', 'branches', 'pipeline'].includes(state.lane) &&
+    !tasks.some((t) => t.id === state.lane)
+  )
+    state.lane = 'overall'; // a closed task's tab disappears
   const select = (id) => {
     state.lane = id;
     state.tab = 'overview';
@@ -78,6 +93,21 @@ function render() {
         { class: 'lane-t' },
         h('span', { class: 'led o' }),
         h('span', { class: 'lane-id' }, 'Σ Overall'),
+      ),
+    ),
+    ...['branches', 'pipeline'].map((id) =>
+      h(
+        'button',
+        {
+          class: 'lane' + (state.lane === id ? ' on' : ''),
+          on: { click: () => select(id) },
+        },
+        h(
+          'span',
+          { class: 'lane-t' },
+          h('span', { class: 'led o' }),
+          h('span', { class: 'lane-id' }, id === 'branches' ? 'Branches' : 'Pipeline'),
+        ),
       ),
     ),
     h(
@@ -106,11 +136,26 @@ function render() {
     ];
   else if (tasks.length === 0)
     main = [stale ? staleBanner(`Data is ${ago(age)}.`) : null, emptyState(snap)];
+  else if (state.lane === 'branches')
+    main = [
+      ciBanner(state.feed),
+      ...branchesView(state.feed, snap, state.bkind, (k) => {
+        state.bkind = k;
+        render();
+      }),
+    ];
+  else if (state.lane === 'pipeline') main = [ciBanner(state.feed), ...pipelineView(state.feed)];
   else if (state.lane === 'overall')
-    main = [stale ? staleBanner(`Data is ${ago(age)}.`) : null, ...overall(snap, select)];
+    main = [
+      stale ? staleBanner(`Data is ${ago(age)}.`) : null,
+      ciBanner(state.feed),
+      ...overall(snap, select),
+      promptsCard(state.feed),
+    ];
   else
     main = [
       stale ? staleBanner(`Data is ${ago(age)}.`) : null,
+      ciBanner(state.feed),
       ...taskView(
         tasks.find((t) => t.id === state.lane),
         state.tab,
@@ -179,6 +224,12 @@ async function poll() {
     if (data.error) throw new Error(data.error);
     state.snap = data;
     state.error = false;
+    try {
+      const f = await fetch('/api/widget', { cache: 'no-store' });
+      if (f.ok) state.feed = await f.json();
+    } catch {
+      /* the widget feed is optional */
+    }
   } catch {
     state.error = true;
   }

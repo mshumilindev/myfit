@@ -12,6 +12,8 @@
  *   node scripts/wf.mjs skip <item> --reason "why it was skipped"   (shown on hover in the band)
  *   node scripts/wf.mjs block <item> --needs design|cpd|access|legal|irreversible [--reason "…"]
  *   node scripts/wf.mjs unblock <item>
+ *   node scripts/wf.mjs retext <item> <new text>   fix the description of an item
+ *   node scripts/wf.mjs restage <item> <stage>   file an item under Development|Design|Tests|… instead of the keyword guess
  *   node scripts/wf.mjs unskip <item>        a skipped item that is needed again becomes todo
  *   node scripts/wf.mjs heartbeat
  *   node scripts/wf.mjs status
@@ -130,11 +132,21 @@ export function buildEvent(cmd, { positional, flags }, now = Date.now()) {
         kind: flags.kind ?? 'step',
         text: typeof flags.text === 'string' ? flags.text : '',
         verify: flags.verify === true,
+        stage: typeof flags.stage === 'string' ? flags.stage : undefined,
       };
     case 'doing':
     case 'unblock':
     case 'unskip':
       return { type: cmd, ts: now, item: first };
+    case 'restage':
+      return { type: cmd, ts: now, item: first, stage: rest[0] ?? '' };
+    case 'retext':
+      return {
+        type: cmd,
+        ts: now,
+        item: first,
+        text: rest.filter((w) => !w.startsWith('--')).join(' '),
+      };
     case 'done':
       return {
         type: 'done',

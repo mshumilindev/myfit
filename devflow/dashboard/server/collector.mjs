@@ -308,6 +308,7 @@ export function publishedTasks(git) {
           status: STATUSES.includes(b.status) ? b.status : 'todo',
           text: b.text,
           stale: b.stale === true,
+          stage: String(b.stage ?? '').slice(0, 20),
         }));
         const prev = out.get(t.task);
         if (!prev || items.length >= prev.items.length)
@@ -318,6 +319,36 @@ export function publishedTasks(git) {
     }
   }
   return out;
+}
+
+/**
+ * What the native widget shows besides tasks (branches, prompts to copy, pipeline): taken from the newest published source.
+ * @param {(...a: string[]) => string} git
+ */
+export function widgetFeed(git) {
+  const empty = { branches: [], prompts: [], pipeline: [] };
+  const ref = `origin/${CONFIG.publish?.branch ?? 'wf-state'}`;
+  const dir = CONFIG.publish?.dir ?? 'wf';
+  try {
+    let best = null;
+    for (const f of git('ls-tree', '--name-only', ref, `${dir}/`).split('\n').filter(Boolean)) {
+      try {
+        const s = JSON.parse(git('show', `${ref}:${f}`));
+        if (!best || Number(s.updatedAt ?? 0) > Number(best.updatedAt ?? 0)) best = s;
+      } catch {
+        /* unreadable source */
+      }
+    }
+    if (!best) return empty;
+    const arr = (/** @type {any} */ a) => (Array.isArray(a) ? a.slice(0, 60) : []);
+    return {
+      branches: arr(best.branches),
+      prompts: arr(best.prompts),
+      pipeline: arr(best.pipeline),
+    };
+  } catch {
+    return empty;
+  }
 }
 
 /**
@@ -418,8 +449,12 @@ export function collect({ root, stateDir, git, gh, linear = {}, now = Date.now()
       let items = isWf && Array.isArray(wf.items) ? wf.items : (pub?.items ?? []);
       if (isWf) {
         // Same verdict as the widget (it is published in the snapshot): outdated tests/CI/deploy are not progress.
-        const staleOf = new Map((pub?.items ?? []).map((/** @type {any} */ i) => [i.id, i.stale]));
-        items = items.map((/** @type {any} */ i) => ({ ...i, stale: staleOf.get(i.id) === true }));
+        const meta = new Map((pub?.items ?? []).map((/** @type {any} */ i) => [i.id, i]));
+        items = items.map((/** @type {any} */ i) => ({
+          ...i,
+          stale: meta.get(i.id)?.stale === true,
+          stage: meta.get(i.id)?.stage ?? '',
+        }));
       }
       const counts = Object.fromEntries(
         STATUSES.map((s) => [s, items.filter((/** @type {any} */ i) => i.status === s).length]),
@@ -427,7 +462,7 @@ export function collect({ root, stateDir, git, gh, linear = {}, now = Date.now()
       const rerun = items.filter((/** @type {any} */ i) => i.status === 'done' && i.stale).length;
       const done = counts.done - rerun;
       const branch = [...ready.keys()].find((n) => taskOfBranch(n) === id) ?? pub?.branch ?? null;
-      const title = String((isWf ? wf?.task?.title : '') || pub?.title || '').slice(0, 120);
+      const title = String((isWf ? wf?.task?.title : '') || pub?.title || '').slice(0, 80);
       return {
         id,
         title,
@@ -443,6 +478,8 @@ export function collect({ root, stateDir, git, gh, linear = {}, now = Date.now()
           id: String(i.id).slice(0, 20),
           status: i.status,
           kind: i.kind,
+          stale: i.stale === true,
+          stage: String(i.stage ?? '').slice(0, 20),
           text: String(i.text ?? '').slice(0, 70),
         })),
         linear: linear[id] ?? null,

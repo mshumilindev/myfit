@@ -83,6 +83,40 @@ export function etaOf(items, pace, now) {
   return `${range} left${blocked ? ` · ${blocked} blocked` : ''}`;
 }
 
+const STAGE_PURPOSE = {
+  Spike: 'Research step: find out what exists and decide the approach before anything is designed.',
+  Design: 'Design step: real screens and components approved before code is written.',
+  Risk: 'Risk step: list every place the change can break and how it will be detected.',
+  Plan: 'Plan step: the detailed development plan the code follows.',
+  Development: 'Build step: the actual change, in small commits.',
+  Tests: 'Test step: proves the change works and nothing that worked broke.',
+  CI: 'CI step: the pipeline on the pushed commit must be green.',
+  'Deploy test': 'Deploy step: the build goes to the test environment and is checked there.',
+  'Deploy prod': 'Deploy step: the build goes to production after test is green.',
+  Legal: 'Legal step: consent, policy and data-register changes that the change requires.',
+};
+
+/** What the step is, what is expected from it and whether it still has to be done (shown in the widget and dashboard). */
+export function aboutOf(i, stale) {
+  const stage = stageOf(i);
+  const purpose = STAGE_PURPOSE[stage] ?? '';
+  const proof = i.evidence ? ` Proof: ${i.evidence}` : '';
+  let state;
+  if (i.status === 'done')
+    state = stale
+      ? `Done earlier, but later work was added after it, so it must be run again before it counts.${proof}`
+      : `Finished.${proof}`;
+  else if (i.status === 'doing') state = 'In progress now.';
+  else if (i.status === 'blocked')
+    state = `Blocked: needs ${i.needs ?? 'a decision'}${i.reason ? ` (${i.reason})` : ''}. Only the owner can unblock it.`;
+  else if (i.status === 'skipped')
+    state = `Skipped${i.reason ? `: ${i.reason}` : ''}. If it is still needed it is reopened (wf unskip).`;
+  else
+    state =
+      'Not started. It is part of the plan, so it has to be done (or skipped with a reason) before the task is complete.';
+  return `${purpose} ${state}`.trim().slice(0, 420);
+}
+
 /** Stages that only prove older work: anything done there before a later `add` no longer covers the whole task. */
 const DOWNSTREAM = new Set(['Tests', 'CI', 'Deploy test', 'Deploy prod']);
 
@@ -140,6 +174,7 @@ export function summarize(task, items, active, pace, now, events, title = '') {
       evidence: i.evidence ?? '',
       stage: stageOf(i),
       stale: stale.has(i.id),
+      about: aboutOf(i, stale.has(i.id)),
     })),
   };
 }

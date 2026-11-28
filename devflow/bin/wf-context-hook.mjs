@@ -2,7 +2,7 @@
 /** SPO-639 (WF-C): SessionStart / UserPromptSubmit hook. stdout becomes context, so every turn starts with `wf status`. Never throws. */
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { isValidState, renderStatus } from '../core/wf-core.mjs';
 
@@ -10,6 +10,33 @@ try {
   const root = resolve(process.env.CLAUDE_PROJECT_DIR ?? process.cwd());
   const file = join(process.env.WF_STATE_DIR ?? join(root, '.claude/state'), 'wf.json');
   const state = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null;
+  let prompt = '';
+  try {
+    prompt = JSON.parse(readFileSync(0, 'utf8')).prompt ?? '';
+  } catch {
+    /* no stdin payload (SessionStart) */
+  }
+  // Every substantive owner message becomes a wf item mechanically (R.n), so progress never depends on remembering to add it.
+  const text = prompt.replace(/\s+/g, ' ').trim();
+  const label = `Owner request: ${text.slice(0, 90)}`;
+  if (
+    state &&
+    isValidState(state) &&
+    state.task &&
+    text.length > 12 &&
+    text.length < 1500 &&
+    !/^(cpd|ok|ок|так|continue|<|this session is being continued)/i.test(text) &&
+    !state.items.some((i) => i.id.startsWith('R.') && i.text === label)
+  ) {
+    const n = state.items.filter((i) => i.id.startsWith('R.')).length + 1;
+    const wf = fileURLToPath(new URL('./wf.mjs', import.meta.url));
+    spawnSync('node', [wf, 'add', `R.${n}`, '--kind', 'extra', '--text', label], {
+      cwd: root,
+      env: { ...process.env, WF_PUBLISH: '0' },
+      timeout: 6000,
+    });
+    state.items.push({ id: `R.${n}`, text: label, status: 'todo', kind: 'extra' });
+  }
   if (state && isValidState(state) && state.task) {
     console.log(`[wf]\n${renderStatus(state)}`);
     console.log(
@@ -28,12 +55,6 @@ try {
     /* the heartbeat is best-effort */
   }
   // owner said "cpd": show every ready-for-cpd branch so none is forgotten (SPO-639)
-  let prompt = '';
-  try {
-    prompt = JSON.parse(readFileSync(0, 'utf8')).prompt ?? '';
-  } catch {
-    /* no stdin payload (SessionStart) */
-  }
   if (/\bcpd\b/i.test(prompt)) {
     console.log(
       execFileSync('node', [join(root, 'scripts/cpd-preflight.mjs')], {

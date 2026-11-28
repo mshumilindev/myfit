@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { collect, isTaskId, readDoc, validateSnapshot } from './collector.mjs';
+import { collect, isTaskId, readDoc, validateSnapshot, widgetFeed } from './collector.mjs';
 import { issueOf, linearOf, loadKey } from './linear.mjs';
 import { createDashServer } from './server.mjs';
 
@@ -77,6 +77,10 @@ const server = createDashServer({
   uiRoot: join(HERE, '../ui'),
   port: PORT,
   doc: (id, dir, name) => readDoc(ROOT, id, dir, name),
+  widget: () => {
+    refreshPublished();
+    return widgetFeed(git);
+  },
   linearIssue: (id) => (isTaskId(id) ? issueOf({ key: loadKey(ROOT), id }) : null),
   collect: () => {
     refreshPublished();

@@ -244,11 +244,16 @@ function plan(t) {
                 { class: 'row', style: 'grid-template-columns:28px 60px minmax(0,1fr) 80px' },
                 h('span', { class: 'chk' + (i.status === 'done' ? ' on' : '') }),
                 h('span', { class: 't-id' }, i.id),
-                h('span', { class: 't-m' }, i.text),
+                h(
+                  'span',
+                  { class: 't-m', title: aboutItem(i) },
+                  i.text || i.id,
+                  h('div', { class: 't-m', style: 'font-size:11px;opacity:.7' }, aboutItem(i)),
+                ),
                 h(
                   'span',
                   { class: `pill ${{ done: 'l', blocked: 'p', doing: 'w' }[i.status] ?? 'c'}` },
-                  i.status,
+                  i.stale ? 're-run' : i.status,
                 ),
               ),
             ),
@@ -701,6 +706,37 @@ function quality(snap) {
 
 const PENDING = {};
 
+const STAGE_PURPOSE = {
+  Spike: 'Research: find out what exists and decide the approach.',
+  Design: 'Design: real screens approved before code.',
+  Risk: 'Risk: where the change can break and how it is detected.',
+  Plan: 'Plan: the detailed plan the code follows.',
+  Development: 'Build: the actual change.',
+  Tests: 'Tests: proves it works and nothing broke.',
+  CI: 'CI: the pipeline must be green.',
+  'Deploy test': 'Deploy: to the test environment, then checked.',
+  'Deploy prod': 'Deploy: to production after test is green.',
+  Legal: 'Legal: consent, policy and data-register changes.',
+};
+
+/** What a step is, what is expected and whether it still has to be done. */
+const aboutItem = (i) => {
+  const purpose = STAGE_PURPOSE[i.stage] ?? '';
+  const state =
+    i.status === 'done'
+      ? i.stale
+        ? 'Done earlier, but later work was added: run it again before it counts.'
+        : 'Finished.'
+      : i.status === 'doing'
+        ? 'In progress now.'
+        : i.status === 'blocked'
+          ? 'Blocked: only the owner can unblock it.'
+          : i.status === 'skipped'
+            ? 'Skipped; reopened if it is still needed.'
+            : 'Not started: part of the plan, so it has to be done (or skipped with a reason) before the task is complete.';
+  return `${purpose} ${state}`.trim();
+};
+
 const copyText = (text, btn, label) => {
   navigator.clipboard?.writeText(text).then(() => {
     btn.textContent = 'Copied \u2713 paste in chat';
@@ -758,6 +794,145 @@ function linearModal(id) {
         'Linear is not reachable: set LINEAR_API_KEY locally (see the Setup tab) and check the issue id.',
       ),
     );
+}
+
+const KINDS = [
+  ['dev', 'In dev'],
+  ['cpd', 'Waiting for cpd'],
+  ['old', 'Old'],
+];
+
+/** Same cards as the widget's Branches tab: Explain, Switch here, Delete, Why not deleted, Open on GitHub, Copy cpd. */
+export function branchesView(feed, snap, kind, selectKind) {
+  const list = (feed?.branches ?? []).filter((b) => b.kind === kind);
+  const btn = (label, text) =>
+    h(
+      'button',
+      { class: 'btn', on: { click: (e) => copyText(text, e.currentTarget, label) } },
+      label,
+    );
+  return [
+    h('div', { class: 'hd' }, h('h1', null, 'Branches')),
+    h(
+      'div',
+      { class: 'tabs', role: 'tablist' },
+      KINDS.map(([id, label]) =>
+        h(
+          'button',
+          {
+            class: 'tab' + (id === kind ? ' on' : ''),
+            role: 'tab',
+            'aria-selected': id === kind,
+            on: { click: () => selectKind(id) },
+          },
+          `${label} (${(feed?.branches ?? []).filter((b) => b.kind === id).length})`,
+        ),
+      ),
+    ),
+    ...(list.length === 0
+      ? [note('No branches here.')]
+      : list.map((b) =>
+          card(
+            b.name,
+            `${b.ahead ?? 0} ahead of main${b.date ? ' \u00b7 ' + String(b.date).slice(0, 10) : ''}`,
+            b.subject ? h('p', null, b.subject) : null,
+            h(
+              'div',
+              { class: 'sub' },
+              btn('Explain', branchPrompts(b.name).explain),
+              btn(
+                'Switch here',
+                `Switch this chat to git branch ${b.name} and its wf task: run the wf switch for the task in the branch name, check out the branch without discarding local changes, then show wf status.`,
+              ),
+              btn('Why not deleted?', branchPrompts(b.name).why),
+              btn('Delete\u2026', branchPrompts(b.name).del),
+              snap?.repo
+                ? h(
+                    'a',
+                    {
+                      class: 'btn',
+                      href: `https://github.com/${snap.repo}/tree/${b.name}`,
+                      target: '_blank',
+                      rel: 'noreferrer',
+                    },
+                    'Open on GitHub \u2197',
+                  )
+                : null,
+              kind === 'cpd' ? btn('Copy "cpd"', 'cpd') : null,
+            ),
+          ),
+        )),
+  ];
+}
+
+const PIPE = { ok: 'c', fail: 's', run: 'w' };
+export function pipelineView(feed) {
+  const rows = feed?.pipeline ?? [];
+  return [
+    h('div', { class: 'hd' }, h('h1', null, 'Pipeline')),
+    ...(rows.length === 0
+      ? [note('No pipeline data yet.')]
+      : rows.map((r) =>
+          card(
+            r.stage,
+            r.detail ?? '',
+            h(
+              'div',
+              { class: 'sub' },
+              h('span', { class: 'pill ' + (PIPE[r.state] ?? 'n') }, r.state),
+              typeof r.url === 'string' && r.url.startsWith('https://')
+                ? h('a', { href: r.url, target: '_blank', rel: 'noreferrer' }, 'Open run \u2197')
+                : null,
+            ),
+          ),
+        )),
+  ];
+}
+
+/** Red banner on every page when the newest CI run failed (as in the widget). */
+export function ciBanner(feed) {
+  const bad = (feed?.pipeline ?? []).find((r) => r.state === 'fail');
+  return bad
+    ? h(
+        'div',
+        {
+          class: 'card',
+          role: 'alert',
+          style:
+            'padding:14px 18px;border-color:#e5534b;display:flex;gap:12px;align-items:center;flex-wrap:wrap',
+        },
+        h('span', { class: 'pill s' }, 'CI FAILED'),
+        `${bad.stage} failed \u00b7 ${bad.detail ?? ''} `,
+        typeof bad.url === 'string' && bad.url.startsWith('https://')
+          ? h('a', { href: bad.url, target: '_blank', rel: 'noreferrer' }, 'Open run \u2197')
+          : null,
+      )
+    : null;
+}
+
+/** "Prompts to copy" from the widget (unblock a step, etc.). */
+export function promptsCard(feed) {
+  const ps = feed?.prompts ?? [];
+  return ps.length
+    ? card(
+        'Prompts to copy',
+        'paste into the chat',
+        h(
+          'div',
+          { class: 'sub' },
+          ps.map((p) =>
+            h(
+              'button',
+              {
+                class: 'btn',
+                on: { click: (e) => copyText(String(p.text), e.currentTarget, String(p.label)) },
+              },
+              String(p.label),
+            ),
+          ),
+        ),
+      )
+    : null;
 }
 
 export function taskView(t, tab, selectTab, snap) {
