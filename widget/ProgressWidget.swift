@@ -2,7 +2,7 @@ import Cocoa
 
 // devflow-widget-rev: 92
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 81
+let widgetRev = 82
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -423,65 +423,65 @@ func saveAnchor(_ p: NSPoint?) {
     else { UserDefaults.standard.removeObject(forKey: "devflow.anchor") }
 }
 var darkTheme: Bool = (UserDefaults.standard.object(forKey: "devflow.dark") as? Bool) ?? true
-func ink() -> NSColor { darkTheme ? NSColor.white : NSColor(calibratedRed: 0.15, green: 0.12, blue: 0.22, alpha: 1) }
+func ink() -> NSColor { darkTheme ? NSColor.white : NSColor(srgbRed: 0.15, green: 0.12, blue: 0.22, alpha: 1) }
 func ov(_ a: CGFloat) -> NSColor { ink().withAlphaComponent(a) }
-func panelBg() -> NSColor { darkTheme ? NSColor(calibratedRed: 0.04, green: 0.0, blue: 0.09, alpha: 1) : NSColor(calibratedRed: 1.0, green: 0.98, blue: 0.94, alpha: 0.98) }
-func accent() -> NSColor { darkTheme ? NSColor(calibratedRed: 0.46, green: 0.30, blue: 0.78, alpha: 1) : NSColor(calibratedRed: 0.90, green: 0.58, blue: 0.10, alpha: 1) }
-func tipBg() -> NSColor { darkTheme ? NSColor(calibratedRed: 0.10, green: 0.02, blue: 0.20, alpha: 1) : NSColor.white }
+func panelBg() -> NSColor { darkTheme ? NSColor(srgbRed: 0.04, green: 0.0, blue: 0.09, alpha: 1) : NSColor(srgbRed: 1.0, green: 0.98, blue: 0.94, alpha: 0.98) }
+func accent() -> NSColor { darkTheme ? NSColor(srgbRed: 0.46, green: 0.30, blue: 0.78, alpha: 1) : NSColor(srgbRed: 0.90, green: 0.58, blue: 0.10, alpha: 1) }
+func tipBg() -> NSColor { darkTheme ? NSColor(srgbRed: 0.10, green: 0.02, blue: 0.20, alpha: 1) : NSColor.white }
 
 func color(_ s: String) -> NSColor {
     if darkTheme {
         switch s {
-        case "done": return NSColor(calibratedRed: 0.251, green: 0.741, blue: 0.471, alpha: 1)
-        case "doing": return NSColor(calibratedRed: 0.302, green: 0.58, blue: 0.949, alpha: 1)
-        case "blocked": return NSColor(calibratedRed: 0.898, green: 0.329, blue: 0.298, alpha: 1)
-        case "skipped": return NSColor(calibratedRed: 0.89, green: 0.671, blue: 0.251, alpha: 1)
-        case "na": return NSColor(calibratedRed: 0.576, green: 0.553, blue: 0.82, alpha: 1)
-        default: return NSColor(calibratedRed: 0.353, green: 0.373, blue: 0.408, alpha: 1)
+        case "done": return NSColor(srgbRed: 0.251, green: 0.741, blue: 0.471, alpha: 1)
+        case "doing": return NSColor(srgbRed: 0.302, green: 0.58, blue: 0.949, alpha: 1)
+        case "blocked": return NSColor(srgbRed: 0.898, green: 0.329, blue: 0.298, alpha: 1)
+        case "skipped": return NSColor(srgbRed: 0.89, green: 0.671, blue: 0.251, alpha: 1)
+        case "na": return NSColor(srgbRed: 0.576, green: 0.553, blue: 0.82, alpha: 1)
+        default: return NSColor(srgbRed: 0.353, green: 0.373, blue: 0.408, alpha: 1)
         }
     }
     switch s {
-    case "done": return NSColor(calibratedRed: 0.184, green: 0.663, blue: 0.408, alpha: 1)
-    case "doing": return NSColor(calibratedRed: 0.302, green: 0.58, blue: 0.949, alpha: 1)
-    case "blocked": return NSColor(calibratedRed: 0.839, green: 0.235, blue: 0.204, alpha: 1)
-    case "skipped": return NSColor(calibratedRed: 0.851, green: 0.627, blue: 0.18, alpha: 1)
-    case "na": return NSColor(calibratedRed: 0.49, green: 0.447, blue: 0.769, alpha: 1)
-    default: return NSColor(calibratedRed: 0.788, green: 0.8, blue: 0.824, alpha: 1)
+    case "done": return NSColor(srgbRed: 0.184, green: 0.663, blue: 0.408, alpha: 1)
+    case "doing": return NSColor(srgbRed: 0.302, green: 0.58, blue: 0.949, alpha: 1)
+    case "blocked": return NSColor(srgbRed: 0.839, green: 0.235, blue: 0.204, alpha: 1)
+    case "skipped": return NSColor(srgbRed: 0.851, green: 0.627, blue: 0.18, alpha: 1)
+    case "na": return NSColor(srgbRed: 0.49, green: 0.447, blue: 0.769, alpha: 1)
+    default: return NSColor(srgbRed: 0.788, green: 0.8, blue: 0.824, alpha: 1)
     }
 }
 /// Text colours per status (lighter on the night panel, darker on the day panel), as in the designs.
 func tcolor(_ s: String) -> NSColor {
     if darkTheme {
         switch s {
-        case "done": return NSColor(calibratedRed: 0.345, green: 0.839, blue: 0.553, alpha: 1)
-        case "doing": return NSColor(calibratedRed: 0.49, green: 0.706, blue: 1.0, alpha: 1)
-        case "blocked": return NSColor(calibratedRed: 1.0, green: 0.478, blue: 0.451, alpha: 1)
-        case "skipped": return NSColor(calibratedRed: 0.949, green: 0.722, blue: 0.294, alpha: 1)
-        case "rerun": return NSColor(calibratedRed: 0.604, green: 0.639, blue: 0.678, alpha: 1)
-        case "na": return NSColor(calibratedRed: 0.714, green: 0.694, blue: 0.929, alpha: 1)
-        default: return NSColor(calibratedWhite: 0.7, alpha: 1)
+        case "done": return NSColor(srgbRed: 0.345, green: 0.839, blue: 0.553, alpha: 1)
+        case "doing": return NSColor(srgbRed: 0.49, green: 0.706, blue: 1.0, alpha: 1)
+        case "blocked": return NSColor(srgbRed: 1.0, green: 0.478, blue: 0.451, alpha: 1)
+        case "skipped": return NSColor(srgbRed: 0.949, green: 0.722, blue: 0.294, alpha: 1)
+        case "rerun": return NSColor(srgbRed: 0.604, green: 0.639, blue: 0.678, alpha: 1)
+        case "na": return NSColor(srgbRed: 0.714, green: 0.694, blue: 0.929, alpha: 1)
+        default: return NSColor(white: 0.7, alpha: 1)
         }
     }
     switch s {
-    case "done": return NSColor(calibratedRed: 0.122, green: 0.541, blue: 0.322, alpha: 1)
-    case "doing": return NSColor(calibratedRed: 0.153, green: 0.4, blue: 0.82, alpha: 1)
-    case "blocked": return NSColor(calibratedRed: 0.769, green: 0.208, blue: 0.18, alpha: 1)
-    case "skipped": return NSColor(calibratedRed: 0.659, green: 0.4, blue: 0.0, alpha: 1)
-    case "rerun": return NSColor(calibratedRed: 0.42, green: 0.447, blue: 0.502, alpha: 1)
-    case "na": return NSColor(calibratedRed: 0.349, green: 0.302, blue: 0.659, alpha: 1)
-    default: return NSColor(calibratedWhite: 0.4, alpha: 1)
+    case "done": return NSColor(srgbRed: 0.122, green: 0.541, blue: 0.322, alpha: 1)
+    case "doing": return NSColor(srgbRed: 0.153, green: 0.4, blue: 0.82, alpha: 1)
+    case "blocked": return NSColor(srgbRed: 0.769, green: 0.208, blue: 0.18, alpha: 1)
+    case "skipped": return NSColor(srgbRed: 0.659, green: 0.4, blue: 0.0, alpha: 1)
+    case "rerun": return NSColor(srgbRed: 0.42, green: 0.447, blue: 0.502, alpha: 1)
+    case "na": return NSColor(srgbRed: 0.349, green: 0.302, blue: 0.659, alpha: 1)
+    default: return NSColor(white: 0.4, alpha: 1)
     }
 }
-func nextBorder() -> NSColor { darkTheme ? NSColor(calibratedRed: 0.627, green: 0.51, blue: 0.941, alpha: 1) : NSColor(calibratedRed: 0.902, green: 0.58, blue: 0.102, alpha: 1) }
+func nextBorder() -> NSColor { darkTheme ? NSColor(srgbRed: 0.627, green: 0.51, blue: 0.941, alpha: 1) : NSColor(srgbRed: 0.902, green: 0.58, blue: 0.102, alpha: 1) }
 // CardKinds board: In progress = blue, Next step = teal, Open questions = amber (day variants darker)
 func kindColor(_ kind: String) -> NSColor {
     switch kind {
-    case "doing": return darkTheme ? NSColor(calibratedRed: 0.298, green: 0.553, blue: 1.0, alpha: 1) : NSColor(calibratedRed: 0.145, green: 0.388, blue: 0.922, alpha: 1)
-    case "ask": return darkTheme ? NSColor(calibratedRed: 0.941, green: 0.651, blue: 0.302, alpha: 1) : NSColor(calibratedRed: 0.706, green: 0.376, blue: 0.0, alpha: 1)
-    default: return darkTheme ? NSColor(calibratedRed: 0.133, green: 0.722, blue: 0.651, alpha: 1) : NSColor(calibratedRed: 0.059, green: 0.514, blue: 0.455, alpha: 1)
+    case "doing": return darkTheme ? NSColor(srgbRed: 0.298, green: 0.553, blue: 1.0, alpha: 1) : NSColor(srgbRed: 0.145, green: 0.388, blue: 0.922, alpha: 1)
+    case "ask": return darkTheme ? NSColor(srgbRed: 0.941, green: 0.651, blue: 0.302, alpha: 1) : NSColor(srgbRed: 0.706, green: 0.376, blue: 0.0, alpha: 1)
+    default: return darkTheme ? NSColor(srgbRed: 0.133, green: 0.722, blue: 0.651, alpha: 1) : NSColor(srgbRed: 0.059, green: 0.514, blue: 0.455, alpha: 1)
     }
 }
-func nextCap() -> NSColor { darkTheme ? NSColor(calibratedRed: 0.725, green: 0.635, blue: 1.0, alpha: 1) : NSColor(calibratedRed: 0.659, green: 0.4, blue: 0.0, alpha: 1) }
+func nextCap() -> NSColor { darkTheme ? NSColor(srgbRed: 0.725, green: 0.635, blue: 1.0, alpha: 1) : NSColor(srgbRed: 0.659, green: 0.4, blue: 0.0, alpha: 1) }
 // Dashboard: start the local server first when it is not running, then open it.
 func dashboardPort(_ u: URL) -> String { String(u.port ?? 5174) }
 func dashboardProjectDirs() -> [String] {
@@ -651,7 +651,7 @@ func statusName(_ s: String) -> String {
 }
 /// Display key of an item: a skipped step that is not needed for the task is its own status, "na".
 func statusKey(_ i: Item) -> String { i.status == "skipped" && i.na ? "na" : i.stale ? "rerun" : i.status }
-func colorOf(_ i: Item) -> NSColor { i.status == "skipped" && i.na ? color("na") : i.stale ? NSColor(calibratedRed: 0.50, green: 0.64, blue: 0.56, alpha: 0.75) : color(i.status) }
+func colorOf(_ i: Item) -> NSColor { i.status == "skipped" && i.na ? color("na") : i.stale ? NSColor(srgbRed: 0.50, green: 0.64, blue: 0.56, alpha: 0.75) : color(i.status) }
 func statusLabel(_ i: Item) -> String { i.locked ? "Locked" : i.status == "skipped" && i.na ? "Not needed" : i.stale ? "Done \u{00B7} outdated" : statusName(i.status) }
 
 func explain(_ i: Item) -> String {
@@ -902,8 +902,8 @@ final class WidgetView: NSView {
         let rect = NSRect(x: pad, y: y, width: w - 2 * pad, height: 40)
         let tint: NSColor = kind == "blocked" ? color("blocked") : color("skipped")
         var fg: NSColor
-        if kind == "blocked" { fg = darkTheme ? NSColor(calibratedRed: 1.0, green: 0.616, blue: 0.592, alpha: 1) : NSColor(calibratedRed: 0.69, green: 0.165, blue: 0.137, alpha: 1) }
-        else { fg = darkTheme ? NSColor(calibratedRed: 0.949, green: 0.773, blue: 0.431, alpha: 1) : NSColor(calibratedRed: 0.55, green: 0.32, blue: 0.0, alpha: 1) }
+        if kind == "blocked" { fg = darkTheme ? NSColor(srgbRed: 1.0, green: 0.616, blue: 0.592, alpha: 1) : NSColor(srgbRed: 0.69, green: 0.165, blue: 0.137, alpha: 1) }
+        else { fg = darkTheme ? NSColor(srgbRed: 0.949, green: 0.773, blue: 0.431, alpha: 1) : NSColor(srgbRed: 0.55, green: 0.32, blue: 0.0, alpha: 1) }
         if draw {
             let path = NSBezierPath(roundedRect: rect, xRadius: 12, yRadius: 12)
             tint.withAlphaComponent(darkTheme ? 0.14 : 0.12).setFill()
@@ -1045,14 +1045,14 @@ final class WidgetView: NSView {
     func drawPadlock(_ r: NSRect) {
         // outlined padlock as in the Locked boards: body outline with the shackle above it (view is flipped: smaller y = higher)
         let c: NSColor = (darkTheme ? NSColor.white : ink()).withAlphaComponent(0.8)
-        let body = NSRect(x: r.midX - 3.2, y: r.midY - 0.2, width: 6.4, height: 4.8)
+        let body = NSRect(x: r.midX - 2.4, y: r.midY - 0.2, width: 4.8, height: 3.6)
         let bp = NSBezierPath(roundedRect: body.insetBy(dx: 0.4, dy: 0.4), xRadius: 1.2, yRadius: 1.2)
-        bp.lineWidth = 0.9
+        bp.lineWidth = 0.7
         c.setStroke()
         bp.stroke()
         let sh = NSBezierPath()
-        let rad: CGFloat = 2.0
-        let cy = body.minY - 1.2
+        let rad: CGFloat = 1.5
+        let cy = body.minY - 0.9
         sh.move(to: NSPoint(x: r.midX - rad, y: body.minY + 0.4))
         sh.line(to: NSPoint(x: r.midX - rad, y: cy))
         for i in 0...8 {
@@ -1060,7 +1060,7 @@ final class WidgetView: NSView {
             sh.line(to: NSPoint(x: r.midX + rad * cos(a), y: cy + rad * sin(a)))
         }
         sh.line(to: NSPoint(x: r.midX + rad, y: body.minY + 0.4))
-        sh.lineWidth = 0.9
+        sh.lineWidth = 0.7
         sh.lineCapStyle = .round
         sh.stroke()
     }
@@ -1170,12 +1170,12 @@ final class WidgetView: NSView {
         let top = scrollY + bounds.height - h - m
         NSGraphicsContext.saveGraphicsState()
         NSBezierPath(roundedRect: NSRect(x: 0.75, y: scrollY + 0.75, width: w - 1.5, height: bounds.height - 1.5), xRadius: 22, yRadius: 22).addClip()
-        NSColor(calibratedWhite: 0, alpha: darkTheme ? 0.55 : 0.30).setFill()
+        NSColor(white: 0, alpha: darkTheme ? 0.55 : 0.30).setFill()
         NSBezierPath(rect: NSRect(x: 0, y: scrollY, width: w, height: bounds.height)).fill()
         NSGraphicsContext.restoreGraphicsState()
         hits.append(Hit(rect: NSRect(x: 0, y: scrollY, width: w, height: bounds.height)) { self.closeComposer() })
         let sheet = NSRect(x: m, y: top, width: w - 2 * m, height: h)
-        let sheetFill: NSColor = darkTheme ? NSColor(calibratedRed: 0.078, green: 0.02, blue: 0.18, alpha: 1) : NSColor(calibratedRed: 1.0, green: 0.97, blue: 0.92, alpha: 1)
+        let sheetFill: NSColor = darkTheme ? NSColor(srgbRed: 0.078, green: 0.02, blue: 0.18, alpha: 1) : NSColor(srgbRed: 1.0, green: 0.97, blue: 0.92, alpha: 1)
         sheetFill.setFill()
         NSBezierPath(roundedRect: sheet, xRadius: 18, yRadius: 18).fill()
         accent().withAlphaComponent(0.55).setStroke()
@@ -1352,7 +1352,7 @@ final class WidgetView: NSView {
         _ = wrapped(toast, r.minX + 14, r.minY + 14, r.width - 28, 12.5, 1, true, c: NSColor.white, bold: true)
         if progress >= 0 {
             let track = NSRect(x: r.minX + 14, y: r.maxY - 18, width: r.width - 28, height: 5)
-            NSColor(calibratedWhite: 1, alpha: 0.28).setFill()
+            NSColor(white: 1, alpha: 0.28).setFill()
             NSBezierPath(roundedRect: track, xRadius: 2.5, yRadius: 2.5).fill()
             NSColor.white.setFill()
             NSBezierPath(roundedRect: NSRect(x: track.minX, y: track.minY, width: max(5, track.width * min(progress, 1)), height: 5), xRadius: 2.5, yRadius: 2.5).fill()
@@ -1397,7 +1397,7 @@ final class WidgetView: NSView {
         text(rs, 0, 16, 11.5, true, blocked > 0 ? 1 : 0.8, draw, right: w - p, c: blocked > 0 ? tcolor("blocked") : nil)
         if draw {
             let r = NSRect(x: p, y: 41, width: w - 2 * p, height: 6)
-            bar(r, CGFloat(c.pct) / 100, NSColor(calibratedRed: 0.184, green: 0.663, blue: 0.408, alpha: 1), NSColor(calibratedRed: 0.345, green: 0.839, blue: 0.553, alpha: 1), glow: false)
+            bar(r, CGFloat(c.pct) / 100, NSColor(srgbRed: 0.184, green: 0.663, blue: 0.408, alpha: 1), NSColor(srgbRed: 0.345, green: 0.839, blue: 0.553, alpha: 1), glow: false)
         }
         let th = toastHeight(w)
         if th > 0 {
@@ -1638,7 +1638,7 @@ final class WidgetView: NSView {
                 NSBezierPath(roundedRect: br, xRadius: 10, yRadius: 10).fill()
                 text(badge, br.minX + 10, br.minY + 5, 12, true, 1, true, c: tcolor(badgeKey))
             }
-            bar(NSRect(x: ix, y: top + 60, width: iw, height: 8), CGFloat(c.pct) / 100, NSColor(calibratedRed: 0.184, green: 0.663, blue: 0.408, alpha: 1), NSColor(calibratedRed: 0.345, green: 0.839, blue: 0.553, alpha: 1), glow: true)
+            bar(NSRect(x: ix, y: top + 60, width: iw, height: 8), CGFloat(c.pct) / 100, NSColor(srgbRed: 0.184, green: 0.663, blue: 0.408, alpha: 1), NSColor(srgbRed: 0.345, green: 0.839, blue: 0.553, alpha: 1), glow: true)
             var ty = top + 80
             text(c.task, ix, ty, 14, true, 1, true)
             ty += 17
@@ -1778,7 +1778,7 @@ final class WidgetView: NSView {
                         // bud: waits for everything else to be closed; hatched outlined square (no fill) with an outlined padlock
                         let ink0: NSColor = darkTheme ? NSColor.white : ink()
                         let lp = NSBezierPath(roundedRect: r.insetBy(dx: 0.5, dy: 0.5), xRadius: 3.5, yRadius: 3.5)
-                        ink0.withAlphaComponent(0.06).setFill()
+                        (darkTheme ? NSColor(srgbRed: 0.208, green: 0.176, blue: 0.267, alpha: 1) : ink0.withAlphaComponent(0.08)).setFill()
                         lp.fill()
                         NSGraphicsContext.saveGraphicsState()
                         lp.addClip()
@@ -1786,11 +1786,11 @@ final class WidgetView: NSView {
                         var hx = r.minX - r.height
                         while hx < r.maxX { hatch.move(to: NSPoint(x: hx, y: r.maxY)); hatch.line(to: NSPoint(x: hx + r.height, y: r.minY)); hx += 3.5 }
                         hatch.lineWidth = 0.6
-                        ink0.withAlphaComponent(0.14).setStroke()
+                        ink0.withAlphaComponent(0.20).setStroke()
                         hatch.stroke()
                         NSGraphicsContext.restoreGraphicsState()
-                        ink0.withAlphaComponent(0.4).setStroke()
-                        lp.lineWidth = 1
+                        ink0.withAlphaComponent(0.28).setStroke()
+                        lp.lineWidth = 0.8
                         lp.stroke()
                         drawPadlock(r)
                     } else {
@@ -1828,7 +1828,7 @@ final class WidgetView: NSView {
                 for r in pulsing {
                     color("doing").withAlphaComponent(0.30 * (1 - k)).setFill()
                     NSBezierPath(roundedRect: r.insetBy(dx: -3.5 * k - 1, dy: -3.5 * k - 1), xRadius: 5, yRadius: 5).fill()
-                    NSColor(calibratedRed: 0.36 + 0.16 * k, green: 0.66 + 0.14 * k, blue: 1, alpha: 0.75 + 0.25 * k).setFill()
+                    NSColor(srgbRed: 0.36 + 0.16 * k, green: 0.66 + 0.14 * k, blue: 1, alpha: 0.75 + 0.25 * k).setFill()
                     NSBezierPath(roundedRect: r, xRadius: 3.5, yRadius: 3.5).fill()
                 }
             }
@@ -2057,7 +2057,7 @@ final class WidgetView: NSView {
         } else {
             meta = "\(b.ahead) ahead \u{00B7} \(branchAge(b))"
             let d = branchDays(b)
-            if d < 0 || d > 14 { metaColor = tcolor("rerun"); barColor = NSColor(calibratedRed: 0.42, green: 0.447, blue: 0.502, alpha: 1) }
+            if d < 0 || d > 14 { metaColor = tcolor("rerun"); barColor = NSColor(srgbRed: 0.42, green: 0.447, blue: 0.502, alpha: 1) }
             else if d > 3 { metaColor = tcolor("skipped"); barColor = color("skipped") }
             else { metaColor = tcolor("doing"); barColor = color("doing") }
         }
@@ -2139,7 +2139,7 @@ final class WidgetView: NSView {
                     accentBar(NSRect(x: pad, y: y, width: w - 2 * pad, height: h), color("doing"))
                     text("\(c.task) \u{00B7} another chat", pad + 20, y + 14, 13, true, 1, true)
                     text("\(c.pct)% \u{00B7} \(c.done)/\(c.total)", 0, y + 15, 11.5, false, 0.6, true, right: w - pad - 16)
-                    bar(NSRect(x: pad + 20, y: y + 14 + 16 + 6, width: w - 2 * pad - 36, height: 6), CGFloat(c.pct) / 100, NSColor(calibratedRed: 0.247, green: 0.498, blue: 0.839, alpha: 1), NSColor(calibratedRed: 0.302, green: 0.58, blue: 0.949, alpha: 1), glow: false)
+                    bar(NSRect(x: pad + 20, y: y + 14 + 16 + 6, width: w - 2 * pad - 36, height: 6), CGFloat(c.pct) / 100, NSColor(srgbRed: 0.247, green: 0.498, blue: 0.839, alpha: 1), NSColor(srgbRed: 0.302, green: 0.58, blue: 0.949, alpha: 1), glow: false)
                 }
                 y += h + 16
             }
@@ -2372,14 +2372,14 @@ final class WidgetView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         let radius: CGFloat = collapsed ? 18 : 22
         let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.75, dy: 0.75), xRadius: radius, yRadius: radius)
-        let deep = darkTheme ? NSColor(calibratedRed: 0.10, green: 0.04, blue: 0.22, alpha: 1) : NSColor(calibratedRed: 1.0, green: 0.93, blue: 0.84, alpha: 0.98)
-        let top = darkTheme ? panelBg() : NSColor(calibratedRed: 1.0, green: 0.98, blue: 0.94, alpha: 0.98)
+        let deep = darkTheme ? NSColor(srgbRed: 0.10, green: 0.04, blue: 0.22, alpha: 1) : NSColor(srgbRed: 1.0, green: 0.93, blue: 0.84, alpha: 0.98)
+        let top = darkTheme ? panelBg() : NSColor(srgbRed: 1.0, green: 0.98, blue: 0.94, alpha: 0.98)
         if let g = NSGradient(starting: top, ending: deep) { g.draw(in: path, angle: 90) } else { panelBg().setFill(); path.fill() }
         if !collapsed {
             // Soft glow in the top corner, as in the design (purple at night, amber by day).
             NSGraphicsContext.saveGraphicsState()
             path.addClip()
-            let gc = darkTheme ? NSColor(calibratedRed: 0.478, green: 0.337, blue: 0.831, alpha: 0.38) : NSColor(calibratedRed: 0.902, green: 0.58, blue: 0.102, alpha: 0.25)
+            let gc = darkTheme ? NSColor(srgbRed: 0.478, green: 0.337, blue: 0.831, alpha: 0.38) : NSColor(srgbRed: 0.902, green: 0.58, blue: 0.102, alpha: 0.25)
             let cxg: CGFloat = darkTheme ? 100 : bounds.width - 100
             if let g = NSGradient(starting: gc, ending: gc.withAlphaComponent(0)) { g.draw(fromCenter: NSPoint(x: cxg, y: 30), radius: 0, toCenter: NSPoint(x: cxg, y: 30), radius: 190, options: []) }
             NSGraphicsContext.restoreGraphicsState()
@@ -2410,7 +2410,7 @@ final class WidgetView: NSView {
             let box = NSRect(x: bx, y: by, width: tw, height: hh)
             tipBg().setFill()
             let bp = NSBezierPath(roundedRect: box, xRadius: 14, yRadius: 14); bp.fill()
-            NSColor(calibratedRed: 0.63, green: 0.51, blue: 0.94, alpha: 0.5).setStroke(); bp.lineWidth = 1; bp.stroke()
+            NSColor(srgbRed: 0.63, green: 0.51, blue: 0.94, alpha: 0.5).setStroke(); bp.lineWidth = 1; bp.stroke()
             colorOf(it).setFill()
             NSBezierPath(roundedRect: NSRect(x: bx + 16, y: by + 17, width: 9, height: 9), xRadius: 3, yRadius: 3).fill()
             text("\(it.id) \u{00B7} \(statusLabel(it))", bx + 32, by + 14, 12.5, true, 1, true, c: colorOf(it).blended(withFraction: 0.3, of: NSColor.white) ?? colorOf(it))
