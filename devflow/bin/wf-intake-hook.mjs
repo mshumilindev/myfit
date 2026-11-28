@@ -5,6 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { isValidState, nextItem, stageNameOf } from '../core/wf-core.mjs';
+import { kickInbox } from '../core/wf-inbox.mjs';
 import {
   labelOf,
   queuedMessages,
@@ -60,6 +61,7 @@ try {
       writeCursor(cursorFile, fresh[fresh.length - 1].ts);
     }
   }
+  if (event === 'PostToolUse' && existsSync(file)) kickInbox({ root, dir });
   // While Claude is working there is always one item in progress, so the widget pulses: when none is, the next open item starts.
   if (event === 'PostToolUse' && existsSync(file)) {
     const state = JSON.parse(readFileSync(file, 'utf8'));

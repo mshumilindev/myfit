@@ -50,6 +50,22 @@ function push(snapshot) {
   const env = { ...process.env, GIT_INDEX_FILE: index };
   rmSync(index, { force: true });
   if (parent) git(['read-tree', parent], { env });
+  // Inbox entries the cloud side has already applied are dropped from the branch (the widget sees them as items).
+  if (parent) {
+    let applied = [];
+    try {
+      applied = JSON.parse(readFileSync(join(STATE, 'wf.json'), 'utf8')).applied ?? [];
+    } catch {
+      /* no state: keep everything */
+    }
+    if (applied.length) {
+      const listed = git(['ls-tree', '-r', '--name-only', parent, 'inbox/'], { env }).split('\n');
+      for (const f of listed.filter(Boolean)) {
+        if (applied.includes(basename(f, '.json')))
+          git(['update-index', '--force-remove', f], { env });
+      }
+    }
+  }
   const blob = git(['hash-object', '-w', '--stdin'], { input: `${JSON.stringify(snapshot)}\n` });
   git(['update-index', '--add', '--cacheinfo', `100644,${blob},${path}`], { env });
   // The project's logo (only when the config names one) travels on the branch so the widget never reads the project folder.

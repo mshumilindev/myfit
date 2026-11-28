@@ -147,7 +147,7 @@ function chapters(t) {
           h(
             'div',
             { class: `chap-it s-${i.status}` },
-            `${mark[i.status] ?? '·'} ${i.id}  ${i.text}`,
+            `${mark[i.status] ?? '·'} ${i.id}  ${i.text}${i.from === 'owner' ? '  (from you)' : ''}`,
           ),
         ),
       );

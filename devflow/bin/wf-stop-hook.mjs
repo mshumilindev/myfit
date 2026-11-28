@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 /** SPO-639 (WF-C): Stop hook entry. exit 2 + stderr = keep working; exit 0 = may stop. Never throws. */
+import { kickInbox } from '../core/wf-inbox.mjs';
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { decideDegraded, decideStop, decideSummary } from '../core/wf-stop.mjs';
@@ -16,6 +17,7 @@ try {
   } catch {
     input = {};
   }
+  kickInbox({ root: ROOT, dir, sync: true, throttleMs: 5000 });
   const state = JSON.parse(readFileSync(file, 'utf8'));
   const verdict = decideStop({ input, state, mtimeMs: statSync(file).mtimeMs });
   if (!verdict.block) {

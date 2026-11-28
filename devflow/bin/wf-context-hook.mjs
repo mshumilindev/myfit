@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /** SPO-639 (WF-C): SessionStart / UserPromptSubmit hook. stdout becomes context, so every turn starts with `wf status`. Never throws. */
+import { kickInbox } from '../core/wf-inbox.mjs';
 import { existsSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { isValidState, renderStatus } from '../core/wf-core.mjs';
@@ -9,6 +10,7 @@ import { isValidState, renderStatus } from '../core/wf-core.mjs';
 try {
   const root = resolve(process.env.CLAUDE_PROJECT_DIR ?? process.cwd());
   const file = join(process.env.WF_STATE_DIR ?? join(root, '.claude/state'), 'wf.json');
+  if (existsSync(file)) kickInbox({ root, dir: dirname(file), sync: true, throttleMs: 3000 });
   const state = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null;
   let prompt = '';
   try {

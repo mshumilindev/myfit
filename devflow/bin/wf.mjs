@@ -29,13 +29,14 @@ import {
   existsSync,
   mkdirSync,
   openSync,
+  readdirSync,
   readFileSync,
   renameSync,
   statSync,
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { spawn, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -47,6 +48,7 @@ import {
   renderStatus,
   toJournalEntry,
 } from '../core/wf-core.mjs';
+import { eventsFromInbox } from '../core/wf-inbox.mjs';
 
 const BOOLEAN_FLAGS = new Set(['force', 'verify', 'no-branch']);
 const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
@@ -165,6 +167,26 @@ export function buildEvent(cmd, { positional, flags }, now = Date.now()) {
       return { type: cmd, ts: now, item: first };
     case 'restage':
       return { type: cmd, ts: now, item: first, stage: rest[0] ?? '' };
+    // owner queue, by hand (the widget writes the same operations through the inbox)
+    case 'queue': {
+      const text = positional.join(' ');
+      const clientId = `cli-${now.toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+      return {
+        type: 'enqueue',
+        ts: now,
+        ref: clientId,
+        clientId,
+        text,
+        ...(typeof flags.stage === 'string' ? { stage: flags.stage } : {}),
+      };
+    }
+    case 'qedit':
+      return { type: cmd, ts: now, item: first, text: rest.join(' ') };
+    case 'qmove':
+      return { type: cmd, ts: now, item: first, stage: rest.join(' ') };
+    case 'qup':
+    case 'qcancel':
+      return { type: cmd, ts: now, item: first };
     case 'retext':
       return {
         type: cmd,
@@ -213,6 +235,38 @@ function load(stateFile) {
   return isValidState(state) ? state : null;
 }
 
+/** Inbox files of the task from a local folder (tests, manual use). */
+function readInboxDir(d) {
+  try {
+    return readdirSync(d)
+      .filter((f) => f.endsWith('.json'))
+      .map((f) => ({ path: f, body: readFileSync(join(d, f), 'utf8') }));
+  } catch {
+    return [];
+  }
+}
+
+/** Inbox files of the task from the wf-state branch on origin; offline or no branch means nothing to do. */
+function readInboxFromGit(task) {
+  const root = process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
+  const g = (args) =>
+    execFileSync('git', args, {
+      cwd: root,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      timeout: 15000,
+    });
+  try {
+    g(['fetch', '--quiet', '--depth=1', 'origin', 'wf-state']);
+    const names = g(['ls-tree', '-r', '--name-only', 'FETCH_HEAD', `inbox/${task}/`])
+      .split('\n')
+      .filter((n) => n.endsWith('.json'));
+    return names.slice(0, 100).map((n) => ({ path: n, body: g(['show', `FETCH_HEAD:${n}`]) }));
+  } catch {
+    return [];
+  }
+}
+
 function apply(dir, event, args) {
   const stateFile = join(dir, 'wf.json');
   const state = load(stateFile);
@@ -259,6 +313,24 @@ export function run(argv, { dir = defaultDir(), now = Date.now() } = {}) {
           code: 2,
           out: `wf: стан пошкоджено (${join(dir, 'wf.json')}) — виправте або видаліть файл`,
         };
+  }
+  if (cmd === 'inbox') {
+    const state = load(join(dir, 'wf.json'));
+    if (!state?.task) return { code: 0, out: 'wf inbox: no active task' };
+    const flags = parseArgs(restArgs).flags;
+    const files =
+      typeof flags.from === 'string' ? readInboxDir(flags.from) : readInboxFromGit(state.task.id);
+    const events = eventsFromInbox(files, state, now);
+    let applied = 0;
+    for (const ev of events) {
+      try {
+        withLock(dir, () => apply(dir, ev, { flags: {} }));
+        applied += 1;
+      } catch {
+        /* a refused operation (item already started, etc.) is consumed by the next ingest through `applied` only if it ran */
+      }
+    }
+    return { code: 0, out: `wf inbox: ${files.length} file(s), ${applied} applied` };
   }
   const args = parseArgs(restArgs);
   const event = buildEvent(cmd, args, now);

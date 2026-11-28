@@ -348,7 +348,8 @@ export function publishedTasks(git) {
           status: STATUSES.includes(b.status) ? b.status : 'todo',
           text: b.text,
           stale: b.stale === true,
-          stage: String(b.stage ?? '').slice(0, 20),
+          ...(b.from === 'owner' ? { from: 'owner' } : {}),
+          stage: String(b.stage ?? '').slice(0, 40),
           why: String(b.why ?? '').slice(0, 80),
         }));
         const prev = out.get(t.task);
@@ -542,7 +543,8 @@ export function collect({ root, stateDir, git, gh, linear = {}, now = Date.now()
           status: i.status,
           kind: i.kind,
           stale: i.stale === true,
-          stage: String(i.stage ?? '').slice(0, 20),
+          stage: String(i.stage ?? '').slice(0, 40),
+          ...(i.from === 'owner' ? { from: 'owner' } : {}),
           text: String(i.text ?? '').slice(0, 70),
           why: String(
             i.why ??

@@ -221,6 +221,7 @@ export function summarize(task, items, active, pace, now, events, title = '', su
     todo: n('todo'),
     now: cur ? `${cur.id} ${cur.text ?? ''}`.trim() : null,
     nowSince: since,
+    queued: items.filter((i) => i.from === 'owner' && i.status === 'todo').length,
     next: nextStepOf(task, items, stale),
     eta: etaOf(items, pace, now),
     blocks: items.map((i) => ({
@@ -234,6 +235,7 @@ export function summarize(task, items, active, pace, now, events, title = '', su
       evidence: i.evidence ?? '',
       stage: stageOf(i),
       stale: stale.has(i.id),
+      ...(i.from === 'owner' ? { from: 'owner' } : {}),
       about: aboutOf(i, stale.has(i.id)),
     })),
   };
@@ -249,15 +251,21 @@ const clip = (v, n = 80) => String(v ?? '').slice(0, n);
 export function insightsOf(events, items, now) {
   const real = events.filter((e) => e.type !== 'heartbeat');
   const text = new Map(items.map((i) => [i.id, clip(i.text)]));
+  const byClient = new Map(items.filter((i) => i.clientId).map((i) => [i.clientId, i]));
   const changes = real
     .slice(-25)
     .reverse()
-    .map((e) => ({
-      ts: e.ts,
-      type: clip(e.type, 12),
-      item: clip(e.item, 12),
-      text: text.get(e.item) ?? '',
-    }));
+    .map((e) => {
+      // the owner's queue entries: show them as "queued Q.n" with the item's text
+      const q = e.type === 'enqueue' ? byClient.get(e.ref) : undefined;
+      const id = q ? q.id : e.item;
+      return {
+        ts: e.ts,
+        type: q ? 'queued' : clip(e.type, 12),
+        item: clip(id, 12),
+        text: text.get(id) ?? '',
+      };
+    });
   const since = now - 24 * 3600000;
   const recent = real.filter((e) => e.ts >= since);
   const count = (t) => recent.filter((e) => e.type === t).length;

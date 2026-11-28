@@ -22,6 +22,11 @@ const EVENT_TYPES = [
   'also',
   'switch',
   'heartbeat',
+  'enqueue',
+  'qedit',
+  'qmove',
+  'qup',
+  'qcancel',
 ];
 /** Heartbeats in a row without a new `done` before status asks to change approach (never to stop). */
 /** Ids are identifiers only, so the journal can never hold free text or personal data. */
@@ -44,6 +49,20 @@ export function cleanSummary(text) {
   return t.length > SUMMARY_MAX ? `${t.slice(0, SUMMARY_MAX - 1).trimEnd()}…` : t;
 }
 
+export const QUEUE_STAGE = 'Development · Queue';
+/** Owner queue text: one line, capped. It is data only: nothing in it is ever executed. */
+export const cleanQueueText = (t) =>
+  String(t ?? '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 300);
+const queueStage = (s) => {
+  const v = String(s ?? '')
+    .trim()
+    .slice(0, 40);
+  return v || QUEUE_STAGE;
+};
+
 export function validateEvent(event) {
   if (!event || typeof event !== 'object') throw new Error('event must be an object');
   if (!EVENT_TYPES.includes(event.type)) throw new Error(`unknown event type: ${event.type}`);
@@ -60,6 +79,12 @@ export function validateEvent(event) {
   ) {
     throw new Error(`${event.type} needs an item id (A-Z a-z 0-9 . _ -, up to 40 chars)`);
   }
+  if (event.type === 'enqueue') {
+    if (!ID_RE.test(event.clientId ?? '')) throw new Error('enqueue needs a clientId');
+    if (!cleanQueueText(event.text)) throw new Error('enqueue needs text');
+  }
+  if (['qedit', 'qmove', 'qup', 'qcancel'].includes(event.type) && !ID_RE.test(event.item ?? ''))
+    throw new Error(`${event.type} needs an item id`);
   if (event.type === 'summary' && !cleanSummary(event.text))
     throw new Error('summary needs text (one short line for the widget card)');
   if (event.type === 'skip' && !String(event.reason ?? '').trim())
@@ -172,6 +197,11 @@ export function isValidState(state) {
 export function reduce(state, event) {
   validateEvent(event);
   const next = { ...state, items: state.items.map((i) => ({ ...i })) };
+  // Owner queue operations carry the inbox entry id as `ref`: applying the same entry twice does nothing.
+  if (['enqueue', 'qedit', 'qmove', 'qup', 'qcancel'].includes(event.type) && event.ref) {
+    if ((state.applied ?? []).includes(event.ref)) return next;
+    next.applied = [...(state.applied ?? []), event.ref].slice(-300);
+  }
   switch (event.type) {
     case 'start':
       return {
@@ -293,6 +323,57 @@ export function reduce(state, event) {
       item.text = String(event.text ?? '').slice(0, 300);
       return next;
     }
+    case 'enqueue': {
+      if (next.items.some((i) => i.clientId === event.clientId)) return next; // idempotent: a repeat is a no-op
+      const n = next.items.reduce((m, i) => {
+        const q = /^Q\.(\d+)$/.exec(i.id);
+        return q ? Math.max(m, Number(q[1])) : m;
+      }, 0);
+      next.items.push({
+        id: `Q.${n + 1}`,
+        text: cleanQueueText(event.text),
+        kind: 'step',
+        status: 'todo',
+        stage: queueStage(event.stage),
+        from: 'owner',
+        clientId: event.clientId,
+      });
+      return next;
+    }
+    case 'qedit': {
+      const item = findItem(next, event.item);
+      assertFrom(item, ['todo'], event.type);
+      item.text = cleanQueueText(event.text) || item.text;
+      return next;
+    }
+    case 'qmove': {
+      const item = findItem(next, event.item);
+      assertFrom(item, ['todo'], event.type);
+      item.stage = queueStage(event.stage);
+      return next;
+    }
+    case 'qup': {
+      const item = findItem(next, event.item);
+      assertFrom(item, ['todo'], event.type);
+      const at = next.items.indexOf(item);
+      const prev = next.items
+        .slice(0, at)
+        .map((x, k) => [x, k])
+        .reverse()
+        .find(([x]) => stageNameOf(x) === stageNameOf(item));
+      if (prev) {
+        next.items.splice(at, 1);
+        next.items.splice(prev[1], 0, item);
+      }
+      return next;
+    }
+    case 'qcancel': {
+      const item = findItem(next, event.item);
+      assertFrom(item, ['todo'], event.type);
+      if (item.from !== 'owner') throw new Error(`${item.id} is not a queued owner item`);
+      next.items = next.items.filter((i) => i !== item);
+      return next;
+    }
     case 'restage': {
       const item = findItem(next, event.item);
       item.stage = String(event.stage ?? '').slice(0, 40);
@@ -331,9 +412,9 @@ export function progress(state) {
 
 /** What the journal stores: type, ts, ids and categories only. */
 export function toJournalEntry(event) {
-  const { type, ts, item, kind, needs, task } = event;
+  const { type, ts, item, kind, needs, task, ref } = event;
   return Object.fromEntries(
-    Object.entries({ type, ts, item, kind, needs, task }).filter(([, v]) => v !== undefined),
+    Object.entries({ type, ts, item, kind, needs, task, ref }).filter(([, v]) => v !== undefined),
   );
 }
 
@@ -360,6 +441,14 @@ export function renderStatus(state) {
     `${state.task.id} · ${done}/${total} (${pct}%) · лишилось ${left}%`,
     line('в роботі:    ', doing),
     `наступне:    ${nextItem(state)?.id ?? '—'}`,
+    ...(state.items.some((i) => i.from === 'owner' && i.status === 'todo')
+      ? [
+          `черга власника: ${state.items
+            .filter((i) => i.from === 'owner' && i.status === 'todo')
+            .map((i) => i.id)
+            .join(' ')}`,
+        ]
+      : []),
     blocked.length
       ? `чекає на мене (${blocked.length}): ${blocked.map((i) => `${i.id}[${i.needs}]`).join(' · ')}`
       : 'чекає на мене: —',
