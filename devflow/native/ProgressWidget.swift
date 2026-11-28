@@ -1,6 +1,6 @@
 import Cocoa
 
-// devflow-widget-rev: 78
+// devflow-widget-rev: 79
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
 let widgetRev = 61
 func revOf(_ src: String) -> Int {
@@ -1095,14 +1095,34 @@ final class WidgetView: NSView {
         queueSend("move", task: pair[0], text: "", stage: pair[2], item: pair[1])
     }
 
+    /// Height of the message banner for a given panel width: the text wraps, nothing is cut or overflows.
+    func toastHeight(_ w: CGFloat) -> CGFloat {
+        if toast.isEmpty { return 0 }
+        let th = wrapped(toast, 0, 0, w - 28 - 28, 12.5, 1, false, bold: true)
+        return 14 + th + 14 + (progress >= 0 ? 14 : 0)
+    }
+
+    func drawToast(_ r: NSRect) {
+        accent().setFill()
+        NSBezierPath(roundedRect: r, xRadius: 14, yRadius: 14).fill()
+        _ = wrapped(toast, r.minX + 14, r.minY + 14, r.width - 28, 12.5, 1, true, c: NSColor.white, bold: true)
+        if progress >= 0 {
+            let track = NSRect(x: r.minX + 14, y: r.maxY - 18, width: r.width - 28, height: 5)
+            NSColor(calibratedWhite: 1, alpha: 0.28).setFill()
+            NSBezierPath(roundedRect: track, xRadius: 2.5, yRadius: 2.5).fill()
+            NSColor.white.setFill()
+            NSBezierPath(roundedRect: NSRect(x: track.minX, y: track.minY, width: max(5, track.width * min(progress, 1)), height: 5), xRadius: 2.5, yRadius: 2.5).fill()
+        }
+    }
+
     func collapsedWidth() -> CGFloat {
         guard let c = cur else { return 250 }
         let blocked = c.items.filter { $0.status == "blocked" }.count
-        let left = text(c.task, 0, 0, 14, true, 1, false) + 6 + text("\(c.pct)%", 0, 0, 14, false, 1, false)
+        let left = text(fit(c.task, 14, true, 150), 0, 0, 14, true, 1, false) + 6 + text("\(c.pct)%", 0, 0, 14, false, 1, false)
         var rs = blocked > 0 ? "\(c.done)/\(c.total) \u{00B7} \(blocked) blocked" : "\(c.done)/\(c.total)"
         if queueCount(c) > 0 { rs += " \u{00B7} \(queueCount(c)) queued" }
         let right = text(rs, 0, 0, 11.5, true, 1, false)
-        return max(250, 36 + left + 16 + right)
+        return min(max(250, 36 + left + 16 + right), 400)
     }
 
     func renderCollapsed(_ w: CGFloat, _ draw: Bool) -> CGFloat {
@@ -1112,7 +1132,7 @@ final class WidgetView: NSView {
             return 58
         }
         let blocked = c.items.filter { $0.status == "blocked" }.count
-        let tw0 = text(c.task, p, 14, 14, true, 1, draw)
+        let tw0 = text(fit(c.task, 14, true, 150), p, 14, 14, true, 1, draw)
         text("\(c.pct)%", p + tw0 + 6, 14, 14, false, 0.75, draw)
         var rs = blocked > 0 ? "\(c.done)/\(c.total) \u{00B7} \(blocked) blocked" : "\(c.done)/\(c.total)"
         if queueCount(c) > 0 { rs += " \u{00B7} \(queueCount(c)) queued" }
@@ -1120,6 +1140,11 @@ final class WidgetView: NSView {
         if draw {
             let r = NSRect(x: p, y: 41, width: w - 2 * p, height: 6)
             bar(r, CGFloat(c.pct) / 100, NSColor(calibratedRed: 0.184, green: 0.663, blue: 0.408, alpha: 1), NSColor(calibratedRed: 0.345, green: 0.839, blue: 0.553, alpha: 1), glow: false)
+        }
+        let th = toastHeight(w)
+        if th > 0 {
+            if draw { drawToast(NSRect(x: 10, y: 61, width: w - 20, height: th)) }
+            return 61 + th + 12
         }
         return 61
     }
@@ -1967,19 +1992,9 @@ final class WidgetView: NSView {
         NSGraphicsContext.current?.cgContext.translateBy(x: 0, y: -scrollY)
         contentHeight = render(bounds.width, true)
         if composer { drawComposer() } else if let f = field, !f.isHidden { f.isHidden = true }
-        if !toast.isEmpty {
-            let bh: CGFloat = progress >= 0 ? 44 : 30
-            let r = NSRect(x: 14, y: scrollY + bounds.height - bh - 12, width: bounds.width - 28, height: bh)
-            accent().setFill()
-            NSBezierPath(roundedRect: r, xRadius: 14, yRadius: 14).fill()
-            text(toast, 28, r.minY + 8, 12.5, true, 1, true, c: NSColor.white)
-            if progress >= 0 {
-                let track = NSRect(x: 24, y: r.maxY - 14, width: r.width - 20, height: 5)
-                NSColor(calibratedWhite: 1, alpha: 0.28).setFill()
-                NSBezierPath(roundedRect: track, xRadius: 2.5, yRadius: 2.5).fill()
-                NSColor.white.setFill()
-                NSBezierPath(roundedRect: NSRect(x: track.minX, y: track.minY, width: max(5, track.width * min(progress, 1)), height: 5), xRadius: 2.5, yRadius: 2.5).fill()
-            }
+        if !toast.isEmpty && !collapsed {
+            let bh = toastHeight(bounds.width - 28 + 28)
+            drawToast(NSRect(x: 14, y: scrollY + bounds.height - bh - 12, width: bounds.width - 28, height: bh))
         }
         if hoverHit != .zero {
             ov(0.13).setFill()
