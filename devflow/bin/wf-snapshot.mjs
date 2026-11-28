@@ -247,9 +247,9 @@ const git = (root, args) => {
 };
 
 /**
- * Work category of an item. Order of trust: explicit `stage` (wf add --stage / wf restage), then the id prefix
- * (ci.1, deploy-test.2, tests.3 ...), then a STRICT match on how the text starts. Anything else is Development:
- * a keyword anywhere in the text must never move work into Tests / CI / Deploy (that hides real progress).
+ * Work category of an item. Order of trust: explicit `stage` (every new item gets one: `wf add` defaults to Development,
+ * downstream/design work passes --stage), then the id prefix (ci.1, deploy-test.2 ...), then a keyword guess that only
+ * exists for old items that were added before stages were explicit.
  */
 export function stageOf(i) {
   if (i.stage) return String(i.stage);
@@ -268,17 +268,17 @@ export function stageOf(i) {
     .toLowerCase()
     .split('.')[0];
   if (byId[prefix]) return byId[prefix];
-  const t = `${i.text ?? ''}`.trim().toLowerCase();
+  const t = `${i.text ?? ''}`.toLowerCase();
   const rules = [
-    ['Deploy prod', /^(deploy to prod|prod deploy|deploy prod)\b/],
-    ['Deploy test', /^(deploy (functions|hosting|to test)|test deploy|cpd:)/],
-    ['CI', /^(ci\b|ci green|ci on)/],
-    ['Spike', /^spike\b/],
-    ['Design', /^(design|mockup)\b/],
-    ['Risk', /^risk\b/],
-    ['Plan', /^plan\b/],
-    ['Tests', /^(tests?\b|verify\b|run tests)/],
-    ['Legal', /^legal\b/],
+    ['Deploy prod', /\bprod\b|production|release/],
+    ['Deploy test', /deploy|\bcpd\b|hosting/],
+    ['CI', /\bci\b|pipeline|workflow|lighthouse|semgrep|bundle budget/],
+    ['Spike', /spike|research/],
+    ['Design', /design|mockup|canvas|\bui\b|widget|dashboard screen/],
+    ['Risk', /risk|regression/],
+    ['Plan', /\bplan\b|spec\b/],
+    ['Tests', /\btests?\b|verify|verifier|calibrat|coverage|mutation/],
+    ['Legal', /legal|consent|policy|privacy/],
   ];
   for (const [name, re] of rules) if (re.test(t)) return name;
   return 'Development';

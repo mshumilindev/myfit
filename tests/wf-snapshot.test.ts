@@ -165,23 +165,24 @@ describe('insightsOf (SPO-639 N.3-N.5)', () => {
   });
 });
 
-describe('stageOf is strict (SPO-639 V.62)', () => {
-  it('never moves work into Tests/CI/Deploy because of a keyword in the middle of the text', async () => {
+describe('stage of an item (SPO-639 V.62)', () => {
+  it('explicit stage and id prefix beat the legacy keyword guess', async () => {
     const { stageOf } = await import('../devflow/bin/wf-snapshot.mjs');
-    expect(
-      stageOf({ id: 'N.4', text: 'What changed feed: recent wf, branch and CI changes' }),
-    ).toBe('Development');
-    expect(stageOf({ id: 'N.2', text: 'Waiting list incl. cpd branches and deploy prompts' })).toBe(
+    expect(stageOf({ id: 'N.4', text: 'feed of CI changes', stage: 'Development' })).toBe(
       'Development',
     );
-    expect(stageOf({ id: 'V.3', text: 'Widget: tabs for dev branches and cpd queue' })).toBe(
-      'Development',
-    );
-  });
-  it('still recognises real downstream steps and explicit stages', async () => {
-    const { stageOf } = await import('../devflow/bin/wf-snapshot.mjs');
-    expect(stageOf({ id: 'C.2', text: 'cpd: push to main, CI green' })).toBe('Deploy test');
     expect(stageOf({ id: 'deploy-prod.1', text: 'anything' })).toBe('Deploy prod');
-    expect(stageOf({ id: 'X.1', text: 'cpd: whatever', stage: 'Development' })).toBe('Development');
+    expect(stageOf({ id: 'ci.1', text: 'anything' })).toBe('CI');
+  });
+  it('old items without a stage still land in their familiar section', async () => {
+    const { stageOf } = await import('../devflow/bin/wf-snapshot.mjs');
+    expect(stageOf({ id: 'W1', text: 'Semgrep blocks quality' })).toBe('CI');
+    expect(stageOf({ id: 'X', text: 'Risk register' })).toBe('Risk');
+    expect(stageOf({ id: 'Y', text: 'Implement the thing' })).toBe('Development');
+  });
+  it('wf add files a new item under Development unless a stage is passed', async () => {
+    const { buildEvent, parseArgs } = await import('../devflow/bin/wf.mjs');
+    expect(buildEvent('add', parseArgs(['X.1', '--text', 'a']), 1).stage).toBe('Development');
+    expect(buildEvent('add', parseArgs(['X.2', '--stage', 'Tests']), 1).stage).toBe('Tests');
   });
 });

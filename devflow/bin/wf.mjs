@@ -133,7 +133,8 @@ export function buildEvent(cmd, { positional, flags }, now = Date.now()) {
         kind: flags.kind ?? 'step',
         text: typeof flags.text === 'string' ? flags.text : '',
         verify: flags.verify === true,
-        stage: typeof flags.stage === 'string' ? flags.stage : undefined,
+        // explicit from day one: a missing stage means Development, never a keyword guess that hides work elsewhere
+        stage: typeof flags.stage === 'string' ? flags.stage : 'Development',
       };
     case 'doing':
     case 'unblock':
