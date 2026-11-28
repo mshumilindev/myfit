@@ -238,3 +238,33 @@ describe('outdated tests are open work', () => {
     expect(core.nextItem(st)).toBeNull();
   });
 });
+
+describe('doing on an outdated item', () => {
+  it('an outdated done item goes back to in progress; a fresh done item may not', async () => {
+    const core = await import('../devflow/core/wf-core.mjs');
+    let st: any = core.emptyState();
+    st = core.reduce(st, { type: 'start', ts: 1, task: 'T-1', title: 't' });
+    st = core.reduce(st, {
+      type: 'add',
+      ts: 2,
+      item: 'tests.1',
+      kind: 'step',
+      text: 'x',
+      stage: 'Tests',
+    });
+    st = core.reduce(st, { type: 'done', ts: 3, item: 'tests.1', evidence: 'e' });
+    expect(() => core.reduce(st, { type: 'doing', ts: 4, item: 'tests.1' })).toThrow();
+    st = core.reduce(st, {
+      type: 'add',
+      ts: 5,
+      item: 'dev.1',
+      kind: 'step',
+      text: 'z',
+      stage: 'Development',
+    });
+    st = core.reduce(st, { type: 'doing', ts: 6, item: 'tests.1' });
+    expect(st.items.find((i: any) => i.id === 'tests.1').status).toBe('doing');
+    st = core.reduce(st, { type: 'done', ts: 7, item: 'tests.1', evidence: 'again' });
+    expect(core.staleItems(st)).toEqual([]);
+  });
+});

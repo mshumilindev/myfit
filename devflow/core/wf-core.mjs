@@ -344,8 +344,10 @@ export function reduce(state, event) {
       return next;
     case 'doing': {
       const item = findItem(next, event.item);
-      assertFrom(item, ['todo', 'doing', 'blocked'], event.type);
-      gateOrder(next, item, event);
+      // an outdated finished item goes back to "in progress" while it is proven again
+      const outdated = item.status === 'done' && staleItems(next).some((i) => i.id === item.id);
+      if (!outdated) assertFrom(item, ['todo', 'doing', 'blocked'], event.type);
+      if (item.status === 'todo') gateOrder(next, item, event);
       item.status = 'doing';
       delete next.boundary;
       return next;
