@@ -2,7 +2,7 @@ import Cocoa
 
 // devflow-widget-rev: 92
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 96
+let widgetRev = 97
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -669,7 +669,9 @@ final class WidgetView: NSView {
     var composerQuestionText = ""
     var field: NSTextField? = nil
     var shotOpen = false   // Design QA: while ~/.devflow/shot-on exists the panel stays expanded, so the self-shot shows the whole widget
-    var collapsed: Bool { !(hovering || pinned || composer || shotOpen) }
+    /// First load running (or failed with no data yet): the widget always shows the milestone loading window, never the small plaque.
+    var loadingNow: Bool { loadLock.lock(); defer { loadLock.unlock() }; return cur == nil && (!loadFirstDone || !loadFailed.isEmpty) }
+    var collapsed: Bool { !(hovering || pinned || composer || shotOpen || loadingNow) }
     var cur: Card? { snap.cards.isEmpty ? nil : snap.cards[min(cardIdx, snap.cards.count - 1)] }
     var selected: (String, String)? = nil   // task id, item id
     /// 0...1, a slow breathing cycle: the item in progress pulses so "something is running" is visible at a glance.
@@ -1352,17 +1354,9 @@ final class WidgetView: NSView {
     func renderCollapsed(_ w: CGFloat, _ draw: Bool) -> CGFloat {
         let p: CGFloat = 18
         guard let c = cur else {
-            loadLock.lock(); let st = loadStep; let bad = loadFailed; let first = loadFirstDone; loadLock.unlock()
-            if !bad.isEmpty {
-                text("Can\u{2019}t reach GitHub", p, 18, 13, true, 1, draw, c: tcolor("blocked"))
-                text("retrying", 0, 20, 11.5, false, 0.6, draw, right: w - p)
-            } else if !first {
-                text(loadSteps[min(st, 3)].0, p, 18, 13, true, 1, draw)
-                text("\(min(st, 3) + 1) of 4", 0, 20, 11.5, false, 0.6, draw, right: w - p)
-            } else {
-                text("Ready", p, 18, 13, true, 1, draw, c: tcolor("done"))
-                text("no active task", 0, 20, 11.5, false, 0.6, draw, right: w - p)
-            }
+            // Loading and failed-load states never reach here: `collapsed` is false while loadingNow (milestone window only).
+            text("Ready", p, 18, 13, true, 1, draw, c: tcolor("done"))
+            text("no active task", 0, 20, 11.5, false, 0.6, draw, right: w - p)
             return 58
         }
         let blocked = c.items.filter { $0.status == "blocked" }.count
@@ -1468,7 +1462,6 @@ final class WidgetView: NSView {
         var y: CGFloat = 20
         y = renderHeader(w, y, draw)
         // while the first load runs (or failed) there is nothing to switch between: no tabs, no counters, no footer buttons
-        loadLock.lock(); let loadingNow = cur == nil && (!loadFirstDone || !loadFailed.isEmpty); loadLock.unlock()
         if loadingNow { y = renderLoading(w, y, draw); return y + 20 }
         y = renderSwitcher(w, y, draw)
         y = renderTabs(w, y, draw)
