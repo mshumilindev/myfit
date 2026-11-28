@@ -463,6 +463,17 @@ function publishInBackground(cmd) {
 
 /** Downstream stages every task must show from the start until it is fully closed (never vanish from the progress). */
 export const PIPELINE_SEED = [
+  [
+    'design-qa.1',
+    'Design QA',
+    'Pixel run: screenshot every screen of the real build and diff it against the approved design',
+  ],
+  ['design-qa.2', 'Design QA', 'Fix every difference, then repeat the pixel run until zero diffs'],
+  [
+    'design-qa.3',
+    'Design QA',
+    'Independent verifier (not the author) confirms the build matches the designs 100%',
+  ],
   ['tests.1', 'Tests', 'Run the affected tests green on the final code'],
   ['gate.1', 'Quality gate', 'ESLint (0 errors)'],
   ['gate.2', 'Quality gate', 'Prettier format:check'],

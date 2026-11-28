@@ -253,6 +253,7 @@ const CPD_INFO =
 const STAGES = [
   'Spike',
   'Design',
+  'Design QA',
   'Risk',
   'Plan',
   'Development',
@@ -1131,6 +1132,8 @@ const PENDING = {};
 const STAGE_PURPOSE = {
   Spike: 'Research: find out what exists and decide the approach.',
   Design: 'Design: real screens approved before code.',
+  'Design QA':
+    'Design QA: pixel screenshots of the real build vs the designs, looped until an independent verifier says 100%.',
   Risk: 'Risk: where the change can break and how it is detected.',
   Plan: 'Plan: the detailed plan the code follows.',
   Development: 'Build: the actual change.',

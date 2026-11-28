@@ -162,6 +162,7 @@ const STATUSES = ['todo', 'doing', 'done', 'blocked', 'skipped'];
 export const STAGE_CANON = [
   'Spike',
   'Design',
+  'Design QA',
   'Risk',
   'Plan',
   'Development',
@@ -201,6 +202,7 @@ export function guessStage(i) {
     gate: 'Quality gate',
     spike: 'Spike',
     design: 'Design',
+    'design-qa': 'Design QA',
     risk: 'Risk',
     plan: 'Plan',
     legal: 'Legal',

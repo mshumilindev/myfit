@@ -16,6 +16,8 @@ describe('wf seeds the downstream stages (SPO-639 S.4)', () => {
       PIPELINE_SEED.map((s: string[]) => s[0]),
     );
     expect([...new Set(items.map((i: { stage: string }) => i.stage))]).toEqual([
+      // owner rule 28.11.2026: a Design QA pixel loop is seeded for every task
+      'Design QA',
       'Tests',
       'Quality gate',
       'CI',
