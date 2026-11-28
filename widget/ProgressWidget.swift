@@ -2,7 +2,7 @@ import Cocoa
 
 // devflow-widget-rev: 92
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 73
+let widgetRev = 74
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -222,6 +222,7 @@ let loadLock = NSLock()
 var loadStep = 0            // 0 fetch the branch, 1 read tasks, 2 check branches and CI, 3 ready
 var loadFailed = ""         // title of the step that failed; empty when all is well
 var loadFirstDone = false
+var lastNudge = 0.0   // watchdog: when the widget last woke the chat
 let loadSteps: [(String, String)] = [
     ("Fetching the wf-state branch", "git fetch origin \u{00B7} other chats"),
     ("Reading task state", "tasks and progress from the branch"),
@@ -2440,6 +2441,15 @@ final class App: NSObject {
         // Design QA: while ~/.devflow/shot-on exists, the panel writes its own picture to ~/.devflow/shots/widget.png every 3 s
         Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
             guard let me = self else { return }
+            // Unbypassable watchdog: an item is in progress but wf has not moved for 5 min => the widget itself wakes the bound chat
+            if let c = me.view.cur, !c.doingList.isEmpty, me.view.snap.lastMove > 0,
+               !FileManager.default.fileExists(atPath: NSHomeDirectory() + "/.devflow/no-nudge") {
+                let nowMs = Date().timeIntervalSince1970 * 1000
+                if nowMs - me.view.snap.lastMove >= 5 * 60000 && nowMs - lastNudge >= 5 * 60000 {
+                    lastNudge = nowMs
+                    me.view.sendToClaude("WATCHDOG (" + c.task + "): items are in progress but nothing moved for 5 minutes. Run node scripts/wf.mjs status, continue the in-progress item, prove it with wf done --evidence, then take the next one. Do not stop while items are doing/todo without a blocker.", "nudge")
+                }
+            }
             // Design QA probe: ~/.devflow/probe holds a harmless text; the widget sends it exactly like the Start button and reports what it saw
             let probe = NSHomeDirectory() + "/.devflow/probe"
             if let txt = try? String(contentsOfFile: probe, encoding: .utf8), !txt.isEmpty {
