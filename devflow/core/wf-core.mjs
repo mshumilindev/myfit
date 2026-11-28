@@ -702,7 +702,8 @@ function gateOrder(state, item, event) {
 }
 
 export function progress(state) {
-  const items = state.items.filter((i) => !isHidden(i));
+  // a locked (bud) item that is still waiting is not part of the progress until it unlocks (owner 29.11)
+  const items = state.items.filter((i) => !isHidden(i) && !isLockedNow(state.items, i));
   const total = items.length;
   // a skipped step is not needed for this task: it counts as finished
   const done = items.filter((i) => i.status === 'done' || (i.status === 'skipped' && i.na)).length;

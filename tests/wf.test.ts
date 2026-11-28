@@ -449,3 +449,19 @@ describe('wf report (SPO-643)', () => {
     expect(run(['report'], { dir: mkdtempSync(join(tmpdir(), 'wf-')) }).code).toBe(2);
   });
 });
+
+describe('progress ignores waiting locked (bud) items', () => {
+  it('a locked todo is not counted while other work is open; it counts once it unlocks', () => {
+    const mk = (id: string, status: string, locked = false) => ({
+      id,
+      text: id,
+      kind: 'step',
+      status,
+      ...(locked ? { locked: true } : {}),
+    });
+    const unlocked: any = { items: [mk('a', 'done'), mk('L.1', 'todo', true)] };
+    expect(progress(unlocked)).toMatchObject({ done: 1, total: 2, pct: 50 });
+    const open: any = { items: [mk('a', 'doing'), mk('L.1', 'todo', true)] };
+    expect(progress(open)).toMatchObject({ done: 0, total: 1, pct: 0 });
+  });
+});
