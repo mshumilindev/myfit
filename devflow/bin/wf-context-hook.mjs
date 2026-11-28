@@ -23,9 +23,11 @@ try {
     state &&
     isValidState(state) &&
     state.task &&
-    text.length > 12 &&
+    text.length > 4 &&
     text.length < 1500 &&
-    !/^(cpd|ok|ок|так|continue|<|this session is being continued)/i.test(text) &&
+    !/^(cpd|ok|ок|так|ні|ага|дякую|дяки|thanks|yes|no|continue)\W*$|^<|^this session is being continued/i.test(
+      text,
+    ) &&
     !state.items.some((i) => i.id.startsWith('R.') && i.text === label)
   ) {
     const n = state.items.filter((i) => i.id.startsWith('R.')).length + 1;

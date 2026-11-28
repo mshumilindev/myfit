@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 60
+// devflow-widget-rev: 61
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 60
+let widgetRev = 61
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -699,9 +699,6 @@ final class WidgetView: NSView {
                 y += 22
                 let sub = [c.branch, c.title].filter { !$0.isEmpty }.joined(separator: " \u{00B7} ")
                 if !sub.isEmpty { y += wrapped(sub, pad, y, w - 2 * pad, 11, 0.6, draw) + 6 }
-                let lp = "Load the Linear issue \(c.task) with the Linear tool and give me its title, status and full description, plus the open acceptance criteria. Read-only."
-                pill(copied == "lin:" + c.task ? "Copied \u{2713} paste in chat" : "Load from Linear", pad, y, active: copied == "lin:" + c.task, draw) { self.copyText(lp, "lin:" + c.task) }
-                y += 30
                 if !c.nextLabel.isEmpty {
                     text("NEXT STEP", pad, y, 10.5, true, 0.6, draw); y += 16
                     y += wrapped(c.nextLabel, pad, y, w - 2 * pad, 12, 0.95, draw) + 4

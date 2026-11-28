@@ -57,6 +57,11 @@
             "type": "command",
             "command": "node \"$CLAUDE_PROJECT_DIR/scripts/journal-hook.mjs\" PostToolUse || true",
             "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/wf-intake-hook.mjs\" || true",
+            "timeout": 8
           }
         ]
       },
@@ -87,6 +92,11 @@
             "type": "command",
             "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/stop-guards.sh\"",
             "timeout": 120
+          },
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/wf-intake-hook.mjs\" || true",
+            "timeout": 8
           },
           {
             "type": "command",
