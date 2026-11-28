@@ -1,6 +1,6 @@
 import Cocoa
 
-// devflow-widget-rev: 73
+// devflow-widget-rev: 74
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
 let widgetRev = 61
 func revOf(_ src: String) -> Int {
@@ -579,7 +579,10 @@ final class WidgetView: NSView {
         return chip(label, x, y, on: active, right: right, draw, action)
     }
     func chipWidth(_ label: String, _ count: String, _ size: CGFloat) -> CGFloat {
-        var cw: CGFloat = text(label, 0, 0, size, true, 1, false) + 24
+        let hasChev = label.hasSuffix("\u{2304}")
+        let base = hasChev ? String(label.dropLast(2)) : label
+        var cw: CGFloat = text(base, 0, 0, size, true, 1, false) + 24
+        if hasChev { cw += 6 + 8 }
         if !count.isEmpty { cw += 6 + text(count, 0, 0, size - 1, true, 1, false) }
         return cw
     }
@@ -618,7 +621,23 @@ final class WidgetView: NSView {
             }
             if let t = tint, !filled { fgc = t; fga = 1 }
             let ty = y + (h - size * 1.22) / 2
-            let lw = text(label, px + 12, ty, size, true, fga, true, c: fgc)
+            let hasChev = label.hasSuffix("\u{2304}")
+            let base = hasChev ? String(label.dropLast(2)) : label
+            let lw = text(base, px + 12, ty, size, true, fga, true, c: fgc)
+            if hasChev {
+                // Drawn chevron (the font glyph sits too low): 8x4.5, centred on the text's x-height.
+                let cxv = px + 12 + lw + 6
+                let cyv = y + h / 2 - 1
+                let cp = NSBezierPath()
+                cp.move(to: NSPoint(x: cxv, y: cyv - 1.5))
+                cp.line(to: NSPoint(x: cxv + 4, y: cyv + 2.5))
+                cp.line(to: NSPoint(x: cxv + 8, y: cyv - 1.5))
+                cp.lineWidth = 1.6
+                cp.lineCapStyle = .round
+                cp.lineJoinStyle = .round
+                fgc.withAlphaComponent(fga).setStroke()
+                cp.stroke()
+            }
             if !count.isEmpty { text(count, px + 12 + lw + 6, ty + 1, size - 1, true, fga * 0.7, true, c: fgc) }
             if let a = action { hits.append(Hit(rect: r, action: a)) }
         }
