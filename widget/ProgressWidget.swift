@@ -1,6 +1,6 @@
 import Cocoa
 
-// devflow-widget-rev: 68
+// devflow-widget-rev: 69
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
 let widgetRev = 61
 func revOf(_ src: String) -> Int {
@@ -751,16 +751,14 @@ final class WidgetView: NSView {
                     let cols = max(1, Int(floor((avail + gap) / (sq + gap))))
                     let gx = cols > 1 ? max(gap, (avail - CGFloat(cols) * sq) / CGFloat(cols - 1)) : gap
                     var bx = pad
+                    var pulsing: [NSRect] = []
                     for it in its {
                         if bx + sq > w - pad + 0.5 { bx = pad; y += sq + gx }
                         let r = NSRect(x: bx, y: y, width: sq, height: sq)
                         if draw {
                             if it.status == "doing" {
-                                // Pulsing: a bright core that breathes plus an expanding halo.
-                                let k = pulse
-                                color("doing").withAlphaComponent(0.25 * (1 - k)).setFill()
-                                NSBezierPath(roundedRect: r.insetBy(dx: -3 * k - 1, dy: -3 * k - 1), xRadius: 5, yRadius: 5).fill()
-                                NSColor(calibratedRed: 0.36 + 0.16 * k, green: 0.66 + 0.14 * k, blue: 1, alpha: 0.7 + 0.3 * k).setFill()
+                                pulsing.append(r)
+                                color("doing").setFill()
                             } else { colorOf(it).setFill() }
                             NSBezierPath(roundedRect: r, xRadius: 3, yRadius: 3).fill()
                             if let s = selected, s.0 == c.task, s.1 == it.id {
@@ -775,6 +773,16 @@ final class WidgetView: NSView {
                             })
                         }
                         bx += sq + gx
+                    }
+                    // Pulse is drawn last so its halo and bright core sit above every neighbouring status colour.
+                    if draw {
+                        let k = pulse
+                        for r in pulsing {
+                            color("doing").withAlphaComponent(0.30 * (1 - k)).setFill()
+                            NSBezierPath(roundedRect: r.insetBy(dx: -3.5 * k - 1, dy: -3.5 * k - 1), xRadius: 5, yRadius: 5).fill()
+                            NSColor(calibratedRed: 0.36 + 0.16 * k, green: 0.66 + 0.14 * k, blue: 1, alpha: 0.75 + 0.25 * k).setFill()
+                            NSBezierPath(roundedRect: r, xRadius: 3, yRadius: 3).fill()
+                        }
                     }
                     y += sq + gx + 6
                 }
