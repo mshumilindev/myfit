@@ -56,14 +56,22 @@ function push(snapshot) {
   const widgetSrc = join(ROOT, 'devflow', 'native', 'ProgressWidget.swift');
   if (existsSync(widgetSrc)) {
     const body = readFileSync(widgetSrc);
-    const srcBlob = git(['hash-object', '-w', '--stdin'], { input: body.toString('utf8') });
-    const verBlob = git(['hash-object', '-w', '--stdin'], {
-      input: `${createHash('sha256').update(body).digest('hex')}\n`,
-    });
-    git(['update-index', '--add', '--cacheinfo', `100644,${srcBlob},widget/ProgressWidget.swift`], {
-      env,
-    });
-    git(['update-index', '--add', '--cacheinfo', `100644,${verBlob},widget/VERSION`], { env });
+    const revOf = (t) => Number(/devflow-widget-rev: (\d+)/.exec(t)?.[1] ?? 0);
+    // Never roll the widget back: a checkout with an older build keeps what the branch already has.
+    const remoteSrc = parent ? git(['show', `${parent}:widget/ProgressWidget.swift`]) : '';
+    if (revOf(remoteSrc) <= revOf(body.toString('utf8'))) {
+      const srcBlob = git(['hash-object', '-w', '--stdin'], { input: body.toString('utf8') });
+      const verBlob = git(['hash-object', '-w', '--stdin'], {
+        input: `${createHash('sha256').update(body).digest('hex')}\n`,
+      });
+      git(
+        ['update-index', '--add', '--cacheinfo', `100644,${srcBlob},widget/ProgressWidget.swift`],
+        {
+          env,
+        },
+      );
+      git(['update-index', '--add', '--cacheinfo', `100644,${verBlob},widget/VERSION`], { env });
+    }
   }
   const tree = git(['write-tree'], { env });
   const message = `wf-state ${snapshot.tasks[0]?.task ?? 'idle'} ${snapshot.tasks[0]?.pct ?? 0}%`;

@@ -1,5 +1,13 @@
 import Cocoa
 
+// devflow-widget-rev: 46
+// Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
+let widgetRev = 46
+func revOf(_ src: String) -> Int {
+    guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
+    return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
+}
+
 struct Item { let id: String; let text: String; let status: String; let why: String; let evidence: String; let stage: String; let stale: Bool }
 struct Card { let task: String; let pct: Int; let done: Int; let total: Int; let eta: String; let now: String; let items: [Item]; let at: Double; let source: String; let branch: String; var title = "" }
 struct Branch { let name: String; let kind: String; let ahead: Int; let subject: String; let date: String }
@@ -168,6 +176,7 @@ func checkForUpdate() {
     updateStatus = "updating to \(latest.prefix(7))\u{2026}"
     let source = git(["show", "refs/remotes/origin/wf-state:widget/ProgressWidget.swift"])
     if source.isEmpty { return }
+    if revOf(source) < widgetRev { failedVersion = latest; updateStatus = "up to date"; return }
     try? FileManager.default.createDirectory(atPath: widgetDir, withIntermediateDirectories: true)
     let srcPath = widgetDir + "/ProgressWidget.swift"
     let binNew = widgetDir + "/ProgressWidget.new"
