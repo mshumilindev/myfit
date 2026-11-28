@@ -568,11 +568,14 @@ export function buildSnapshot({
     /* config is optional */
   }
   // The project's name always; its logo only when the config names a file that exists (the publisher ships it).
-  const logoFile = typeof cfg.logo === 'string' && cfg.logo ? cfg.logo : '';
-  const hasLogo = logoFile && existsSync(join(root, logoFile));
+  const logoOf = (key) => {
+    const f = typeof cfg[key] === 'string' && cfg[key] ? cfg[key] : '';
+    return f && existsSync(join(root, f)) ? `logo/${basename(f)}` : '';
+  };
   const project = {
     name: String(cfg.brand ?? basename(root)),
-    logo: hasLogo ? `logo/${basename(logoFile)}` : '',
+    logo: logoOf('logo'),
+    logoLight: logoOf('logoLight'),
   };
   return {
     source: label,

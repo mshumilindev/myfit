@@ -243,10 +243,11 @@ describe('nextStepOf (SPO-639 T.1)', () => {
 });
 
 describe('project identity in the snapshot', () => {
-  it('names the project and has no logo unless the config names an existing file', () => {
+  it('names the project and carries the wordmark files the config names', () => {
     const snap = buildSnapshot({ root: process.cwd(), label: 'test' });
     expect(typeof snap.project.name).toBe('string');
     expect(snap.project.name.length).toBeGreaterThan(0);
-    expect(snap.project.logo).toBe('');
+    expect(snap.project.logo).toMatch(/^logo\/.+\.png$/);
+    expect(snap.project.logoLight).toMatch(/^logo\/.+\.png$/);
   }, 60000);
 });

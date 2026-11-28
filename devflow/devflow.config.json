@@ -18,5 +18,6 @@
   },
   "dashboardUrl": "http://localhost:5175",
   "stallMinutes": 15,
-  "logo": ""
+  "logo": "brand/widget/spotter-wordmark-dark.png",
+  "logoLight": "brand/widget/spotter-wordmark-light.png"
 }

@@ -53,10 +53,10 @@ function push(snapshot) {
   const blob = git(['hash-object', '-w', '--stdin'], { input: `${JSON.stringify(snapshot)}\n` });
   git(['update-index', '--add', '--cacheinfo', `100644,${blob},${path}`], { env });
   // The project's logo (only when the config names one) travels on the branch so the widget never reads the project folder.
-  const logoRel = snapshot.project?.logo;
-  if (logoRel) {
-    const logoSrc = join(ROOT, String(CONFIG.logo ?? ''));
-    if (existsSync(logoSrc) && statSync(logoSrc).size <= 400000) {
+  for (const key of ['logo', 'logoLight']) {
+    const logoRel = snapshot.project?.[key];
+    const logoSrc = join(ROOT, String(CONFIG[key] ?? ''));
+    if (logoRel && existsSync(logoSrc) && statSync(logoSrc).size <= 400000) {
       const lb = git(['hash-object', '-w', logoSrc]);
       git(['update-index', '--add', '--cacheinfo', `100644,${lb},${logoRel}`], { env });
     }
