@@ -430,6 +430,7 @@ export function collect({ root, stateDir, git, gh, linear = {}, now = Date.now()
   return {
     v: SNAPSHOT_V,
     generatedAt: now,
+    repo: REPO ?? '',
     tasks,
     readyBranches: [...ready.keys()].sort(),
     ci: gh ? ciRuns(gh) : [],

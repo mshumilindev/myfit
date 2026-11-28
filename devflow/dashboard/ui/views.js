@@ -686,7 +686,20 @@ export function taskView(t, tab, selectTab, snap) {
             { class: 'pill ' + (t.source === 'ready' ? 'p' : 'w') },
             t.source === 'ready' ? 'waiting for cpd' : 'in work',
           ),
-          t.branch ? h('span', { class: 't-mono' }, t.branch) : null,
+          t.branch
+            ? snap.repo
+              ? h(
+                  'a',
+                  {
+                    class: 't-mono',
+                    href: `https://github.com/${snap.repo}/tree/${t.branch}`,
+                    target: '_blank',
+                    rel: 'noreferrer',
+                  },
+                  `${t.branch} \u2197`,
+                )
+              : h('span', { class: 't-mono' }, t.branch)
+            : null,
         ),
       ),
     ),

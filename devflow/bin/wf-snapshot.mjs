@@ -370,6 +370,10 @@ export function buildSnapshot({
   );
   for (const t of tasks) t.branch = cur0;
   let dashboardUrl = '';
+  const m = /github\.com[:/]([^/]+\/[^/.\s]+)/.exec(
+    git(root, ['config', '--get', 'remote.origin.url']),
+  );
+  const repo = m ? m[1] : '';
   try {
     dashboardUrl =
       JSON.parse(readFileSync(join(root, 'devflow', 'devflow.config.json'), 'utf8')).dashboardUrl ??
@@ -385,6 +389,7 @@ export function buildSnapshot({
     prompts: promptsOf(tasks, branches),
     pipeline: pipelineOf(root),
     dashboardUrl,
+    repo,
   };
 }
 
