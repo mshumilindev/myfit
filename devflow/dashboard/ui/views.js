@@ -13,6 +13,7 @@ export const TABS = [
   ['rules', 'Rules & DoD'],
   ['linearsync', 'Linear sync'],
   ['release', 'Release'],
+  ['setup', 'Setup'],
 ];
 
 const kpi = (label, value, note) =>
@@ -432,6 +433,56 @@ function rules(snap) {
   ];
 }
 
+function setup(snap) {
+  const s = snap.setup ?? {};
+  const row = (label, value, ok, how) =>
+    h(
+      'div',
+      { class: 'row', style: 'grid-template-columns:150px minmax(0,1fr) 70px minmax(0,1.4fr)' },
+      h('span', null, label),
+      h('span', { class: 't-mono' }, value || 'not set'),
+      h('span', { class: 'pill ' + (ok ? 'p' : 'w') }, ok ? 'ok' : 'todo'),
+      h('span', { class: 't-mono' }, how),
+    );
+  return [
+    card(
+      'Setup',
+      'read-only: change a value with the command shown',
+      h(
+        'div',
+        { class: 'tbl' },
+        row('Project name', s.project, Boolean(s.project), 'devflow.config.json: brand'),
+        row('Repository', s.repo, Boolean(s.repo), 'devflow init'),
+        row(
+          'State branch',
+          s.stateBranch,
+          Boolean(s.stateBranch),
+          'devflow.config.json: publish.branch',
+        ),
+        row(
+          'Pipeline workflows',
+          (s.workflows ?? []).join(', '),
+          (s.workflows ?? []).length > 0,
+          'devflow.config.json: pipeline',
+        ),
+        row(
+          'Linear key',
+          s.linearKey ? 'present (hidden)' : '',
+          s.linearKey,
+          'export LINEAR_API_KEY=... (local only)',
+        ),
+        row(
+          'Widget installed',
+          s.widget ? 'yes' : '',
+          s.widget,
+          'bash devflow/native/install-widget.sh',
+        ),
+        row('Health check', '', true, 'devflow doctor'),
+      ),
+    ),
+  ];
+}
+
 function runs(t) {
   const c = t.capture;
   const tools = Object.entries(c.byTool).sort((a, b) => b[1] - a[1]);
@@ -667,9 +718,11 @@ export function taskView(t, tab, selectTab, snap) {
                       ? release(snap, t)
                       : tab === 'risks'
                         ? risks(t)
-                        : tab === 'rules'
-                          ? rules(snap)
-                          : [card(PENDING[tab][0], 'not collected yet', note(PENDING[tab][1]))];
+                        : tab === 'setup'
+                          ? setup(snap)
+                          : tab === 'rules'
+                            ? rules(snap)
+                            : [card(PENDING[tab][0], 'not collected yet', note(PENDING[tab][1]))];
   return [
     h(
       'div',

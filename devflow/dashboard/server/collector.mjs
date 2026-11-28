@@ -237,6 +237,22 @@ export function risksOf(root, id) {
   return sum;
 }
 
+/**
+ * First-run overview for the Setup tab. Read-only on purpose: it reports what is configured and which command
+ * changes it. Never returns the Linear key, only whether one is present.
+ */
+export function setupOf(env = process.env, exists = existsSync, home = env.HOME ?? '') {
+  return {
+    project: String(CONFIG.brand ?? ''),
+    repo: String(CONFIG.repo ?? ''),
+    stateBranch: String(CONFIG.publish?.branch ?? ''),
+    dashboardUrl: String(CONFIG.dashboardUrl ?? ''),
+    linearKey: Boolean(env.LINEAR_API_KEY),
+    widget: exists(join(home, 'Applications', 'Progress Widget.app')),
+    workflows: ['ci.yml', 'deploy-hosting.yml'],
+  };
+}
+
 /** Rule files in .claude/rules (names only). @param {string} root */
 export function rulesOf(root) {
   try {
@@ -440,6 +456,7 @@ export function collect({ root, stateDir, git, gh, linear = {}, now = Date.now()
       deployed: [...closed].sort(),
     },
     rules: rulesOf(root),
+    setup: setupOf(),
   };
 }
 

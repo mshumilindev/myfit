@@ -595,3 +595,18 @@ describe('published tasks from other sessions', () => {
     expect(t.branch).toBe('work/SPO-639-x');
   });
 });
+
+describe('Setup tab (SPO-639 O.3)', () => {
+  it('reports presence of the Linear key without leaking it, and the widget install', async () => {
+    const { setupOf } = await import('../devflow/dashboard/server/collector.mjs');
+    const s = setupOf(
+      { LINEAR_API_KEY: 'lin_api_secret_value', HOME: '/h' },
+      (p: string) => p === '/h/Applications/Progress Widget.app',
+      '/h',
+    );
+    expect(s.linearKey).toBe(true);
+    expect(s.widget).toBe(true);
+    expect(JSON.stringify(s)).not.toContain('lin_api_secret_value');
+    expect(setupOf({}, () => false, '/h').linearKey).toBe(false);
+  });
+});

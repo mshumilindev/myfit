@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /** SPO-639 (W17 B2): starts the Dev Console on 127.0.0.1:5174 (strict port; never falls back to another one). */
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { collect, readDoc, validateSnapshot } from './collector.mjs';
@@ -94,3 +94,17 @@ server.on('error', (e) => {
 });
 server.listen(PORT, '127.0.0.1', () => console.log(`[dev-dashboard] http://127.0.0.1:${PORT}`));
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => server.close(() => process.exit(0)));
+
+// A new build must not need a manual restart: when a server file changes the process exits, and the widget
+// starts the fresh one on the next Dashboard click.
+const startedAt = Date.now();
+const newest = () => {
+  try {
+    return Math.max(...readdirSync(HERE).map((f) => statSync(join(HERE, f)).mtimeMs));
+  } catch {
+    return 0;
+  }
+};
+setInterval(() => {
+  if (newest() > startedAt) server.close(() => process.exit(0));
+}, 5000).unref();

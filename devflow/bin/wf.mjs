@@ -12,6 +12,7 @@
  *   node scripts/wf.mjs skip <item> --reason "why it was skipped"   (shown on hover in the band)
  *   node scripts/wf.mjs block <item> --needs design|cpd|access|legal|irreversible [--reason "…"]
  *   node scripts/wf.mjs unblock <item>
+ *   node scripts/wf.mjs unskip <item>        a skipped item that is needed again becomes todo
  *   node scripts/wf.mjs heartbeat
  *   node scripts/wf.mjs status
  *   node scripts/wf.mjs report [--at 02:15]   markdown for the Linear progress comment
@@ -132,6 +133,7 @@ export function buildEvent(cmd, { positional, flags }, now = Date.now()) {
       };
     case 'doing':
     case 'unblock':
+    case 'unskip':
       return { type: cmd, ts: now, item: first };
     case 'done':
       return {

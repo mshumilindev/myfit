@@ -1,0 +1,46 @@
+name: Widget gate
+
+# SPO-639 G.1: compiles the widget build published on the wf-state branch. A build that does not compile is
+# marked with widget/GATE-FAIL (its VERSION); the widget on the Mac skips a build marked this way.
+# The default branch runs it, so the workflow needs no file on wf-state.
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  compile:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: wf-state
+          fetch-depth: 1
+      - name: Compile the published widget
+        id: build
+        run: |
+          if [ ! -f widget/ProgressWidget.swift ]; then echo "result=skip" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if swiftc -O widget/ProgressWidget.swift -o "$RUNNER_TEMP/widget"; then
+            echo "result=ok" >> "$GITHUB_OUTPUT"
+          else
+            echo "result=fail" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Record the verdict on wf-state
+        if: steps.build.outputs.result != 'skip'
+        run: |
+          version="$(tr -d '[:space:]' < widget/VERSION)"
+          if [ "${{ steps.build.outputs.result }}" = "fail" ]; then
+            printf '%s\n' "$version" > widget/GATE-FAIL
+          else
+            rm -f widget/GATE-FAIL
+          fi
+          git add -A widget
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name wf-gate
+          git config user.email wf-gate@localhost
+          git commit -q -m "widget gate: ${{ steps.build.outputs.result }} $version"
+          git push origin HEAD:wf-state

@@ -14,6 +14,7 @@ const EVENT_TYPES = [
   'done',
   'block',
   'unblock',
+  'unskip',
   'skip',
   'also',
   'switch',
@@ -38,7 +39,7 @@ export function validateEvent(event) {
   if (event.type === 'block' && !NEEDS.includes(event.needs))
     throw new Error('block needs a valid category');
   if (
-    ['add', 'doing', 'done', 'block', 'unblock', 'skip'].includes(event.type) &&
+    ['add', 'doing', 'done', 'block', 'unblock', 'unskip', 'skip'].includes(event.type) &&
     !ID_RE.test(event.item ?? '')
   ) {
     throw new Error(`${event.type} needs an item id (A-Z a-z 0-9 . _ -, up to 40 chars)`);
@@ -182,6 +183,13 @@ export function reduce(state, event) {
       assertFrom(item, ['blocked'], event.type);
       item.status = 'todo';
       delete item.needs;
+      delete item.reason;
+      return next;
+    }
+    case 'unskip': {
+      const item = findItem(next, event.item);
+      assertFrom(item, ['skipped'], event.type);
+      item.status = 'todo';
       delete item.reason;
       return next;
     }
