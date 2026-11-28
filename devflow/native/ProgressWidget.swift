@@ -2,7 +2,7 @@ import Cocoa
 
 // devflow-widget-rev: 92
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 63
+let widgetRev = 64
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -733,7 +733,7 @@ final class WidgetView: NSView {
             var fgc: NSColor = ink()
             var fga: CGFloat = 0.72
             if filled {
-                accent().setFill()
+                (tint ?? accent()).setFill()
                 path.fill()
                 fgc = NSColor.white
                 fga = 1
@@ -2396,6 +2396,15 @@ final class App: NSObject {
         panel.contentView = view
         view.onChange = { [weak self] in self?.place() }
         view.onRefresh = { [weak self] in self?.refresh() }
+        // Design QA: while ~/.devflow/shot-on exists, the panel writes its own picture to ~/.devflow/shots/widget.png every 3 s
+        Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
+            guard let v = self?.view, FileManager.default.fileExists(atPath: NSHomeDirectory() + "/.devflow/shot-on"),
+                  let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return }
+            v.cacheDisplay(in: v.bounds, to: rep)
+            let dir = NSHomeDirectory() + "/.devflow/shots"
+            try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+            if let d = rep.representation(using: .png, properties: [:]) { try? d.write(to: URL(fileURLWithPath: dir + "/widget.png")) }
+        }
         for name in [NSWorkspace.didActivateApplicationNotification, NSWorkspace.activeSpaceDidChangeNotification] {
             NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(frontChanged), name: name, object: nil)
         }
