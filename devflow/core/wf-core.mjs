@@ -181,6 +181,7 @@ export function guessStage(i) {
   return 'Development';
 }
 
+const CPD_BASES = new Set(['CI', 'Deploy test', 'Deploy prod']);
 const DOWNSTREAM_BASES = new Set(['Tests', 'CI', 'Deploy test', 'Deploy prod']);
 /**
  * Downstream items (tests, CI, deploys) finished before a later non-downstream item was added no longer cover the whole
@@ -355,6 +356,11 @@ export function reduce(state, event) {
     case 'done': {
       const item = findItem(next, event.item);
       // done -> done is a re-run: a downstream item that went outdated is proven again with fresh evidence
+      // CI and deploy items are proven only by a real run through `cpd`, never by a local re-run of unit tests
+      if (item.status === 'done' && CPD_BASES.has(stageBaseOf(guessStage(item))))
+        throw new Error(
+          `${item.id}: outdated ${stageBaseOf(guessStage(item))} item is proven again only by a real cpd run`,
+        );
       assertFrom(item, ['todo', 'doing', 'done'], event.type);
       if (item.status === 'todo') gateOrder(next, item, event);
       if (item.verify && event.verdict !== 'PASS') {

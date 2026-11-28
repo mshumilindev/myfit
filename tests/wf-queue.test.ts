@@ -268,3 +268,23 @@ describe('doing on an outdated item', () => {
     expect(core.staleItems(st)).toEqual([]);
   });
 });
+
+describe('CI and deploy items are not re-closed locally', () => {
+  it('done on a finished CI item is refused (only a real cpd run proves it)', async () => {
+    const core = await import('../devflow/core/wf-core.mjs');
+    let st: any = core.emptyState();
+    st = core.reduce(st, { type: 'start', ts: 1, task: 'T-1', title: 't' });
+    st = core.reduce(st, {
+      type: 'add',
+      ts: 2,
+      item: 'ci.1',
+      kind: 'step',
+      text: 'x',
+      stage: 'CI',
+    });
+    st = core.reduce(st, { type: 'done', ts: 3, item: 'ci.1', evidence: 'run 1' });
+    expect(() =>
+      core.reduce(st, { type: 'done', ts: 4, item: 'ci.1', evidence: 'unit tests' }),
+    ).toThrow(/cpd/);
+  });
+});
