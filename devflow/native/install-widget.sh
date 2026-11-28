@@ -24,6 +24,19 @@ if [ ! -d "$STATE/.git" ]; then
   git clone --quiet --depth 1 --single-branch --branch wf-state "https://github.com/$REPO" "$STATE" || echo "warning: clone of wf-state failed (no GitHub access yet?)"
 fi
 swiftc -O "$SRC" -o "$APP/Contents/MacOS/ProgressWidget"
+# One stable code identity: every rebuild is signed with the same certificate, so macOS keeps the folder permission you gave once.
+IDENT="Devflow Widget"
+KC="$HOME/Library/Keychains/login.keychain-db"
+if ! security find-certificate -c "$IDENT" >/dev/null 2>&1; then
+  T="$(mktemp -d)"
+  printf '[req]\ndistinguished_name=dn\nx509_extensions=ext\nprompt=no\n[dn]\nCN=%s\n[ext]\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=critical,codeSigning\nbasicConstraints=critical,CA:false\n' "$IDENT" > "$T/o.cnf"
+  if openssl req -x509 -newkey rsa:2048 -nodes -keyout "$T/k.pem" -out "$T/c.pem" -days 3650 -config "$T/o.cnf" >/dev/null 2>&1 \
+    && openssl pkcs12 -export -inkey "$T/k.pem" -in "$T/c.pem" -out "$T/i.p12" -passout pass:devflow >/dev/null 2>&1 \
+    && security import "$T/i.p12" -k "$KC" -P devflow -A >/dev/null 2>&1; then echo "Created signing identity '$IDENT'."
+  else echo "! Could not create the signing identity; falling back to ad-hoc (macOS may ask for folder access again after updates)." >&2; fi
+  rm -rf "$T"
+fi
+if security find-certificate -c "$IDENT" >/dev/null 2>&1; then SIGN="$IDENT"; else SIGN="-"; fi
 if [ -n "${CLAUDE_PROJECT_DIR:-}" ]; then echo "$CLAUDE_PROJECT_DIR" > "$HOME/.devflow/project-dir"; fi
 mkdir -p "$HOME/.devflow/widget"
 shasum -a 256 "$SRC" | cut -d' ' -f1 > "$HOME/.devflow/widget/installed-version"
@@ -38,6 +51,7 @@ cat > "$APP/Contents/Info.plist" <<'PL'
 <key>LSUIElement</key><true/>
 </dict></plist>
 PL
+codesign -f -s "$SIGN" -i dev.devflow.progresswidget "$APP" || echo "! codesign failed" >&2
 LA="$HOME/Library/LaunchAgents/dev.devflow.progresswidget.plist"
 cat > "$LA" <<PL
 <?xml version="1.0" encoding="UTF-8"?>
