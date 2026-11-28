@@ -9,7 +9,7 @@ func revOf(_ src: String) -> Int {
 }
 
 struct Item { let id: String; let text: String; let status: String; let why: String; let evidence: String; let stage: String; let stale: Bool; var about = ""; var from = ""; var cid = ""; var na = false }
-struct Card { let task: String; let pct: Int; let done: Int; let total: Int; let eta: String; let now: String; let items: [Item]; let at: Double; let source: String; let branch: String; var title = ""; var blurb = ""; var nextKind = ""; var nextLabel = ""; var nextPrompt = "" }
+struct Card { let task: String; let pct: Int; let done: Int; let total: Int; let eta: String; let now: String; let items: [Item]; let at: Double; let source: String; let branch: String; var title = ""; var blurb = ""; var nextKind = ""; var nextLabel = ""; var nextPrompt = ""; var nextNote = "" }
 struct Branch { let name: String; let kind: String; let ahead: Int; let subject: String; let date: String; var blurb = "" }
 struct Stage { let stage: String; let state: String; let detail: String; let url: String }
 struct Prompt { let label: String; let text: String }
@@ -230,7 +230,7 @@ func loadSnapshot() -> Snapshot {
             }
             snap.cards.append(Card(task: str(t["task"]), pct: num(t["pct"]), done: num(t["done"]), total: num(t["total"]),
                                    eta: str(t["eta"]), now: str(t["now"]), items: items, at: at, source: src, branch: str(t["branch"]), title: str(t["title"]), blurb: str(t["summary"]),
-                                   nextKind: str((t["next"] as? [String: Any])?["kind"]), nextLabel: str((t["next"] as? [String: Any])?["label"]), nextPrompt: str((t["next"] as? [String: Any])?["prompt"])))
+                                   nextKind: str((t["next"] as? [String: Any])?["kind"]), nextLabel: str((t["next"] as? [String: Any])?["label"]), nextPrompt: str((t["next"] as? [String: Any])?["prompt"]), nextNote: str((t["next"] as? [String: Any])?["note"])))
         }
         for b in (o["branches"] as? [[String: Any]]) ?? [] {
             let br = Branch(name: str(b["name"]), kind: str(b["kind"]), ahead: num(b["ahead"]), subject: str(b["subject"]), date: str(b["date"]), blurb: str(b["summary"]))
@@ -1368,7 +1368,9 @@ final class WidgetView: NSView {
             let bw: CGFloat = showBtn ? chipWidth(nlabel, "", 12) : 0
             let tw = w - 2 * pad - 36 - bw - (showBtn ? 14 : 0)
             let th = wrapped(c.nextLabel, 0, 0, tw, 14, 1, false, bold: true)
-            let innerH: CGFloat = max(13 + 4 + th, 32)
+            // live one-line note: what the chat is doing inside this step right now
+            let tn: CGFloat = c.nextNote.isEmpty ? 0 : wrapped(c.nextNote, 0, 0, tw, 12, 0.7, false)
+            let innerH: CGFloat = max(13 + 4 + th + (tn > 0 ? 6 + tn : 0), 32)
             let nh: CGFloat = 32 + innerH
             if draw {
                 let r = NSRect(x: pad, y: y, width: w - 2 * pad, height: nh)
@@ -1382,6 +1384,7 @@ final class WidgetView: NSView {
                 let cy: CGFloat = y + 16 + (ch - (17 + th)) / 2
                 caps(c.nextKind == "doing" ? "IN PROGRESS" : "NEXT STEP", pad + 18, cy, 10.5, 0.1, 1, true, c: nextCap())
                 _ = wrapped(c.nextLabel, pad + 18, cy + 17, tw, 14, 1, true, bold: true)
+                if tn > 0 { _ = wrapped(c.nextNote, pad + 18, cy + 17 + th + 6, tw, 12, 0.7, true) }
                 if showBtn {
                     chip(nlabel, 0, y + (nh - 32) / 2, filled: true, h: 32, right: w - pad - 18, true) {
                         if nkind == "cpd" { self.runCpd() } else { self.copyText(nprompt, nkey) }
