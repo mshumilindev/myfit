@@ -285,6 +285,8 @@ export function summarize(
         stage: clip(stageOf(i), 40),
         label: clipDots(`${i.id} ${i.text ?? ''}`, 120),
         note: clip(i.note ?? '', 160),
+        pct: typeof i.pct === 'number' ? i.pct : -1,
+        noteAt: Number(i.noteAt ?? 0),
       })),
     // open questions for the owner (answered ones stay for the session, newest last, capped)
     questions: questions.slice(-12).map((q) => ({

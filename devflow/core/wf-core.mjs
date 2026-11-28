@@ -479,6 +479,9 @@ export function reduce(state, event) {
       if (t) item.note = t;
       else delete item.note;
       item.noteAt = event.ts;
+      // live progress of this one step, reported by the chat (0-100); the In progress card bar follows it
+      if (event.pct !== undefined)
+        item.pct = Math.max(0, Math.min(100, Math.round(Number(event.pct) || 0)));
       return next;
     }
     case 'lock': {

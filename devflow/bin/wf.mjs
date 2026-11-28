@@ -214,7 +214,15 @@ export function buildEvent(cmd, { positional, flags }, now = Date.now()) {
         reason: typeof flags.reason === 'string' ? flags.reason : rest.join(' '),
       };
     case 'note':
-      return { type: cmd, ts: now, item: first, text: rest.join(' ') };
+      return {
+        type: cmd,
+        ts: now,
+        item: first,
+        text: rest.join(' '),
+        ...(flags.pct !== undefined && !Number.isNaN(Number(flags.pct))
+          ? { pct: Number(flags.pct) }
+          : {}),
+      };
     case 'need':
     case 'lock':
     case 'unlock':
