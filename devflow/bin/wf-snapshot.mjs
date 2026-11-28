@@ -138,6 +138,76 @@ export function staleIds(items, events) {
   return out;
 }
 
+const STAGE_ORDER = [
+  'Spike',
+  'Design',
+  'Risk',
+  'Plan',
+  'Development',
+  'Legal',
+  'Tests',
+  'CI',
+  'Deploy test',
+  'Deploy prod',
+];
+const NEEDS_CPD = new Set(['CI', 'Deploy test', 'Deploy prod']);
+
+/**
+ * The one next step of a task, in stage order, plus the prompt that makes Claude do it.
+ * Work first (anything open before CI/Deploy), then `cpd` (the owner's word), then owner-blocked steps, then wrap-up.
+ * @param {string} task @param {any[]} items @param {Set<string>} stale
+ */
+export function nextStepOf(task, items, stale) {
+  const open = (i) =>
+    i.status === 'todo' || i.status === 'doing' || (i.status === 'done' && stale.has(i.id));
+  const stages = [...STAGE_ORDER];
+  for (const i of items) if (!stages.includes(stageOf(i))) stages.push(stageOf(i));
+  for (const st of stages) {
+    const its = items.filter((i) => stageOf(i) === st);
+    const cand = [
+      ...its.filter((i) => i.status === 'doing'),
+      ...its.filter((i) => i.status !== 'doing' && open(i)),
+    ];
+    const cpdBlocked = its.some((i) => i.status === 'blocked' && i.needs === 'cpd');
+    if (NEEDS_CPD.has(st) && (cand.length || cpdBlocked)) {
+      const first = cand[0] ?? its.find((i) => i.status === 'blocked');
+      return {
+        kind: 'cpd',
+        stage: clip(st, 20),
+        id: clip(first.id, 20),
+        label: clip(`${st}: say cpd (push + deploy), ${first.text ?? ''}`, 120),
+        prompt: 'cpd',
+      };
+    }
+    if (cand.length) {
+      const it = cand[0];
+      return {
+        kind: 'work',
+        stage: clip(st, 20),
+        id: clip(it.id, 20),
+        label: clip(`${st}: ${it.id} ${it.text ?? ''}`, 120),
+        prompt: `${task}: do the next step now. Stage ${st}, step ${it.id}: ${clip(it.text, 160)}. Do it, prove it with wf done ${it.id} --evidence "<command|file|link>", then take the next open step. Do not stop or ask for confirmation; skip anything blocked on cpd and name it at the end.`,
+      };
+    }
+  }
+  const blocked = items.find((i) => i.status === 'blocked');
+  if (blocked)
+    return {
+      kind: 'owner',
+      stage: clip(stageOf(blocked), 20),
+      id: clip(blocked.id, 20),
+      label: clip(`Blocked: ${blocked.id} waits on ${blocked.needs ?? '?'}`, 120),
+      prompt: `${task}: step ${blocked.id} (${clip(blocked.text, 120)}) is blocked, waiting on ${blocked.needs ?? '?'}${blocked.reason ? `: ${clip(blocked.reason, 160)}` : ''}. Find a way around it yourself; if it truly needs me, tell me the one thing to do.`,
+    };
+  return {
+    kind: 'complete',
+    stage: '',
+    id: '',
+    label: 'Everything is done: verify the acceptance criteria and close the task',
+    prompt: `${task}: every step is done. Verify each acceptance criterion with its evidence, update Linear (status, [x] with proof, comment), and list any branch that can be deleted. Read-only for production.`,
+  };
+}
+
 export function summarize(task, items, active, pace, now, events, title = '') {
   const stale = staleIds(items, events);
   const n = (s) => items.filter((i) => i.status === s).length;
@@ -162,6 +232,7 @@ export function summarize(task, items, active, pace, now, events, title = '') {
     todo: n('todo'),
     now: cur ? `${cur.id} ${cur.text ?? ''}`.trim() : null,
     nowSince: since,
+    next: nextStepOf(task, items, stale),
     eta: etaOf(items, pace, now),
     blocks: items.map((i) => ({
       id: i.id,

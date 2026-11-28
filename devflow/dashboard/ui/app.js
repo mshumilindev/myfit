@@ -180,6 +180,7 @@ function render() {
           render();
         },
         snap,
+        state.feed,
       ),
     ];
 

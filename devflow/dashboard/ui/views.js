@@ -913,6 +913,67 @@ function linearModal(id) {
     );
 }
 
+/** The next step of a task with the prompt that makes Claude do it (cpd = the word itself). */
+export function nextCard(task, feed) {
+  const n = feed?.next?.[task];
+  if (!n) return null;
+  const tone = { work: 'w', cpd: 'p', owner: 's', complete: 'c' }[n.kind] ?? 'n';
+  return card(
+    'Next step',
+    n.stage || task,
+    h('p', null, n.label),
+    h(
+      'div',
+      { class: 'sub' },
+      h('span', { class: `pill ${tone}` }, n.kind),
+      h(
+        'button',
+        {
+          class: 'btn pri',
+          on: {
+            click: (e) =>
+              copyText(
+                String(n.prompt),
+                e.currentTarget,
+                n.kind === 'cpd' ? 'Run cpd' : 'Copy prompt',
+              ),
+          },
+        },
+        n.kind === 'cpd' ? 'Run cpd' : 'Copy prompt',
+      ),
+    ),
+  );
+}
+
+const nextOfBranch = (name, feed) => {
+  const id = Object.keys(feed?.next ?? {}).find((t) =>
+    name.toLowerCase().includes(t.toLowerCase()),
+  );
+  const n = id ? feed.next[id] : null;
+  return n
+    ? h(
+        'div',
+        { class: 'sub' },
+        h('span', { class: 't-m' }, `Next: ${n.label}`),
+        h(
+          'button',
+          {
+            class: 'btn',
+            on: {
+              click: (e) =>
+                copyText(
+                  String(n.prompt),
+                  e.currentTarget,
+                  n.kind === 'cpd' ? 'Run cpd' : 'Copy next-step prompt',
+                ),
+            },
+          },
+          n.kind === 'cpd' ? 'Run cpd' : 'Copy next-step prompt',
+        ),
+      )
+    : null;
+};
+
 const KINDS = [
   ['dev', 'In dev'],
   ['cpd', 'Waiting for cpd'],
@@ -954,6 +1015,7 @@ export function branchesView(feed, snap, kind, selectKind) {
             b.name,
             `${b.ahead ?? 0} ahead of main${b.date ? ' \u00b7 ' + String(b.date).slice(0, 10) : ''}`,
             b.subject ? h('p', null, b.subject) : null,
+            nextOfBranch(b.name, feed),
             h(
               'div',
               { class: 'sub' },
@@ -1159,7 +1221,7 @@ export function alerts(feed) {
   return [ciBanner(feed), stall];
 }
 
-export function taskView(t, tab, selectTab, snap) {
+export function taskView(t, tab, selectTab, snap, feed) {
   const body =
     tab === 'overview'
       ? overview(t)
@@ -1255,6 +1317,7 @@ export function taskView(t, tab, selectTab, snap) {
         ),
       ),
     ),
+    tab === 'overview' ? nextCard(t.id, feed) : null,
     ...body,
   ];
 }

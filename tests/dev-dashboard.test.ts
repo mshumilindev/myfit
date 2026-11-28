@@ -644,6 +644,8 @@ describe('widget feed for the dashboard (SPO-639 V.61)', () => {
       'wf/a.json': { updatedAt: 1, branches: [{ name: 'old' }] },
       'wf/b.json': {
         updatedAt: 2,
+        insights: { stalled: false },
+        tasks: [{ task: 'SPO-1', next: { kind: 'work' } }],
         branches: [{ name: 'new', kind: 'dev' }],
         prompts: [{ label: 'x', text: 'y' }],
         pipeline: [{ stage: 'CI (main)', state: 'fail' }],
@@ -657,13 +659,16 @@ describe('widget feed for the dashboard (SPO-639 V.61)', () => {
     expect(f.branches).toEqual([{ name: 'new', kind: 'dev' }]);
     expect(f.pipeline[0].state).toBe('fail');
     expect(f.prompts).toHaveLength(1);
+    expect(f).toHaveProperty('insights');
+    expect(f.insights).toEqual({ stalled: false });
+    expect(f.next['SPO-1']).toEqual({ kind: 'work' });
   });
   it('is empty (never throws) without a state branch', () => {
     expect(
       widgetFeed(() => {
         throw new Error('no ref');
       }),
-    ).toEqual({ branches: [], prompts: [], pipeline: [], insights: null });
+    ).toEqual({ branches: [], prompts: [], pipeline: [], insights: null, next: {} });
   });
 });
 

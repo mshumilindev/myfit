@@ -372,25 +372,35 @@ export function publishedTasks(git) {
  * @param {(...a: string[]) => string} git
  */
 export function widgetFeed(git) {
-  const empty = { branches: [], prompts: [], pipeline: [], insights: null };
+  const empty = { branches: [], prompts: [], pipeline: [], insights: null, next: {} };
   const ref = `origin/${CONFIG.publish?.branch ?? 'wf-state'}`;
   const dir = CONFIG.publish?.dir ?? 'wf';
   try {
     let best = null;
+    /** @type {Record<string, any>} */
+    const next = {};
+    /** @type {{ at: number, tasks: any[] }[]} */
+    const all = [];
     for (const f of git('ls-tree', '--name-only', ref, `${dir}/`).split('\n').filter(Boolean)) {
       try {
         const s = JSON.parse(git('show', `${ref}:${f}`));
         if (!best || Number(s.updatedAt ?? 0) > Number(best.updatedAt ?? 0)) best = s;
+        all.push({ at: Number(s.updatedAt ?? 0), tasks: s.tasks ?? [] });
       } catch {
         /* unreadable source */
       }
     }
     if (!best) return empty;
+    for (const src of all.sort((a, b) => a.at - b.at))
+      for (const t of src.tasks)
+        if (t.next && typeof t.next === 'object') next[String(t.task)] = t.next;
     const arr = (/** @type {any} */ a) => (Array.isArray(a) ? a.slice(0, 60) : []);
     return {
       branches: arr(best.branches),
       prompts: arr(best.prompts),
       pipeline: arr(best.pipeline),
+      insights: best.insights && typeof best.insights === 'object' ? best.insights : null,
+      next,
     };
   } catch {
     return empty;

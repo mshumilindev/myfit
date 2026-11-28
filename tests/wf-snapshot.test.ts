@@ -186,3 +186,58 @@ describe('stage of an item (SPO-639 V.62)', () => {
     expect(buildEvent('add', parseArgs(['X.2', '--stage', 'Tests']), 1).stage).toBe('Tests');
   });
 });
+
+describe('nextStepOf (SPO-639 T.1)', () => {
+  const none = new Set<string>();
+  it('open development work comes before tests, CI and cpd', async () => {
+    const { nextStepOf } = await import('../devflow/bin/wf-snapshot.mjs');
+    const items = [
+      { id: 'A', text: 'build it', status: 'todo', stage: 'Development' },
+      { id: 'tests.1', text: 'run tests', status: 'todo', stage: 'Tests' },
+      { id: 'ci.1', text: 'ci green', status: 'todo', stage: 'CI' },
+    ];
+    expect(nextStepOf('T-1', items, none)).toMatchObject({
+      kind: 'work',
+      id: 'A',
+      stage: 'Development',
+    });
+  });
+  it('tests are work, CI and deploy are the owner word cpd, blocked is owner, empty is complete', async () => {
+    const { nextStepOf } = await import('../devflow/bin/wf-snapshot.mjs');
+    const done = { id: 'A', text: 'x', status: 'done', stage: 'Development' };
+    expect(
+      nextStepOf('T-1', [done, { id: 't', text: 'tests', status: 'todo', stage: 'Tests' }], none)
+        .kind,
+    ).toBe('work');
+    const ci = nextStepOf(
+      'T-1',
+      [done, { id: 'c', text: 'ci', status: 'todo', stage: 'CI' }],
+      none,
+    );
+    expect(ci).toMatchObject({ kind: 'cpd', prompt: 'cpd' });
+    expect(
+      nextStepOf(
+        'T-1',
+        [done, { id: 'c', text: 'ci', status: 'blocked', needs: 'cpd', stage: 'CI' }],
+        none,
+      ).kind,
+    ).toBe('cpd');
+    expect(
+      nextStepOf(
+        'T-1',
+        [done, { id: 'd', text: 'design', status: 'blocked', needs: 'design', stage: 'Design' }],
+        none,
+      ).kind,
+    ).toBe('owner');
+    expect(nextStepOf('T-1', [done], none).kind).toBe('complete');
+  });
+  it('an outdated done step counts as open again', async () => {
+    const { nextStepOf } = await import('../devflow/bin/wf-snapshot.mjs');
+    const r = nextStepOf(
+      'T-1',
+      [{ id: 't', text: 'tests', status: 'done', stage: 'Tests' }],
+      new Set(['t']),
+    );
+    expect(r).toMatchObject({ kind: 'work', id: 't' });
+  });
+});
