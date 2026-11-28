@@ -233,13 +233,14 @@ func setLoad(_ step: Int, failed: String = "") {
     DispatchQueue.main.async { controller.view.needsDisplay = true }
 }
 
-func loadSnapshot() -> Snapshot {
-    setLoad(0)
-    _ = git(["fetch", "-q", "origin", "+refs/heads/wf-state:refs/remotes/origin/wf-state"])
+/// `fast`: read the already-fetched local wf-state ref only (no network), so the real widget shows at once on launch.
+func loadSnapshot(fast: Bool = false) -> Snapshot {
+    if !fast { setLoad(0) }
+    if !fast { _ = git(["fetch", "-q", "origin", "+refs/heads/wf-state:refs/remotes/origin/wf-state"]) }
     let names = git(["ls-tree", "--name-only", "refs/remotes/origin/wf-state", "wf/"]).split(separator: "\n")
     var snap = Snapshot()
     var newest = 0.0
-    if names.isEmpty { setLoad(0, failed: loadSteps[0].0) } else { setLoad(1) }
+    if names.isEmpty { if !fast { setLoad(0, failed: loadSteps[0].0) } } else if !fast { setLoad(1) }
     for n in names {
         let txt = git(["show", "refs/remotes/origin/wf-state:" + String(n)])
         guard let data = txt.data(using: .utf8),
@@ -302,8 +303,8 @@ func loadSnapshot() -> Snapshot {
         let data = gitData(["show", "refs/remotes/origin/wf-state:" + logoPath])
         currentLogo = data.isEmpty ? nil : NSImage(data: data)
     }
-    if !names.isEmpty { setLoad(2) }
-    if let live = liveBranches(force: forceLive) {
+    if !names.isEmpty && !fast { setLoad(2) }
+    if !fast, let live = liveBranches(force: forceLive) {
         forceLive = false
         let liveNames = Set(live.map { $0.name })
         // A stale snapshot row whose branch no longer exists on GitHub was deleted: drop it.
@@ -2562,11 +2563,14 @@ final class App: NSObject {
     }
 
     var refreshing = false
+    var launched = false
     func refresh() {
         if refreshing { return }
         refreshing = true
+        let fast = !launched
+        launched = true
         DispatchQueue.global().async {
-            let s = loadSnapshot()
+            let s = loadSnapshot(fast: fast)
             checkForUpdate()
             DispatchQueue.main.async {
                 if let newest = s.cards.first, newest.source != self.view.followed {
@@ -2587,6 +2591,7 @@ final class App: NSObject {
                 self.view.note = s.cards.isEmpty ? "No data (git fetch failed?)" : ""
                 self.refreshing = false
                 self.place()
+                if fast { self.refresh() }   // the real fetch follows the instant local render
             }
         }
     }
