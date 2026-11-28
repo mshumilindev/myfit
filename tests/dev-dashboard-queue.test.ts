@@ -26,7 +26,7 @@ describe('queue write guard', () => {
       checkRequest({ ...base, method: 'POST', headers: { ...h, origin: 'http://evil.test' } }, 5174)
         .ok,
     ).toBe(false);
-    const { origin: _o, ...noOrigin } = h;
+    const noOrigin = Object.fromEntries(Object.entries(h).filter(([k]) => k !== 'origin'));
     expect(checkRequest({ ...base, method: 'POST', headers: noOrigin }, 5174).ok).toBe(false);
     expect(
       checkRequest(

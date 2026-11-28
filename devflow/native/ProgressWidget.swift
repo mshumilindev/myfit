@@ -1,6 +1,6 @@
 import Cocoa
 
-// devflow-widget-rev: 80
+// devflow-widget-rev: 81
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
 let widgetRev = 61
 func revOf(_ src: String) -> Int {
@@ -499,7 +499,11 @@ func nodeCandidates() -> [String] {
 
 func lastLogLine() -> String {
     let t = (try? String(contentsOfFile: NSHomeDirectory() + "/.devflow/dashboard.log", encoding: .utf8)) ?? ""
-    return t.split(separator: "\n").last.map { String($0.prefix(70)) } ?? ""
+    // The cause, not the tail of a stack trace: the first line that names an error, else the last line that is not a stack frame.
+    let lines = t.split(separator: "\n").map { String($0).trimmingCharacters(in: .whitespaces) }
+    if let e = lines.first(where: { $0.contains("Error") || $0.contains("Cannot") || $0.contains("EADDRINUSE") }) { return String(e.prefix(160)) }
+    if let l = lines.last(where: { !$0.hasPrefix("at ") && !$0.isEmpty }) { return String(l.prefix(160)) }
+    return ""
 }
 
 func openDashboard(_ u: URL, _ say: @escaping (String) -> Void, _ prog: @escaping (String, CGFloat) -> Void) {
@@ -849,12 +853,31 @@ final class WidgetView: NSView {
         }
     }
 
+    /// Colour by meaning: red = something failed, green = done, the accent = information.
+    func toastKind(_ m: String) -> String {
+        let l = m.lowercased()
+        if l.contains("failed") || l.contains("did not start") || l.contains("not sent") || l.contains("error") { return "error" }
+        if l.contains("copied") || l.contains("opening the dashboard") { return "ok" }
+        return "info"
+    }
+    func toastFill() -> NSColor {
+        switch toastKind(toast) {
+        case "error": return color("blocked")
+        case "ok": return color("done")
+        default: return accent()
+        }
+    }
+    /// Reading time: about 0.07 s per character, at least 4 s; a failure stays at least 12 s (tap the message to close it).
+    func toastSeconds(_ m: String) -> Double {
+        let base = max(4.0, 2.5 + Double(m.count) * 0.07)
+        return toastKind(m) == "error" ? max(12.0, base) : base
+    }
     func showToast(_ m: String) {
         progress = -1
         toast = m
         onChange()
         if !m.isEmpty {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 4) { if self.toast == m { self.toast = ""; self.onChange() } }
+            DispatchQueue.main.asyncAfter(deadline: .now() + toastSeconds(m)) { if self.toast == m { self.toast = ""; self.onChange() } }
         }
     }
 
@@ -918,7 +941,8 @@ final class WidgetView: NSView {
         copied = label
         toast = "Copied to clipboard \u{2014} paste into Claude with \u{2318}V"
         onChange()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { self.toast = ""; self.copied = ""; self.onChange() }
+        let shown = toast
+        DispatchQueue.main.asyncAfter(deadline: .now() + toastSeconds(shown)) { if self.toast == shown || self.toastKind(self.toast) == "ok" { self.toast = "" }; self.copied = ""; self.onChange() }
     }
 
     // ---------- owner queue ----------
@@ -1103,7 +1127,8 @@ final class WidgetView: NSView {
     }
 
     func drawToast(_ r: NSRect) {
-        accent().setFill()
+        hits.append(Hit(rect: r) { self.toast = ""; self.progress = -1; self.onChange() })
+        toastFill().setFill()
         NSBezierPath(roundedRect: r, xRadius: 14, yRadius: 14).fill()
         _ = wrapped(toast, r.minX + 14, r.minY + 14, r.width - 28, 12.5, 1, true, c: NSColor.white, bold: true)
         if progress >= 0 {
