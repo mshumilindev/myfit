@@ -82,6 +82,11 @@ func git(_ args: [String], in dir: String? = nil) -> String {
 let queueDefaultStage = "Development \u{00B7} Queue"
 struct QueueOp: Codable { var id: String; var op: String; var task: String; var text: String; var stage: String; var item: String; var ts: Double; var pushed: Bool }
 let outboxLock = NSLock()
+/// A "Not needed" already sent from this widget that the snapshot has not confirmed yet.
+func pendingNA(_ task: String, _ item: String) -> Bool {
+    outboxLock.lock(); defer { outboxLock.unlock() }
+    return outbox.contains { $0.op == "na" && $0.task == task && $0.item == item }
+}
 var outboxError = ""
 func loadOutbox() -> [QueueOp] {
     guard let d = UserDefaults.standard.data(forKey: "devflow.outbox"), let o = try? JSONDecoder().decode([QueueOp].self, from: d) else { return [] }
@@ -1780,6 +1785,14 @@ final class WidgetView: NSView {
                         (darkTheme ? NSColor.white.withAlphaComponent(0.75) : ink()).setStroke()
                         cross.stroke()
                     }
+                    if it.status == "skipped" && !it.na && pendingNA(c.task, it.id) {
+                        // "Not needed" sent, waiting for the snapshot to confirm: dashed outline
+                        let dp = NSBezierPath(roundedRect: r.insetBy(dx: 0.5, dy: 0.5), xRadius: 3.5, yRadius: 3.5)
+                        dp.lineWidth = 1.2
+                        dp.setLineDash([2.5, 2], count: 2, phase: 0)
+                        color("na").setStroke()
+                        dp.stroke()
+                    }
                     if let s = selected, s.0 == c.task, s.1 == it.id {
                         NSColor.white.setStroke()
                         if !darkTheme { ink().setStroke() }
@@ -1862,7 +1875,11 @@ final class WidgetView: NSView {
                     let fw = chip(copied == "ex:one" ? sentMark() : label, pad + 18, py + 8, filled: true, h: 32, true) { self.sendToClaude(prompt, "ex:one") }
                     if (it.status == "skip" || it.status == "skipped") && !it.na {
                         let nsel = sc.task, nid = it.id
-                        chip("Not needed", pad + 18 + fw + 8, py + 8, h: 32, true) { self.queueSend("na", task: nsel, text: "", stage: "", item: nid); self.selected = nil }
+                        if pendingNA(nsel, nid) {
+                            chip("Sending\u{2026}", pad + 18 + fw + 8, py + 8, tint: ov(0.35), h: 32, true)
+                        } else {
+                            chip("Not needed", pad + 18 + fw + 8, py + 8, h: 32, true) { self.queueSend("na", task: nsel, text: "", stage: "", item: nid); self.onChange() }
+                        }
                     }
                 }
             }
@@ -2582,7 +2599,7 @@ final class App: NSObject {
                 self.notifyChanges(s)
                 outboxLock.lock()
                 let cutoff = Date().timeIntervalSince1970 * 1000 - 3 * 86400000
-                outbox.removeAll { (o: QueueOp) -> Bool in o.ts < cutoff || (o.pushed && s.cards.contains { (c: Card) -> Bool in c.items.contains { (it: Item) -> Bool in it.cid == o.id } }) }
+                outbox.removeAll { (o: QueueOp) -> Bool in o.ts < cutoff || (o.op == "na" && s.cards.contains { (c: Card) -> Bool in c.task == o.task && c.items.contains { (it: Item) -> Bool in it.id == o.item && (it.na || it.status != "skipped") } }) || (o.pushed && s.cards.contains { (c: Card) -> Bool in c.items.contains { (it: Item) -> Bool in it.cid == o.id } }) }
                 let unsent = outbox.contains { !$0.pushed }
                 saveOutbox()
                 outboxLock.unlock()
