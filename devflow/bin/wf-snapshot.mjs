@@ -236,6 +236,7 @@ export function summarize(task, items, active, pace, now, events, title = '', su
       stage: stageOf(i),
       stale: stale.has(i.id),
       ...(i.from === 'owner' ? { from: 'owner' } : {}),
+      ...(i.clientId ? { cid: String(i.clientId).slice(0, 40) } : {}),
       about: aboutOf(i, stale.has(i.id)),
     })),
   };

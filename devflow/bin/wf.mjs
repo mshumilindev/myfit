@@ -43,6 +43,7 @@ import {
   emptyState,
   ID_RE,
   isValidState,
+  queueRunOrder,
   reduce,
   renderReport,
   renderStatus,
@@ -313,6 +314,23 @@ export function run(argv, { dir = defaultDir(), now = Date.now() } = {}) {
           code: 2,
           out: `wf: стан пошкоджено (${join(dir, 'wf.json')}) — виправте або видаліть файл`,
         };
+  }
+  if (cmd === 'runq') {
+    // start the queue from the item that is logically first in the flow, not the first in line
+    const state = load(join(dir, 'wf.json'));
+    if (!state?.task) return { code: 0, out: 'wf runq: no active task' };
+    if (state.items.some((i) => i.status === 'doing'))
+      return { code: 0, out: 'wf runq: an item is already in progress; finish it first' };
+    const pick = queueRunOrder(state)[0];
+    if (!pick) return { code: 0, out: 'wf runq: the queue is empty' };
+    try {
+      withLock(dir, () =>
+        apply(dir, { type: 'doing', ts: now, item: pick.id, force: true }, { flags: {} }),
+      );
+    } catch (e) {
+      return { code: 2, out: `wf runq: ${e.message}` };
+    }
+    return { code: 0, out: `wf runq: started ${pick.id} (${pick.stage ?? ''}) ${pick.text}` };
   }
   if (cmd === 'inbox') {
     const state = load(join(dir, 'wf.json'));

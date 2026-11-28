@@ -159,3 +159,17 @@ describe('snapshot', () => {
     expect(feed.changes[0]).toMatchObject({ type: 'queued', item: 'Q.1', text: 'from the widget' });
   });
 });
+
+describe('queueRunOrder: start the queue by flow, not by line', () => {
+  it('puts a Design item before a Tests item even when added later', async () => {
+    const core = await import('../devflow/core/wf-core.mjs');
+    const items = [
+      { id: 'Q.1', status: 'todo', from: 'owner', stage: 'Tests', text: 'a' },
+      { id: 'Q.2', status: 'todo', from: 'owner', stage: 'Design', text: 'b' },
+      { id: 'Q.3', status: 'todo', from: 'owner', stage: 'Development · Queue', text: 'c' },
+      { id: 'X.1', status: 'todo', stage: 'Spike', text: 'not owner' },
+    ];
+    const order = core.queueRunOrder({ items }).map((i: { id: string }) => i.id);
+    expect(order).toEqual(['Q.2', 'Q.3', 'Q.1']);
+  });
+});
