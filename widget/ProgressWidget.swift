@@ -2,7 +2,7 @@ import Cocoa
 
 // devflow-widget-rev: 92
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 84
+let widgetRev = 85
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -597,14 +597,62 @@ func activateClaude() {
 
 /// Types the clipboard into the Claude chat that is open: activate the app, Cmd+V, Return. Needs the Accessibility permission (asked once).
 /// Returns false when the permission is missing, so the caller keeps the copy-and-paste fallback.
+/// Step log of the last send (what the owner's Start button really did): ~/.devflow/send-trace.txt
+func sendTrace(_ line: String) {
+    let path = NSHomeDirectory() + "/.devflow/send-trace.txt"
+    let f = DateFormatter(); f.dateFormat = "HH:mm:ss.SSS"
+    let l = f.string(from: Date()) + " " + line + "\n"
+    if let h = FileHandle(forWritingAtPath: path) { h.seekToEndOfFile(); h.write(l.data(using: .utf8) ?? Data()); h.closeFile() }
+    else { try? l.write(toFile: path, atomically: true, encoding: .utf8) }
+}
+func frontName() -> String { NSWorkspace.shared.frontmostApplication?.localizedName ?? "?" }
+func axStr(_ e: AXUIElement, _ a: String) -> String {
+    var v: CFTypeRef?
+    if AXUIElementCopyAttributeValue(e, a as CFString, &v) == .success, let s = v as? String { return s }
+    return ""
+}
+/// Finds the chat input of the Claude window by accessibility (a text area / text field / editable web element), depth-limited.
+func findInput(_ e: AXUIElement, _ depth: Int) -> AXUIElement? {
+    if depth > 14 { return nil }
+    let role = axStr(e, kAXRoleAttribute as String)
+    if role == "AXTextArea" || role == "AXTextField" { return e }
+    var kids: CFTypeRef?
+    if AXUIElementCopyAttributeValue(e, kAXChildrenAttribute as CFString, &kids) == .success, let arr = kids as? [AXUIElement] {
+        for k in arr { if let f = findInput(k, depth + 1) { return f } }
+    }
+    return nil
+}
+/// Puts the keyboard focus into the Claude chat input; returns what it found, for the trace.
+func focusClaudeInput() -> String {
+    guard let app = NSWorkspace.shared.runningApplications.first(where: { $0.bundleIdentifier == "com.anthropic.claudefordesktop" }) else { return "no Claude app" }
+    app.activate(options: [.activateIgnoringOtherApps])
+    let ax = AXUIElementCreateApplication(app.processIdentifier)
+    var fw: CFTypeRef?
+    if AXUIElementCopyAttributeValue(ax, kAXFocusedUIElementAttribute as CFString, &fw) == .success, let f = fw {
+        let el = f as! AXUIElement
+        let role = axStr(el, kAXRoleAttribute as String)
+        if role == "AXTextArea" || role == "AXTextField" { return "focus already in input (\(role))" }
+        var w: CFTypeRef?
+        _ = AXUIElementCopyAttributeValue(ax, kAXFocusedWindowAttribute as CFString, &w)
+        let root: AXUIElement = (w.map { $0 as! AXUIElement }) ?? ax
+        if let inp = findInput(root, 0) {
+            let r = AXUIElementSetAttributeValue(inp, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+            return "focus was \(role), input found, set focus=\(r.rawValue)"
+        }
+        return "focus was \(role), no input found in the window"
+    }
+    return "no focused element"
+}
 func pasteAndSendToClaude(chat: String = "") -> Bool {
     let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
-    if !AXIsProcessTrustedWithOptions(opts) { return false }
+    if !AXIsProcessTrustedWithOptions(opts) { sendTrace("AX not trusted"); return false }
+    sendTrace("start: front=\(frontName()) chat=\(chat.isEmpty ? "-" : "set")")
     // `open -a` really brings the app forward (a background accessory app cannot activate another one by itself);
     // the task's own chat link opens that chat, so the paste lands in the right place
     var args = ["-a", "Claude"]
     if chat.hasPrefix("https://claude.ai/") { args.append(chat) }
-    _ = runTool("/usr/bin/open", args)
+    let rc = runTool("/usr/bin/open", args)
+    sendTrace("open \(args.joined(separator: " ")) rc=\(rc) err=\(lastToolError)")
     func key(_ code: CGKeyCode, _ flags: CGEventFlags) {
         let src = CGEventSource(stateID: .combinedSessionState)
         for down in [true, false] {
@@ -613,9 +661,15 @@ func pasteAndSendToClaude(chat: String = "") -> Bool {
             e?.post(tap: .cghidEventTap)
         }
     }
-    let wait = chat.isEmpty ? 0.0 : 1.2
-    DispatchQueue.main.asyncAfter(deadline: .now() + 1.2 + wait) { key(9, .maskCommand) }   // V
-    DispatchQueue.main.asyncAfter(deadline: .now() + 1.9 + wait) { key(36, []) }            // Return
+    let wait = chat.isEmpty ? 0.0 : 2.0
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1.2 + wait) {
+        sendTrace("before paste: front=\(frontName()) " + focusClaudeInput())
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+            sendTrace("paste: front=\(frontName())")
+            key(9, .maskCommand)   // V
+        }
+    }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 2.2 + wait) { sendTrace("return: front=\(frontName())"); key(36, []) }   // Return
     return true
 }
 
