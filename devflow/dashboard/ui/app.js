@@ -5,6 +5,7 @@ import {
   waitingView,
   branchesView,
   emptyState,
+  loadingState,
   overall,
   pipelineView,
   promptsCard,
@@ -144,9 +145,8 @@ function render() {
   let main;
   if (!snap)
     main = [
-      state.error
-        ? staleBanner('No data from the local collector. Is it running?')
-        : h('p', { class: 't-m' }, 'Loading…'),
+      state.error ? staleBanner('No data from the local collector. Is it running?') : null,
+      loadingState(Boolean(state.error)),
     ];
   else if (tasks.length === 0)
     main = [stale ? staleBanner(`Data is ${ago(age)}.`) : null, emptyState(snap)];

@@ -43,13 +43,56 @@ export function emptyState(snap) {
       style:
         'margin-top:40px;padding:56px 40px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:14px',
     },
-    h('h1', { style: 'margin:0;font-size:28px;font-weight:600' }, 'Nothing in flight'),
+    h('h1', { style: 'margin:0;font-size:28px;font-weight:600' }, 'Ready · no active task'),
     h(
       'p',
       { class: 't-m', style: 'margin:0;max-width:460px;font-size:14px' },
-      'No task is in work and no branch is waiting for cpd. A lane appears here by itself when a task starts.',
+      'Say what you want in the chat and the task appears here. No branch is waiting for cpd.',
     ),
     snap ? h('span', { class: 'chip' }, 'read-only · localhost') : null,
+  );
+}
+
+/** Start-up milestones (design: LoadDashboard): what the console is doing while data arrives, or which step failed. */
+export function loadingState(failed) {
+  const steps = [
+    ['Connecting to the local collector', 'localhost · read-only'],
+    ['Reading task state', 'tasks and progress'],
+    ['Ready', ''],
+  ];
+  const at = 0; // no data yet: the first step is the one running (or failing)
+  return h(
+    'div',
+    {
+      class: 'card',
+      style: 'margin-top:24px;max-width:520px;display:flex;flex-direction:column;gap:10px',
+    },
+    h(
+      'span',
+      { class: failed ? 't-m cs-blocked-text' : 't-m' },
+      failed ? 'Offline' : 'Starting up',
+    ),
+    ...steps.map(([title, sub], i) =>
+      h(
+        'div',
+        {
+          class: 'load-step',
+          'data-state': i < at ? 'done' : i === at ? (failed ? 'failed' : 'now') : 'todo',
+        },
+        h('i', { class: i < at ? 'cs-done' : i === at && failed ? 'cs-blocked' : 'cs-todo' }),
+        h('b', null, title),
+        i <= at && sub
+          ? h('span', { class: 't-m' }, failed && i === at ? 'not reachable, trying again' : sub)
+          : null,
+      ),
+    ),
+    failed
+      ? h(
+          'span',
+          { class: 't-m' },
+          'The last data stays on screen; adding to the queue still works.',
+        )
+      : null,
   );
 }
 
