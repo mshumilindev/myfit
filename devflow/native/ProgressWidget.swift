@@ -2,7 +2,7 @@ import Cocoa
 
 // devflow-widget-rev: 92
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 65
+let widgetRev = 66
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -590,7 +590,7 @@ func openDashboard(_ u: URL, _ say: @escaping (String) -> Void, _ prog: @escapin
 
 func activateClaude() {
     if let app = NSWorkspace.shared.runningApplications.first(where: { $0.localizedName == "Claude" }) {
-        app.activate(options: [])
+        app.activate(options: [.activateAllWindows])
     }
 }
 
@@ -608,8 +608,8 @@ func pasteAndSendToClaude() -> Bool {
             e?.post(tap: .cghidEventTap)
         }
     }
-    DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { key(9, .maskCommand) }   // V
-    DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { key(36, []) }            // Return
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { key(9, .maskCommand) }   // V
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { key(36, []) }            // Return
     return true
 }
 
@@ -700,6 +700,7 @@ final class WidgetView: NSView {
     var hoverRect = NSRect.zero
     var hoverHit = NSRect.zero
     var onChange: () -> Void = {}
+    var lastSendOK = true
     override var isFlipped: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
@@ -957,7 +958,7 @@ final class WidgetView: NSView {
         guard let c = snap.cards.first(where: { !$0.nextLabel.isEmpty && b.name.lowercased().contains($0.task.lowercased()) }) else { return 0 }
         let key = "next:" + b.name
         var label = "Copy prompt"
-        if c.nextKind == "cpd" { label = "Run cpd" } else if copied == key { label = "Copied \u{2713}" }
+        if c.nextKind == "cpd" { label = "Run cpd" } else if copied == key { label = sentMark() }
         let kind = c.nextKind
         let prompt = c.nextPrompt
         let bw = chipWidth(label, "", 12)
@@ -1007,13 +1008,15 @@ final class WidgetView: NSView {
     /// Copy + start: the prompt goes straight into the open Claude chat and is sent, so an idle chat wakes up.
     func sendToClaude(_ s: String, _ label: String) {
         copyText(s, label)
-        if pasteAndSendToClaude() {
+        lastSendOK = pasteAndSendToClaude()
+        if lastSendOK {
             toast = "Sent to Claude"
         } else {
             toast = "Copied \u{2014} allow Accessibility for Progress Widget (System Settings \u{2192} Privacy) to send it by itself"
         }
         onChange()
     }
+    func sentMark() -> String { lastSendOK ? "Sent \u{2713}" : "Copied \u{2713}" }
     func copyText(_ s: String, _ label: String) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(s, forType: .string)
@@ -1303,7 +1306,7 @@ final class WidgetView: NSView {
                     bx += aw + 8
                     let ckey = "q:" + q.id
                     let prompt = c.task + " " + q.id + ": " + q.text + (q.options.isEmpty ? "" : "\nOptions: " + q.options.joined(separator: " / ")) + "\nMy answer: "
-                    let cw = chip(copied == ckey ? "Copied \u{2713}" : "Copy question", bx, ay, true) { self.sendToClaude(prompt, ckey) }
+                    let cw = chip(copied == ckey ? sentMark() : "Ask Claude", bx, ay, true) { self.sendToClaude(prompt, ckey) }
                     bx += cw + 8
                     let qid = q.id
                     chip("Dismiss", bx, ay, true) { self.queueSend("dismiss", task: task, text: "", stage: "", item: qid) }
@@ -1632,7 +1635,7 @@ final class WidgetView: NSView {
         for (cidx, nc) in cardsToDraw.enumerated() {
             let nkey = "next:" + c.task + ":\(cidx)"
             var nlabel = "Copy prompt"
-            if nc.0 == "cpd" { nlabel = "Run cpd" } else if copied == nkey { nlabel = "Copied \u{2713}" }
+            if nc.0 == "cpd" { nlabel = copied == nkey ? sentMark() : "Run cpd" } else if copied == nkey { nlabel = sentMark() }
             let nkind = nc.0
             let nprompt = nc.3
             // something is already in progress: no button, the card only says what is being done
@@ -1665,7 +1668,7 @@ final class WidgetView: NSView {
                 _ = wrapped(nc.1, pad + 58, cy + 17, tw, 14, 1, true, bold: true)
                 if tn > 0 { _ = wrapped(nc.2, pad + 58, cy + 17 + th + 6, tw, 12, 0.7, true) }
                 if showBtn {
-                    chip(nc.0 == "cpd" ? nlabel : (copied == nkey ? "Copied \u{2713}" : "Start it"), 0, y + (nh - 32) / 2, tint: kc, filled: true, h: 32, right: w - pad - 18, true) {
+                    chip(nc.0 == "cpd" ? nlabel : (copied == nkey ? sentMark() : "Start it"), 0, y + (nh - 32) / 2, tint: kc, filled: true, h: 32, right: w - pad - 18, true) {
                         if nkind == "cpd" { self.runCpd() } else { self.sendToClaude(nprompt, nkey) }
                     }
                 }
@@ -1688,7 +1691,7 @@ final class WidgetView: NSView {
             hits.append(Hit(rect: qr) { self.openComposer() })
             if !queuedItems(c).isEmpty {
                 let rkey = "runq:" + c.task
-                let rlabel = copied == rkey ? "Copied \u{2713}" : "Run queue"
+                let rlabel = copied == rkey ? sentMark() : "Run queue"
                 let rtask = c.task
                 let rprompt = rtask + ": run the queue now. Run node scripts/wf.mjs runq (it starts the item that is first in the flow, not first in line), do it, prove it with wf done <id> --evidence \"<command|file|link>\", then run wf runq again until the queue is empty. Do not stop or ask for confirmation."
                 chip(rlabel, 0, y + 6, filled: true, h: 32, right: w - pad - 8, true) { self.sendToClaude(rprompt, rkey) }
@@ -1826,7 +1829,7 @@ final class WidgetView: NSView {
                     let tail: String = rest.isEmpty ? "" : " Then every other open item: \(rest)."
                     let prompt: String = head + tail + " Reopen skipped items that are still needed, prove each with wf done --evidence, add anything new to wf, and do not stop or ask until the task is 100% done."
                     let label: String = it.status == "skip" || it.status == "skipped" ? "Reopen and finish \u{2192} Claude" : "Finish \u{2192} Claude"
-                    chip(copied == "ex:one" ? "Copied \u{2713} paste in chat" : label, pad + 18, py + 8, filled: true, h: 32, true) { self.sendToClaude(prompt, "ex:one") }
+                    chip(copied == "ex:one" ? sentMark() : label, pad + 18, py + 8, filled: true, h: 32, true) { self.sendToClaude(prompt, "ex:one") }
                 }
             }
             y += ch + 16
