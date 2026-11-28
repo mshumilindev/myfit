@@ -1014,6 +1014,7 @@ export function branchesView(feed, snap, kind, selectKind) {
           card(
             b.name,
             `${b.ahead ?? 0} ahead of main${b.date ? ' \u00b7 ' + String(b.date).slice(0, 10) : ''}`,
+            b.summary ? h('p', { class: 'summary' }, b.summary) : null,
             b.subject ? h('p', null, b.subject) : null,
             nextOfBranch(b.name, feed),
             h(
@@ -1257,6 +1258,7 @@ export function taskView(t, tab, selectTab, snap, feed) {
         null,
         h('h1', null, t.id),
         t.title ? h('p', { class: 't-m' }, t.title) : null,
+        t.summary ? h('p', { class: 'summary' }, t.summary) : null,
         h(
           'div',
           { class: 'sub' },

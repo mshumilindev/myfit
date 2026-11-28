@@ -48,3 +48,40 @@ export async function syncProgress({ task, report, env = process.env, fetchImpl 
   );
   return 'created';
 }
+
+export const SUMMARY_HEADING = 'Widget summary';
+
+/**
+ * The "Widget summary" block of a Linear description: a `## Widget summary` heading (any level, optional bold) followed by
+ * the first non-empty paragraph. Returns '' when the block is missing. Pure.
+ */
+export function extractWidgetSummary(description) {
+  const lines = String(description ?? '').split('\n');
+  const at = lines.findIndex((l) =>
+    new RegExp(`^\\s*(#{1,6}\\s*|\\*\\*)${SUMMARY_HEADING}\\s*(\\*\\*)?\\s*:?\\s*$`, 'i').test(l),
+  );
+  if (at < 0) return '';
+  const out = [];
+  for (const l of lines.slice(at + 1)) {
+    if (/^\s*#{1,6}\s/.test(l)) break;
+    if (!l.trim()) {
+      if (out.length) break;
+      continue;
+    }
+    out.push(l.trim());
+  }
+  return out.join(' ');
+}
+
+/** Reads the issue description from Linear and returns its widget summary ('' without key or block). */
+export async function pullSummary({ task, env = process.env, fetchImpl = fetch }) {
+  const key = env.LINEAR_API_KEY;
+  if (!key) return '';
+  const data = await gql(
+    key,
+    'query($id:String!){issue(id:$id){description}}',
+    { id: task },
+    fetchImpl,
+  );
+  return extractWidgetSummary(data.issue?.description);
+}

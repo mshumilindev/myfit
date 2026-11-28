@@ -1,6 +1,6 @@
 import Cocoa
 
-// devflow-widget-rev: 61
+// devflow-widget-rev: 62
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
 let widgetRev = 61
 func revOf(_ src: String) -> Int {
@@ -9,8 +9,8 @@ func revOf(_ src: String) -> Int {
 }
 
 struct Item { let id: String; let text: String; let status: String; let why: String; let evidence: String; let stage: String; let stale: Bool; var about = "" }
-struct Card { let task: String; let pct: Int; let done: Int; let total: Int; let eta: String; let now: String; let items: [Item]; let at: Double; let source: String; let branch: String; var title = ""; var nextKind = ""; var nextLabel = ""; var nextPrompt = "" }
-struct Branch { let name: String; let kind: String; let ahead: Int; let subject: String; let date: String }
+struct Card { let task: String; let pct: Int; let done: Int; let total: Int; let eta: String; let now: String; let items: [Item]; let at: Double; let source: String; let branch: String; var title = ""; var blurb = ""; var nextKind = ""; var nextLabel = ""; var nextPrompt = "" }
+struct Branch { let name: String; let kind: String; let ahead: Int; let subject: String; let date: String; var blurb = "" }
 struct Stage { let stage: String; let state: String; let detail: String; let url: String }
 struct Prompt { let label: String; let text: String }
 struct Snapshot { var cards: [Card] = []; var branches: [Branch] = []; var prompts: [Prompt] = []; var pipeline: [Stage] = []; var dashboard = ""; var repo = ""; var changes: [String] = []; var slowest: [String] = []; var summary = ""; var stalled = false; var stallMin = 15; var lastMove = 0.0; var project = ""; var logo = ""; var logoLight = "" }
@@ -142,12 +142,14 @@ func loadSnapshot() -> Snapshot {
                 Item(id: str($0["id"]), text: str($0["text"]), status: str($0["status"]), why: str($0["why"]), evidence: str($0["evidence"]), stage: str($0["stage"]), stale: ($0["stale"] as? Bool) ?? false, about: str($0["about"]))
             }
             snap.cards.append(Card(task: str(t["task"]), pct: num(t["pct"]), done: num(t["done"]), total: num(t["total"]),
-                                   eta: str(t["eta"]), now: str(t["now"]), items: items, at: at, source: src, branch: str(t["branch"]), title: str(t["title"]),
+                                   eta: str(t["eta"]), now: str(t["now"]), items: items, at: at, source: src, branch: str(t["branch"]), title: str(t["title"]), blurb: str(t["summary"]),
                                    nextKind: str((t["next"] as? [String: Any])?["kind"]), nextLabel: str((t["next"] as? [String: Any])?["label"]), nextPrompt: str((t["next"] as? [String: Any])?["prompt"])))
         }
         for b in (o["branches"] as? [[String: Any]]) ?? [] {
-            let br = Branch(name: str(b["name"]), kind: str(b["kind"]), ahead: num(b["ahead"]), subject: str(b["subject"]), date: str(b["date"]))
-            if !snap.branches.contains(where: { $0.name == br.name && $0.kind == br.kind }) { snap.branches.append(br) }
+            let br = Branch(name: str(b["name"]), kind: str(b["kind"]), ahead: num(b["ahead"]), subject: str(b["subject"]), date: str(b["date"]), blurb: str(b["summary"]))
+            if let at = snap.branches.firstIndex(where: { $0.name == br.name && $0.kind == br.kind }) {
+                if snap.branches[at].blurb.isEmpty { snap.branches[at].blurb = br.blurb }
+            } else { snap.branches.append(br) }
         }
         if at >= newest {
             newest = at
@@ -200,7 +202,7 @@ func loadSnapshot() -> Snapshot {
     // Same rule for rows that came from the snapshot or GitHub.
     snap.branches = snap.branches.map { (b: Branch) -> Branch in
         if b.kind == "stale" && (b.name.hasPrefix("work/") || b.name.hasPrefix("ready-for-cpd/")) {
-            return Branch(name: b.name, kind: b.name.hasPrefix("work/") ? "dev" : "cpd", ahead: b.ahead, subject: b.subject, date: b.date)
+            return Branch(name: b.name, kind: b.name.hasPrefix("work/") ? "dev" : "cpd", ahead: b.ahead, subject: b.subject, date: b.date, blurb: b.blurb)
         }
         return b
     }
@@ -699,6 +701,8 @@ final class WidgetView: NSView {
                 y += 22
                 let sub = [c.branch, c.title].filter { !$0.isEmpty }.joined(separator: " \u{00B7} ")
                 if !sub.isEmpty { y += wrapped(sub, pad, y, w - 2 * pad, 11, 0.6, draw) + 6 }
+                // The short description written for the widget (a separate Linear block), right under the title.
+                if !c.blurb.isEmpty { y += wrapped(c.blurb, pad, y, w - 2 * pad, 12, 0.9, draw) + 8 }
                 if !c.nextLabel.isEmpty {
                     text("NEXT STEP", pad, y, 10.5, true, 0.6, draw); y += 16
                     y += wrapped(c.nextLabel, pad, y, w - 2 * pad, 12, 0.95, draw) + 4
@@ -857,9 +861,10 @@ final class WidgetView: NSView {
                 let ex = "Explain git branch \(nm) to me: what it contains compared with main (commits, changed files), why it exists (linked Linear issue / wf task), the status of its tasks, and whether it is merged, deployed or still open. Read-only, change nothing."
                 let del = "I want to delete git branch \(nm). Do NOT delete anything yet. First check and report: (1) commits not in main, (2) whether its work is merged and deployed (CI and deploy status), (3) open PRs and linked Linear issue, (4) anything unique that would be lost, (5) whether it is safe to delete. Then ask me to confirm explicitly. Only after my yes delete the local and remote branch, never with force."
                 let sh = b.subject.isEmpty ? 0 : wrapped(b.subject, 0, 0, w - 2 * pad - 24, 11, 0.6, false)
+                let bh = b.blurb.isEmpty ? 0 : wrapped(b.blurb, 0, 0, w - 2 * pad - 24, 12, 0.9, false) + 4
                 let ghRow: CGFloat = 28
                 let nh = nextRow(for: b, w, 0, false)
-                let cardH = 10 + 18 + sh + 6 + 26 + ghRow + 8 + nh
+                let cardH = 10 + 18 + bh + sh + 6 + 26 + ghRow + 8 + nh
                 let bc = branchColor(b)
                 if draw {
                     ov(0.07).setFill()
@@ -871,6 +876,7 @@ final class WidgetView: NSView {
                 text(b.name, pad + 8, cy, 12, true, 0.95, draw)
                 text("\(b.ahead) ahead \u{00B7} \(branchAge(b))", 0, cy + 1, 11, true, 0.9, draw, right: w - pad - 4, c: bc)
                 cy += 18
+                if !b.blurb.isEmpty { _ = wrapped(b.blurb, pad + 8, cy, w - 2 * pad - 24, 12, 0.9, draw); cy += bh }
                 if !b.subject.isEmpty { _ = wrapped(b.subject, pad + 8, cy, w - 2 * pad - 24, 11, 0.6, draw); cy += sh }
                 cy += 6
                 let bw = pill(copied == "ex:" + nm ? "Copied \u{2713} paste in chat" : "Explain in chat", pad + 8, cy, active: copied == "ex:" + nm, draw) { self.copyText(ex, "ex:" + nm) }
@@ -914,6 +920,7 @@ final class WidgetView: NSView {
                 text(b.name, pad, y, 12, true, 0.95, draw)
                 text("ready for cpd", 0, y + 1, 11, true, 0.9, draw, right: w - pad, c: color("doing"))
                 y += 18
+                if !b.blurb.isEmpty { y += wrapped(b.blurb, pad, y, w - 2 * pad, 12, 0.9, draw) + 4 }
                 if !b.subject.isEmpty { y += wrapped(b.subject, pad, y, w - 2 * pad, 11, 0.6, draw) }
                 pill("Run cpd", pad, y, active: false, draw) { self.runCpd() }
                 y += 38
@@ -963,6 +970,7 @@ final class WidgetView: NSView {
                 text(b.name, pad, y, 12, true, 0.95, draw)
                 text("\(b.ahead) commit\(b.ahead == 1 ? "" : "s") \u{00B7} \(branchAge(b))", 0, y + 1, 11, true, 0.9, draw, right: w - pad, c: branchColor(b))
                 y += 18
+                if !b.blurb.isEmpty { y += wrapped(b.blurb, pad, y, w - 2 * pad, 12, 0.9, draw) + 4 }
                 if !b.subject.isEmpty { y += wrapped(b.subject, pad, y, w - 2 * pad, 11, 0.6, draw) }
                 y += nextRow(for: b, w, y, draw)
                 y += 10

@@ -124,7 +124,22 @@ export function buildEvent(cmd, { positional, flags }, now = Date.now()) {
     case 'start':
     case 'also':
     case 'switch':
-      return { type: cmd, ts: now, task: first, title: rest.join(' ') };
+      return {
+        type: cmd,
+        ts: now,
+        task: first,
+        title: rest.join(' '),
+        ...(typeof flags.summary === 'string' ? { summary: flags.summary } : {}),
+      };
+    case 'summary': {
+      // wf summary <text...>  (active task)  or  wf summary --task <id> <text...>
+      return {
+        type: 'summary',
+        ts: now,
+        text: positional.join(' '),
+        ...(typeof flags.task === 'string' ? { task: flags.task } : {}),
+      };
+    }
     case 'add':
       return {
         type: 'add',
@@ -304,7 +319,7 @@ export function branchStep(argv, cwd = ROOT) {
       : `branch: could not rename to ${to}`;
   }
   if (rest.includes('--no-branch') || cur.startsWith(`work/${task}`)) return '';
-  const title = rest.filter((w) => !w.startsWith('--')).join(' ');
+  const title = parseArgs(rest).positional.join(' ');
   const slug =
     title
       .toLowerCase()

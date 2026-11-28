@@ -55,6 +55,7 @@ function lane(t, onSelect, cpd) {
       h('span', { class: `led ${cpd ? 'p' : 'w'}` }),
       h('span', { class: 'lane-id' }, t.id),
     ),
+    t.summary ? h('span', { class: 'lane-s' }, t.summary) : null,
     h(
       'span',
       { class: 'lane-p' },

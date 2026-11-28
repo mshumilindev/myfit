@@ -357,6 +357,7 @@ export function publishedTasks(git) {
             items,
             branch: t.branch ?? null,
             title: String(t.title ?? ''),
+            summary: String(t.summary ?? '').slice(0, 120),
             at: Number(snap.updatedAt ?? 0),
           });
       }
@@ -525,6 +526,9 @@ export function collect({ root, stateDir, git, gh, linear = {}, now = Date.now()
       return {
         id,
         title,
+        summary: String(
+          (isWf ? wf?.task?.summary : '') || pub?.summary || linear[id]?.summary || '',
+        ).slice(0, 120),
         source: isWf || pub ? 'wf' : branch ? 'ready' : 'branch',
         plan: {
           total: items.length,
@@ -587,7 +591,9 @@ export function validateSnapshot(snapshot) {
   /** @param {any} v @param {string} path @returns {void} */
   const walk = (v, path) => {
     if (typeof v === 'string') {
-      if (v.length > 80) problems.push(`${path}: longer than 80 chars`);
+      // `summary` is the one-line widget description (≤120, see cleanSummary); every other string stays ≤80.
+      if (v.length > (path.endsWith('.summary') ? 120 : 80))
+        problems.push(`${path}: longer than ${path.endsWith('.summary') ? 120 : 80} chars`);
       if (EMAIL_LIKE.test(v)) problems.push(`${path}: looks like an email`);
       if (SECRET_LIKE.test(v)) problems.push(`${path}: looks like a token`);
     } else if (Array.isArray(v)) v.forEach((x, i) => walk(x, `${path}[${i}]`));

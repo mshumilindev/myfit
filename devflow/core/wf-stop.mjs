@@ -48,3 +48,28 @@ export function decideDegraded({ input = {}, degraded = [], warnedSid = null }) 
     reason: `ЗАПИС ЗАХВОРІВ: ${degraded.join('; ')}. Виправ це першим (docs/specs/SPO-639-W21-capture-reliability.md); повторно цей блок не показується.`,
   };
 }
+
+/**
+ * Mandatory widget summary: a live task without the one-line description for the widget card may not end the
+ * turn. Once per hook run (`stop_hook_active` lets the next stop through), and never for a stale state.
+ * `linearSummary` is the text already pulled from Linear for this task (counts as present).
+ */
+export function decideSummary({
+  input = {},
+  state,
+  mtimeMs,
+  now = Date.now(),
+  linearSummary = '',
+}) {
+  if (input.stop_hook_active) return { block: false, reason: 'already continued once' };
+  if (!state?.task || !Array.isArray(state.items))
+    return { block: false, reason: 'no active task' };
+  if (typeof mtimeMs === 'number' && now - mtimeMs > FRESH_MS)
+    return { block: false, reason: 'stale state' };
+  if (String(state.task.summary ?? linearSummary ?? '').trim())
+    return { block: false, reason: 'has summary' };
+  return {
+    block: true,
+    reason: `wf: задача ${state.task.id} без короткого опису для віджета. Напиши один рядок (≤120 символів, англійською, що це й навіщо): node scripts/wf.mjs summary "<текст>", і додай блок «Widget summary» в опис задачі в Linear.`,
+  };
+}

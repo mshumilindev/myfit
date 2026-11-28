@@ -9,6 +9,7 @@ export const KINDS = ['ac', 'step', 'extra'];
 export const NEEDS = ['design', 'cpd', 'access', 'legal', 'irreversible'];
 const EVENT_TYPES = [
   'start',
+  'summary',
   'add',
   'doing',
   'done',
@@ -32,6 +33,17 @@ export function emptyState() {
 }
 
 /** Throws on malformed input; returns the event so callers can chain. */
+export const SUMMARY_MAX = 120;
+
+/** One plain line for the widget card: whitespace collapsed, no markdown marks, at most SUMMARY_MAX chars. */
+export function cleanSummary(text) {
+  const t = String(text ?? '')
+    .replace(/[`*_#>]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return t.length > SUMMARY_MAX ? `${t.slice(0, SUMMARY_MAX - 1).trimEnd()}…` : t;
+}
+
 export function validateEvent(event) {
   if (!event || typeof event !== 'object') throw new Error('event must be an object');
   if (!EVENT_TYPES.includes(event.type)) throw new Error(`unknown event type: ${event.type}`);
@@ -48,6 +60,8 @@ export function validateEvent(event) {
   ) {
     throw new Error(`${event.type} needs an item id (A-Z a-z 0-9 . _ -, up to 40 chars)`);
   }
+  if (event.type === 'summary' && !cleanSummary(event.text))
+    throw new Error('summary needs text (one short line for the widget card)');
   if (event.type === 'skip' && !String(event.reason ?? '').trim())
     throw new Error('skip needs a reason (shown to the owner on hover)');
   if (['start', 'also', 'switch'].includes(event.type) && !ID_RE.test(event.task ?? '')) {
@@ -107,7 +121,12 @@ export function reduce(state, event) {
   switch (event.type) {
     case 'start':
       return {
-        task: { id: event.task, title: event.title ?? '', ts: event.ts },
+        task: {
+          id: event.task,
+          title: event.title ?? '',
+          ...(event.summary ? { summary: cleanSummary(event.summary) } : {}),
+          ts: event.ts,
+        },
         items: [],
         stall: 0,
         parked: state.parked ?? [],
@@ -121,11 +140,28 @@ export function reduce(state, event) {
         parked.push({ task: state.task, items: state.items, stall: state.stall ?? 0 });
       }
       return {
-        task: { id: event.task, title: event.title ?? '', ts: event.ts },
+        task: {
+          id: event.task,
+          title: event.title ?? '',
+          ...(event.summary ? { summary: cleanSummary(event.summary) } : {}),
+          ts: event.ts,
+        },
         items: [],
         stall: 0,
         parked,
       };
+    }
+    case 'summary': {
+      // Short widget description of the active task (or a parked one): the card shows it under the title.
+      const text = cleanSummary(event.text);
+      if (!state.task) throw new Error('no active task');
+      if (!event.task || event.task === state.task.id)
+        return { ...next, task: { ...state.task, summary: text } };
+      const parked = (state.parked ?? []).map((p) =>
+        p.task.id === event.task ? { ...p, task: { ...p.task, summary: text } } : p,
+      );
+      if (!parked.some((p) => p.task.id === event.task)) throw new Error(`no task: ${event.task}`);
+      return { ...next, parked };
     }
     case 'switch': {
       const parked = [...(state.parked ?? [])];
@@ -259,6 +295,11 @@ export function renderStatus(state) {
       : 'чекає на мене: —',
     `доказів: ${withEvidence}/${done} · без прогресу: ${state.stall ?? 0}`,
   ];
+  if (!state.task.summary) {
+    out.push(
+      '! немає короткого опису для віджета: wf summary <текст> (≤120 символів, англійською)',
+    );
+  }
   if (todo.length + doing.length > 0) {
     const next = (doing[0] ?? todo[0]).id;
     out.push(`ДІЯ: роби ${next} зараз; не завершуй хід і не питай дозволу (wf done --evidence)`);

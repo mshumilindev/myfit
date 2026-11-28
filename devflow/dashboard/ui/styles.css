@@ -1280,3 +1280,23 @@ body {
     transition: none !important;
   }
 }
+
+/* Widget summary: the one-line description of a task, under its title (task page, branch cards, lanes) */
+.summary {
+  margin: var(--s1) 0 var(--s2);
+  color: var(--tx);
+  font-size: 14px;
+  line-height: 1.45;
+  max-width: 64ch;
+}
+.lane-s {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-align: left;
+  color: var(--mu);
+  font-size: 12px;
+  line-height: 1.35;
+  margin: var(--s1) 0 var(--s2);
+}

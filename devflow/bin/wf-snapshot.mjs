@@ -9,6 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import process from 'node:process';
+import { cleanSummary } from '../core/wf-core.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CONFIG = JSON.parse(readFileSync(join(HERE, '..', 'devflow.config.json'), 'utf8'));
@@ -208,7 +209,7 @@ export function nextStepOf(task, items, stale) {
   };
 }
 
-export function summarize(task, items, active, pace, now, events, title = '') {
+export function summarize(task, items, active, pace, now, events, title = '', summary = '') {
   const stale = staleIds(items, events);
   const n = (s) => items.filter((i) => i.status === s).length;
   // A downstream item (tests, CI, deploy) done before later work was added must be re-run: it is not progress.
@@ -221,6 +222,7 @@ export function summarize(task, items, active, pace, now, events, title = '') {
   return {
     task,
     title,
+    summary: cleanSummary(summary),
     active,
     pct: Math.round((done / Math.max(1, items.length)) * 100),
     done,
@@ -545,15 +547,46 @@ export function buildSnapshot({
   const cur0 = git(root, ['rev-parse', '--abbrev-ref', 'HEAD']) || 'main';
   const tasks = [];
   if (wf.task)
-    tasks.push(summarize(wf.task.id, wf.items ?? [], true, pace, now, events, wf.task.title ?? ''));
+    tasks.push(
+      summarize(
+        wf.task.id,
+        wf.items ?? [],
+        true,
+        pace,
+        now,
+        events,
+        wf.task.title ?? '',
+        wf.task.summary ?? '',
+      ),
+    );
   for (const p of wf.parked ?? []) {
-    const t = summarize(p.task.id, p.items ?? [], false, pace, now, events, p.task.title ?? '');
+    const t = summarize(
+      p.task.id,
+      p.items ?? [],
+      false,
+      pace,
+      now,
+      events,
+      p.task.title ?? '',
+      p.task.summary ?? '',
+    );
     if (t.pct < 100) tasks.push(t);
   }
   const linear = linearCache(root);
-  const branches = withRemoteBranches(root, branchesOf(root)).map((b) =>
-    b.kind === 'cpd' || b.name === cur0 ? b : classifyBranch(b, linear),
-  );
+  // The widget summary: what wf holds first, else the "Widget summary" block pulled from Linear into the cache.
+  for (const t of tasks) if (!t.summary) t.summary = cleanSummary(linear[t.task]?.summary);
+  const branches = withRemoteBranches(root, branchesOf(root))
+    .map((b) => (b.kind === 'cpd' || b.name === cur0 ? b : classifyBranch(b, linear)))
+    .map((b) => {
+      const id = new RegExp(CONFIG.taskPattern.replace(/^\^|\$$/g, ''), 'i').exec(
+        `${b.name} ${b.subject}`,
+      )?.[0];
+      const sum = id
+        ? (tasks.find((t) => t.task === id.toUpperCase())?.summary ??
+          cleanSummary(linear[id.toUpperCase()]?.summary))
+        : '';
+      return sum ? { ...b, summary: sum } : b;
+    });
   for (const t of tasks) t.branch = cur0;
   let dashboardUrl = '';
   const m = /github\.com[:/]([^/]+\/[^/.\s]+)/.exec(

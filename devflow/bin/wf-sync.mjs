@@ -7,7 +7,7 @@
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { run } from './wf.mjs';
-import { syncProgress } from '../core/wf-linear.mjs';
+import { pullSummary, syncProgress } from '../core/wf-linear.mjs';
 
 const ROOT = resolve(process.env.CLAUDE_PROJECT_DIR ?? process.cwd());
 const dir = process.env.WF_STATE_DIR ?? join(ROOT, '.claude/state');
@@ -19,6 +19,11 @@ try {
   } else {
     const result = await syncProgress({ task: state.task.id, report: out });
     console.log(`wf-sync: ${state.task.id} ${result}`);
+    // Pull the "Widget summary" block into wf (the card shows it) when the task has none yet.
+    if (!state.task.summary) {
+      const text = await pullSummary({ task: state.task.id });
+      if (text) console.log(run(['summary', text], { dir }).out.split('\n')[0]);
+    }
   }
 } catch (e) {
   console.log(`wf-sync: пропущено (${e instanceof Error ? e.message : 'помилка'})`);

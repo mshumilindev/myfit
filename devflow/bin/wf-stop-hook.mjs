@@ -2,7 +2,7 @@
 /** SPO-639 (WF-C): Stop hook entry. exit 2 + stderr = keep working; exit 0 = may stop. Never throws. */
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { decideDegraded, decideStop } from '../core/wf-stop.mjs';
+import { decideDegraded, decideStop, decideSummary } from '../core/wf-stop.mjs';
 import { checkRegistration, countErrors, journalDirs } from '../core/journal.mjs';
 
 const ROOT = resolve(process.env.CLAUDE_PROJECT_DIR ?? process.cwd());
@@ -52,6 +52,24 @@ try {
         process.exit(0); // cannot remember the warning: do not risk blocking twice
       }
       console.error(d.reason);
+      process.exit(2);
+    }
+  }
+  if (!verdict.block) {
+    let cached = {};
+    try {
+      cached = JSON.parse(readFileSync(join(dir, 'linear-status.json'), 'utf8'));
+    } catch {
+      /* no Linear cache */
+    }
+    const sv = decideSummary({
+      input,
+      state,
+      mtimeMs: statSync(file).mtimeMs,
+      linearSummary: cached[state.task?.id]?.summary ?? '',
+    });
+    if (sv.block) {
+      console.error(sv.reason);
       process.exit(2);
     }
   }
