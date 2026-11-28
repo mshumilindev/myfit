@@ -166,7 +166,8 @@ function chapters(t) {
             ['done', items.filter((i) => i.status === 'done' && !i.stale).length],
             ['doing', items.filter((i) => i.status === 'doing').length],
             ['blocked', items.filter((i) => i.status === 'blocked').length],
-            ['skipped', items.filter((i) => i.status === 'skipped').length],
+            ['skipped', items.filter((i) => i.status === 'skipped' && !i.na).length],
+            ['na', items.filter((i) => i.status === 'skipped' && i.na).length],
             [
               'todo',
               items.filter(
@@ -189,7 +190,8 @@ function chapters(t) {
       ['done', 'Done'],
       ['doing', 'In progress'],
       ['blocked', 'Blocked'],
-      ['skipped', 'Skipped'],
+      ['skipped', 'Skipped (still needed)'],
+      ['na', 'Not needed'],
       ['todo', 'To do / re-run'],
       ['locked', 'Locked until the rest is done'],
     ].map(([k, label]) => h('span', null, h('i', { class: `cs-${k}` }), label)),
@@ -251,7 +253,8 @@ function stageStrip(t) {
                 ['done', count('done')],
                 ['doing', count('doing')],
                 ['blocked', count('blocked')],
-                ['skipped', count('skipped')],
+                ['skipped', its.filter((i) => i.status === 'skipped' && !i.na).length],
+                ['na', its.filter((i) => i.status === 'skipped' && i.na).length],
                 ['todo', todo],
                 ['locked', lockedN],
               ]

@@ -995,6 +995,10 @@ a:hover {
 .cs-blocked {
   background: #e5534b;
 }
+.cs-na {
+  /* not needed for this task: its own color, crossed out, counted as done */
+  background: repeating-linear-gradient(45deg, #9388d1 0 3px, rgba(147, 136, 209, 0.4) 3px 6px);
+}
 .cs-skipped {
   /* not needed for this task: crossed out, counted as done */
   background: repeating-linear-gradient(45deg, #5fbf9a 0 3px, rgba(95, 191, 154, 0.35) 3px 6px);

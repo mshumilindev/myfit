@@ -1,6 +1,6 @@
 import Cocoa
 
-// devflow-widget-rev: 91
+// devflow-widget-rev: 92
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
 let widgetRev = 61
 func revOf(_ src: String) -> Int {
@@ -431,6 +431,7 @@ func color(_ s: String) -> NSColor {
         case "doing": return NSColor(calibratedRed: 0.302, green: 0.58, blue: 0.949, alpha: 1)
         case "blocked": return NSColor(calibratedRed: 0.898, green: 0.329, blue: 0.298, alpha: 1)
         case "skipped": return NSColor(calibratedRed: 0.89, green: 0.671, blue: 0.251, alpha: 1)
+        case "na": return NSColor(calibratedRed: 0.576, green: 0.553, blue: 0.82, alpha: 1)
         default: return NSColor(calibratedRed: 0.353, green: 0.373, blue: 0.408, alpha: 1)
         }
     }
@@ -439,6 +440,7 @@ func color(_ s: String) -> NSColor {
     case "doing": return NSColor(calibratedRed: 0.302, green: 0.58, blue: 0.949, alpha: 1)
     case "blocked": return NSColor(calibratedRed: 0.839, green: 0.235, blue: 0.204, alpha: 1)
     case "skipped": return NSColor(calibratedRed: 0.851, green: 0.627, blue: 0.18, alpha: 1)
+    case "na": return NSColor(calibratedRed: 0.49, green: 0.447, blue: 0.769, alpha: 1)
     default: return NSColor(calibratedRed: 0.788, green: 0.8, blue: 0.824, alpha: 1)
     }
 }
@@ -451,6 +453,7 @@ func tcolor(_ s: String) -> NSColor {
         case "blocked": return NSColor(calibratedRed: 1.0, green: 0.478, blue: 0.451, alpha: 1)
         case "skipped": return NSColor(calibratedRed: 0.949, green: 0.722, blue: 0.294, alpha: 1)
         case "rerun": return NSColor(calibratedRed: 0.604, green: 0.639, blue: 0.678, alpha: 1)
+        case "na": return NSColor(calibratedRed: 0.714, green: 0.694, blue: 0.929, alpha: 1)
         default: return NSColor(calibratedWhite: 0.7, alpha: 1)
         }
     }
@@ -460,6 +463,7 @@ func tcolor(_ s: String) -> NSColor {
     case "blocked": return NSColor(calibratedRed: 0.769, green: 0.208, blue: 0.18, alpha: 1)
     case "skipped": return NSColor(calibratedRed: 0.659, green: 0.4, blue: 0.0, alpha: 1)
     case "rerun": return NSColor(calibratedRed: 0.42, green: 0.447, blue: 0.502, alpha: 1)
+    case "na": return NSColor(calibratedRed: 0.349, green: 0.302, blue: 0.659, alpha: 1)
     default: return NSColor(calibratedWhite: 0.4, alpha: 1)
     }
 }
@@ -604,11 +608,14 @@ func statusName(_ s: String) -> String {
     case "doing": return "In progress"
     case "blocked": return "Blocked"
     case "skipped": return "Skipped"
+    case "na": return "Not needed"
     default: return "To do"
     }
 }
-func colorOf(_ i: Item) -> NSColor { i.stale ? NSColor(calibratedRed: 0.50, green: 0.64, blue: 0.56, alpha: 0.75) : color(i.status) }
-func statusLabel(_ i: Item) -> String { i.locked ? "Locked" : i.stale ? "Done \u{00B7} outdated" : statusName(i.status) }
+/// Display key of an item: a skipped step that is not needed for the task is its own status, "na".
+func statusKey(_ i: Item) -> String { i.status == "skipped" && i.na ? "na" : i.stale ? "rerun" : i.status }
+func colorOf(_ i: Item) -> NSColor { i.status == "skipped" && i.na ? color("na") : i.stale ? NSColor(calibratedRed: 0.50, green: 0.64, blue: 0.56, alpha: 0.75) : color(i.status) }
+func statusLabel(_ i: Item) -> String { i.locked ? "Locked" : i.status == "skipped" && i.na ? "Not needed" : i.stale ? "Done \u{00B7} outdated" : statusName(i.status) }
 
 func explain(_ i: Item) -> String {
     if !i.about.isEmpty { return i.about }
@@ -1567,7 +1574,7 @@ final class WidgetView: NSView {
                         pulsing.append(r)
                         color("doing").setFill()
                     } else if it.status == "skipped" && it.na {
-                        color("done").withAlphaComponent(0.35).setFill()
+                        color("na").withAlphaComponent(0.55).setFill()
                     } else { colorOf(it).setFill() }
                     NSBezierPath(roundedRect: r, xRadius: 3.5, yRadius: 3.5).fill()
                     if it.locked {
@@ -1630,7 +1637,7 @@ final class WidgetView: NSView {
                 surface(NSRect(x: pad, y: y, width: w - 2 * pad, height: ch), 16, 0.12, 0.05)
                 colorOf(it).setFill()
                 NSBezierPath(roundedRect: NSRect(x: pad + 18, y: y + 16 + 7, width: 10, height: 10), xRadius: 3, yRadius: 3).fill()
-                text("\(it.id) \u{00B7} \(it.from == "owner" && it.status == "todo" ? "Queued from you" : statusLabel(it))", pad + 36, y + 16 + 4, 13, true, 1, true, c: tcolor(it.stale ? "rerun" : it.status))
+                text("\(it.id) \u{00B7} \(it.from == "owner" && it.status == "todo" ? "Queued from you" : statusLabel(it))", pad + 36, y + 16 + 4, 13, true, 1, true, c: tcolor(statusKey(it)))
                 chip("\u{2715}", 0, y + 16, h: 24, right: w - pad - 18, true) { self.selected = nil; self.onChange() }
                 var py = y + 16 + 24 + 8
                 _ = wrapped(it.text, pad + 18, py, tw, 13, 1, true, bold: true)
@@ -1810,7 +1817,7 @@ final class WidgetView: NSView {
                     colorOf(it).setFill()
                     NSBezierPath(roundedRect: NSRect(x: pad, y: y + 8 + 3, width: 9, height: 9), xRadius: 3, yRadius: 3).fill()
                     let line = "\(it.id) \u{00B7} \(statusLabel(it))"
-                    let lw = text(line, pad + 17, y + 8, 12, true, 1, true, c: tcolor(it.stale ? "rerun" : it.status))
+                    let lw = text(line, pad + 17, y + 8, 12, true, 1, true, c: tcolor(statusKey(it)))
                     let maxW = w - 2 * pad - 17 - lw - 8
                     text(fit(it.text, 12, false, maxW), pad + 17 + lw + 8, y + 8, 12, false, 0.7, true)
                     if wh > 0 { _ = wrapped(why, pad + 17, y + 8 + 15 + 3, w - 2 * pad - 17, 11, 0.45, true, lh: 1.15) }
