@@ -2,7 +2,7 @@ import Cocoa
 
 // devflow-widget-rev: 92
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 64
+let widgetRev = 65
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -594,6 +594,25 @@ func activateClaude() {
     }
 }
 
+/// Types the clipboard into the Claude chat that is open: activate the app, Cmd+V, Return. Needs the Accessibility permission (asked once).
+/// Returns false when the permission is missing, so the caller keeps the copy-and-paste fallback.
+func pasteAndSendToClaude() -> Bool {
+    let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+    if !AXIsProcessTrustedWithOptions(opts) { return false }
+    activateClaude()
+    func key(_ code: CGKeyCode, _ flags: CGEventFlags) {
+        let src = CGEventSource(stateID: .combinedSessionState)
+        for down in [true, false] {
+            let e = CGEvent(keyboardEventSource: src, virtualKey: code, keyDown: down)
+            e?.flags = flags
+            e?.post(tap: .cghidEventTap)
+        }
+    }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { key(9, .maskCommand) }   // V
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { key(36, []) }            // Return
+    return true
+}
+
 func branchDays(_ b: Branch) -> Int {
     let f = ISO8601DateFormatter()
     guard let d = f.date(from: b.date) else { return -1 }
@@ -959,7 +978,7 @@ final class WidgetView: NSView {
             caps("NEXT", x + 12, y + 10, 10, 0.1, 1, true, c: nextCap())
             _ = wrapped(c.nextLabel, x + 12, y + 24, tw, 12.5, 1, true, bold: true)
             chip(label, 0, y + (h - 28) / 2, filled: true, right: x + cw - 12, true) {
-                if kind == "cpd" { self.runCpd() } else { self.copyText(prompt, key) }
+                if kind == "cpd" { self.runCpd() } else { self.sendToClaude(prompt, key) }
             }
         }
         return h
@@ -983,9 +1002,17 @@ final class WidgetView: NSView {
 
     // "Run cpd": the word cannot be typed for you, so it is copied and the Claude app is brought forward: paste (\u{2318}V) and send.
     func runCpd() {
-        copyText("cpd", "cpd")
-        toast = "cpd copied \u{2014} paste it in the Claude chat and send"
-        _ = runTool("/usr/bin/open", ["-a", "Claude"])
+        sendToClaude("cpd", "cpd")
+    }
+    /// Copy + start: the prompt goes straight into the open Claude chat and is sent, so an idle chat wakes up.
+    func sendToClaude(_ s: String, _ label: String) {
+        copyText(s, label)
+        if pasteAndSendToClaude() {
+            toast = "Sent to Claude"
+        } else {
+            toast = "Copied \u{2014} allow Accessibility for Progress Widget (System Settings \u{2192} Privacy) to send it by itself"
+        }
+        onChange()
     }
     func copyText(_ s: String, _ label: String) {
         NSPasteboard.general.clearContents()
@@ -1276,7 +1303,7 @@ final class WidgetView: NSView {
                     bx += aw + 8
                     let ckey = "q:" + q.id
                     let prompt = c.task + " " + q.id + ": " + q.text + (q.options.isEmpty ? "" : "\nOptions: " + q.options.joined(separator: " / ")) + "\nMy answer: "
-                    let cw = chip(copied == ckey ? "Copied \u{2713}" : "Copy question", bx, ay, true) { self.copyText(prompt, ckey) }
+                    let cw = chip(copied == ckey ? "Copied \u{2713}" : "Copy question", bx, ay, true) { self.sendToClaude(prompt, ckey) }
                     bx += cw + 8
                     let qid = q.id
                     chip("Dismiss", bx, ay, true) { self.queueSend("dismiss", task: task, text: "", stage: "", item: qid) }
@@ -1639,7 +1666,7 @@ final class WidgetView: NSView {
                 if tn > 0 { _ = wrapped(nc.2, pad + 58, cy + 17 + th + 6, tw, 12, 0.7, true) }
                 if showBtn {
                     chip(nc.0 == "cpd" ? nlabel : (copied == nkey ? "Copied \u{2713}" : "Start it"), 0, y + (nh - 32) / 2, tint: kc, filled: true, h: 32, right: w - pad - 18, true) {
-                        if nkind == "cpd" { self.runCpd() } else { self.copyText(nprompt, nkey) }
+                        if nkind == "cpd" { self.runCpd() } else { self.sendToClaude(nprompt, nkey) }
                     }
                 }
             }
@@ -1664,7 +1691,7 @@ final class WidgetView: NSView {
                 let rlabel = copied == rkey ? "Copied \u{2713}" : "Run queue"
                 let rtask = c.task
                 let rprompt = rtask + ": run the queue now. Run node scripts/wf.mjs runq (it starts the item that is first in the flow, not first in line), do it, prove it with wf done <id> --evidence \"<command|file|link>\", then run wf runq again until the queue is empty. Do not stop or ask for confirmation."
-                chip(rlabel, 0, y + 6, filled: true, h: 32, right: w - pad - 8, true) { self.copyText(rprompt, rkey) }
+                chip(rlabel, 0, y + 6, filled: true, h: 32, right: w - pad - 8, true) { self.sendToClaude(rprompt, rkey) }
             } else {
                 text(queueDefaultStage, 0, y + 16, 11, true, 0.4, true, right: w - pad - 14)
             }
@@ -1799,7 +1826,7 @@ final class WidgetView: NSView {
                     let tail: String = rest.isEmpty ? "" : " Then every other open item: \(rest)."
                     let prompt: String = head + tail + " Reopen skipped items that are still needed, prove each with wf done --evidence, add anything new to wf, and do not stop or ask until the task is 100% done."
                     let label: String = it.status == "skip" || it.status == "skipped" ? "Reopen and finish \u{2192} Claude" : "Finish \u{2192} Claude"
-                    chip(copied == "ex:one" ? "Copied \u{2713} paste in chat" : label, pad + 18, py + 8, filled: true, h: 32, true) { self.copyText(prompt, "ex:one"); activateClaude() }
+                    chip(copied == "ex:one" ? "Copied \u{2713} paste in chat" : label, pad + 18, py + 8, filled: true, h: 32, true) { self.sendToClaude(prompt, "ex:one") }
                 }
             }
             y += ch + 16
