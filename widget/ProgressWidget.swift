@@ -1,6 +1,6 @@
 import Cocoa
 
-// devflow-widget-rev: 64
+// devflow-widget-rev: 65
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
 let widgetRev = 61
 func revOf(_ src: String) -> Int {
@@ -742,9 +742,13 @@ final class WidgetView: NSView {
                     text("\(gd)/\(its.count)", 0, y, 10.5, gd == its.count && !its.isEmpty, gd == its.count && !its.isEmpty ? 1 : 0.5, draw, right: w - pad, c: gd == its.count && !its.isEmpty ? color("done") : nil)
                     y += 16
                     if its.isEmpty { text("not planned yet", pad, y, 10, false, 0.4, draw); y += sq + gap + 6; continue }
+                    // Whole columns only, spread so the first and last square sit exactly on the block's edges.
+                    let avail = w - 2 * pad
+                    let cols = max(1, Int(floor((avail + gap) / (sq + gap))))
+                    let gx = cols > 1 ? max(gap, (avail - CGFloat(cols) * sq) / CGFloat(cols - 1)) : gap
                     var bx = pad
                     for it in its {
-                        if bx + sq > w - pad { bx = pad; y += sq + gap }
+                        if bx + sq > w - pad + 0.5 { bx = pad; y += sq + gx }
                         let r = NSRect(x: bx, y: y, width: sq, height: sq)
                         if draw {
                             colorOf(it).setFill()
@@ -760,9 +764,9 @@ final class WidgetView: NSView {
                                 self.onChange()
                             })
                         }
-                        bx += sq + gap
+                        bx += sq + gx
                     }
-                    y += sq + gap + 6
+                    y += sq + gx + 6
                 }
                 y += 2
             }
