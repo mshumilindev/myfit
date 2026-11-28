@@ -104,7 +104,7 @@ export function staleIds(items, events) {
   return out;
 }
 
-function summarize(task, items, active, pace, now, events) {
+function summarize(task, items, active, pace, now, events, title = '') {
   const stale = staleIds(items, events);
   const n = (s) => items.filter((i) => i.status === s).length;
   const done = n('done');
@@ -114,6 +114,7 @@ function summarize(task, items, active, pace, now, events) {
     : null;
   return {
     task,
+    title,
     active,
     pct: Math.round((done / Math.max(1, items.length)) * 100),
     done,
@@ -359,9 +360,10 @@ export function buildSnapshot({
   const pace = paceOf(events, now);
   const cur0 = git(root, ['rev-parse', '--abbrev-ref', 'HEAD']) || 'main';
   const tasks = [];
-  if (wf.task) tasks.push(summarize(wf.task.id, wf.items ?? [], true, pace, now, events));
+  if (wf.task)
+    tasks.push(summarize(wf.task.id, wf.items ?? [], true, pace, now, events, wf.task.title ?? ''));
   for (const p of wf.parked ?? []) {
-    const t = summarize(p.task.id, p.items ?? [], false, pace, now, events);
+    const t = summarize(p.task.id, p.items ?? [], false, pace, now, events, p.task.title ?? '');
     if (t.pct < 100) tasks.push(t);
   }
   const linear = linearCache(root);
