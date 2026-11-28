@@ -1,6 +1,6 @@
 import Cocoa
 
-// devflow-widget-rev: 72
+// devflow-widget-rev: 73
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
 let widgetRev = 61
 func revOf(_ src: String) -> Int {
@@ -541,6 +541,7 @@ final class WidgetView: NSView {
     var hits: [Hit] = []
     var squares: [(NSRect, Item)] = []
     var hover: Item? = nil
+    var hCache: [String: CGFloat] = [:]
     var hoverRect = NSRect.zero
     var hoverHit = NSRect.zero
     var onChange: () -> Void = {}
@@ -645,9 +646,13 @@ final class WidgetView: NSView {
     }
     func fit(_ s: String, _ size: CGFloat, _ bold: Bool, _ maxW: CGFloat) -> String {
         if text(s, 0, 0, size, bold, 1, false) <= maxW { return s }
-        var t = s
-        while t.count > 1 && text(t + "\u{2026}", 0, 0, size, bold, 1, false) > maxW { t = String(t.dropLast()) }
-        return t + "\u{2026}"
+        var lo = 0
+        var hi = s.count
+        while lo < hi {
+            let mid = (lo + hi + 1) / 2
+            if text(String(s.prefix(mid)) + "\u{2026}", 0, 0, size, bold, 1, false) <= maxW { lo = mid } else { hi = mid - 1 }
+        }
+        return String(s.prefix(lo)) + "\u{2026}"
     }
     /// Card surface of the design: soft white gradient on the night panel, white card with a hairline on the day panel.
     func surface(_ r: NSRect, _ radius: CGFloat, _ a1: CGFloat, _ a2: CGFloat) {
@@ -1167,7 +1172,7 @@ final class WidgetView: NSView {
                     y += 44
                 }
             }
-            y += 14
+            y += 16
         }
         return y
     }
@@ -1248,21 +1253,31 @@ final class WidgetView: NSView {
             }
             y += 20
             if !isOpen { continue }
+            let top = scrollY - 60
+            let bottom = scrollY + bounds.height + 60
             for (i, it) in grp.enumerated() {
-                if i > 0 && draw { ov(0.08).setFill(); NSBezierPath(rect: NSRect(x: pad, y: y, width: w - 2 * pad, height: 1)).fill() }
-                y += 8
-                if draw {
-                    colorOf(it).setFill()
-                    NSBezierPath(roundedRect: NSRect(x: pad, y: y + 3, width: 9, height: 9), xRadius: 3, yRadius: 3).fill()
-                }
-                let line = "\(it.id) \u{00B7} \(statusLabel(it))"
-                let lw = text(line, pad + 17, y, 12, true, 1, draw, c: tcolor(it.stale ? "rerun" : it.status))
-                let maxW = w - 2 * pad - 17 - lw - 8
-                text(fit(it.text, 12, false, maxW), pad + 17 + lw + 8, y, 12, false, 0.7, draw)
-                y += 15
                 let why = it.status == "done" ? it.evidence : it.why
-                if !why.isEmpty { y += 3; y += wrapped(why, pad + 17, y, w - 2 * pad - 17, 11, 0.45, draw, lh: 1.15) }
-                y += 8
+                let key = "\(it.id)|\(Int(w))|\(why.count)|\(why.hashValue)"
+                var wh: CGFloat = 0
+                if !why.isEmpty {
+                    if let cached = hCache[key] { wh = cached } else {
+                        wh = wrapped(why, 0, 0, w - 2 * pad - 17, 11, 0.45, false, lh: 1.15)
+                        hCache[key] = wh
+                    }
+                }
+                let rowH: CGFloat = 8 + 15 + (wh > 0 ? 3 + wh : 0) + 8
+                let visible = draw && y + rowH >= top && y <= bottom
+                if visible {
+                    if i > 0 { ov(0.08).setFill(); NSBezierPath(rect: NSRect(x: pad, y: y, width: w - 2 * pad, height: 1)).fill() }
+                    colorOf(it).setFill()
+                    NSBezierPath(roundedRect: NSRect(x: pad, y: y + 8 + 3, width: 9, height: 9), xRadius: 3, yRadius: 3).fill()
+                    let line = "\(it.id) \u{00B7} \(statusLabel(it))"
+                    let lw = text(line, pad + 17, y + 8, 12, true, 1, true, c: tcolor(it.stale ? "rerun" : it.status))
+                    let maxW = w - 2 * pad - 17 - lw - 8
+                    text(fit(it.text, 12, false, maxW), pad + 17 + lw + 8, y + 8, 12, false, 0.7, true)
+                    if wh > 0 { _ = wrapped(why, pad + 17, y + 8 + 15 + 3, w - 2 * pad - 17, 11, 0.45, true, lh: 1.15) }
+                }
+                y += rowH
             }
             y += 6
         }
@@ -1461,7 +1476,7 @@ final class WidgetView: NSView {
                 _ = richLine(parts, pad + 16, y + 14 + (max(th, 32) - th) / 2, tw, 12, true)
                 chip("Run cpd", 0, y + (h - 32) / 2, filled: true, h: 32, right: w - pad - 16, true) { self.runCpd() }
             }
-            y += h
+            y += h + 16
         }
         return y
     }
@@ -1504,7 +1519,7 @@ final class WidgetView: NSView {
             text(r[0], pad, y, 12, false, 0.4, draw)
             y += richLine([(r[1] + " ", false, 0.7), (r[2], true, 1), (" " + r[3], false, 0.7)], pad + 50, y, w - 2 * pad - 50, 12, draw) + 8
         }
-        return y
+        return y + 8
     }
 
     // ---------- Pipeline ----------
@@ -1561,7 +1576,7 @@ final class WidgetView: NSView {
                 y += 14
             }
         }
-        return y
+        return y + 16
     }
 
     override func scrollWheel(with event: NSEvent) {
