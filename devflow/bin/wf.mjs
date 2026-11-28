@@ -501,7 +501,7 @@ export function branchStep(argv, cwd = ROOT) {
     : `branch: could not create ${name} (${made.out.slice(0, 80)})`;
 }
 
-/** Newest session transcript under ~/.claude/projects (the one being worked in), or ''. */
+/** Newest session transcript under the client's projects folder (the one being worked in), or ''. */
 export function newestTranscript(home = process.env.HOME ?? '', maxAgeMs = 3 * 3600 * 1000) {
   let best = '';
   let bestAt = 0;
@@ -562,7 +562,8 @@ if (process.argv[1] && basename(process.argv[1]) === 'wf.mjs') {
   }
   // Hooks do not run in cloud sessions, so the CLI itself files every new owner message before it does anything else:
   // nothing the owner asked can slip past while wf is in use (it is used constantly).
-  const filed = argv[0] === 'help' ? [] : intakeFromTranscript();
+  // (a WF_STATE_DIR override means a test or a sandbox: it never reads the real session)
+  const filed = argv[0] === 'help' || process.env.WF_STATE_DIR ? [] : intakeFromTranscript();
   if (filed.length)
     console.log(`wf: filed ${filed.length} new owner message(s): ${filed.join(', ')}`);
   const { code, out } = run(argv);
