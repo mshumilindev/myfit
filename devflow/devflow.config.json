@@ -6,7 +6,7 @@
   "wfCli": "scripts/wf.mjs",
   "barCli": "scripts/wf-bar.mjs",
   "docsDirs": ["docs/specs", "docs/plans"],
-  "dashboardPort": 5174,
+  "dashboardPort": 5175,
   "brand": "SPOTTER",
   "repo": "mshumilindev/myfit",
   "rulesDir": ".claude/rules",
@@ -16,5 +16,5 @@
     "dir": "wf",
     "minIntervalMs": 3000
   },
-  "dashboardUrl": "http://localhost:5174"
+  "dashboardUrl": "http://localhost:5175"
 }

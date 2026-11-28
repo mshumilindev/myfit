@@ -10,7 +10,7 @@ import { createDashServer } from './server.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(process.env.CLAUDE_PROJECT_DIR ?? process.cwd());
-const PORT = Number(process.env.DEV_DASH_PORT ?? 5174);
+let PORT = Number(process.env.DEV_DASH_PORT ?? 5174);
 /** @param {...string} a */
 const git = (...a) =>
   execFileSync('git', a, {
@@ -65,6 +65,7 @@ let brand = 'DEV';
 try {
   const cfg = JSON.parse(readFileSync(join(ROOT, 'devflow', 'devflow.config.json'), 'utf8'));
   brand = cfg.brand ?? brand;
+  PORT = Number(process.env.DEV_DASH_PORT ?? cfg.dashboardPort ?? PORT);
   stateBranch = cfg.publish?.branch ?? stateBranch;
 } catch {
   /* config is optional */
