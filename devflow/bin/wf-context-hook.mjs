@@ -2,7 +2,8 @@
 /** SPO-639 (WF-C): SessionStart / UserPromptSubmit hook. stdout becomes context, so every turn starts with `wf status`. Never throws. */
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { isValidState, renderStatus } from '../core/wf-core.mjs';
 
 try {
@@ -18,6 +19,13 @@ try {
     console.log(
       '[wf] немає активної задачі: для цього запиту спершу `node scripts/wf.mjs start <ID>` і `wf add` по пунктах плану, потім роби до доказу.',
     );
+  }
+  // Heartbeat: publishing on every prompt makes this chat the newest source, so the widget follows it.
+  try {
+    const pub = fileURLToPath(new URL('./wf-publish.mjs', import.meta.url));
+    spawn('node', [pub], { cwd: root, detached: true, stdio: 'ignore' }).unref();
+  } catch {
+    /* the heartbeat is best-effort */
   }
   // owner said "cpd": show every ready-for-cpd branch so none is forgotten (SPO-639)
   let prompt = '';
