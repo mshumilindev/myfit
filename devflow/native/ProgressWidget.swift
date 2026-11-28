@@ -2,7 +2,7 @@ import Cocoa
 
 // devflow-widget-rev: 92
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 69
+let widgetRev = 70
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -2437,6 +2437,18 @@ final class App: NSObject {
         // Design QA: while ~/.devflow/shot-on exists, the panel writes its own picture to ~/.devflow/shots/widget.png every 3 s
         Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
             guard let me = self else { return }
+            // Design QA probe: ~/.devflow/probe holds a harmless text; the widget sends it exactly like the Start button and reports what it saw
+            let probe = NSHomeDirectory() + "/.devflow/probe"
+            if let txt = try? String(contentsOfFile: probe, encoding: .utf8), !txt.isEmpty {
+                try? FileManager.default.removeItem(atPath: probe)
+                let trusted = AXIsProcessTrusted()
+                let claude = NSWorkspace.shared.runningApplications.first(where: { $0.localizedName == "Claude" })
+                let bid = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.anthropic.claudefordesktop")?.path ?? "none"
+                me.view.sendToClaude(txt.trimmingCharacters(in: .whitespacesAndNewlines), "probe")
+                let names = NSWorkspace.shared.runningApplications.compactMap { $0.localizedName }.filter { $0.lowercased().contains("claude") }
+                let rep = "trusted=\(trusted) claudeRunning=\(claude != nil) claudeBundle=\(claude?.bundleIdentifier ?? "none") urlForBundle=\(bid) names=\(names) chat=\(me.view.cur?.chat ?? "") sendOK=\(me.view.lastSendOK) toast=\(me.view.toast)\n"
+                try? rep.write(toFile: NSHomeDirectory() + "/.devflow/probe-result.txt", atomically: true, encoding: .utf8)
+            }
             let on = FileManager.default.fileExists(atPath: NSHomeDirectory() + "/.devflow/shot-on")
             if on != me.view.shotOpen { me.view.shotOpen = on; me.place() }
             let v = me.view
