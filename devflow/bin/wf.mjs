@@ -51,7 +51,7 @@ import {
 } from '../core/wf-core.mjs';
 import { eventsFromInbox } from '../core/wf-inbox.mjs';
 
-const BOOLEAN_FLAGS = new Set(['force', 'verify', 'no-branch']);
+const BOOLEAN_FLAGS = new Set(['force', 'verify', 'no-branch', 'live']);
 const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
 /** Cross-process lock (O_EXCL lockfile) so parallel `wf` calls never lose updates; stale locks expire. */
@@ -163,6 +163,8 @@ export function buildEvent(cmd, { positional, flags }, now = Date.now()) {
               : 'Development',
       };
     case 'doing':
+      // --live: a real pipeline run (quality gate, CI, deploy) is going on right now, whatever the build category order says
+      return { type: cmd, ts: now, item: first, ...(flags.live ? { live: true } : {}) };
     case 'unblock':
     case 'unskip':
       return { type: cmd, ts: now, item: first };

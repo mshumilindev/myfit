@@ -1,0 +1,20 @@
+name: Mutation (devflow core)
+
+# SPO-639 E: Stryker on the wf reducer and the stop decision. Nightly and on demand; a score below 70 % fails.
+on:
+  schedule:
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+
+jobs:
+  stryker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm i --no-save --no-audit --no-fund @stryker-mutator/core@9 @stryker-mutator/vitest-runner@9
+      - run: npx stryker run stryker.devflow.conf.json

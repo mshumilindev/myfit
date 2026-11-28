@@ -95,3 +95,4 @@ desktop/release/
 .claude/settings.local.json
 devflow/dashboard/.mirror/
 .devflow/
+.stryker-tmp/

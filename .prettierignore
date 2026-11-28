@@ -36,3 +36,4 @@ client/src/components/halloween*.generated.*
 
 # SPO-639: шарди дашборда генерує скрипт, формат фіксований
 docs/reviews/dash/
+.stryker-tmp/

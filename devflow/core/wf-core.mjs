@@ -483,6 +483,8 @@ export function reduce(state, event) {
 
 function gateOrder(state, item, event) {
   if (event.force === true) return;
+  // a live run of a downstream stage is real work happening now: the widget must show it, not hide it behind the order
+  if (event.live === true && DOWNSTREAM_BASES.has(stageBaseOf(guessStage(item)))) return;
   const b = blockingStage(state.items, item);
   if (b)
     throw new Error(
