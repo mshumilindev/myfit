@@ -1,6 +1,6 @@
 import Cocoa
 
-// devflow-widget-rev: 84
+// devflow-widget-rev: 85
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
 let widgetRev = 61
 func revOf(_ src: String) -> Int {
@@ -1378,7 +1378,7 @@ final class WidgetView: NSView {
                 ip.stroke()
                 let ch: CGFloat = innerH
                 let cy: CGFloat = y + 16 + (ch - (17 + th)) / 2
-                caps("NEXT STEP", pad + 18, cy, 10.5, 0.1, 1, true, c: nextCap())
+                caps(c.nextKind == "doing" ? "IN PROGRESS" : "NEXT STEP", pad + 18, cy, 10.5, 0.1, 1, true, c: nextCap())
                 _ = wrapped(c.nextLabel, pad + 18, cy + 17, tw, 14, 1, true, bold: true)
                 chip(nlabel, 0, y + (nh - 32) / 2, filled: true, h: 32, right: w - pad - 18, true) {
                     if nkind == "cpd" { self.runCpd() } else { self.copyText(nprompt, nkey) }
@@ -1420,7 +1420,7 @@ final class WidgetView: NSView {
         for it in c.items { let g = it.stage.isEmpty ? "Development" : it.stage; if !groups.contains(g) { groups.append(g) } }
         for g in groups {
             let its = c.items.filter { ($0.stage.isEmpty ? "Development" : $0.stage) == g }
-            let gd = its.filter { $0.status == "done" && !$0.stale }.count
+            let gd = its.filter { ($0.status == "done" && !$0.stale) || $0.status == "skipped" }.count
             let full = gd == its.count && !its.isEmpty
             caps(g, pad, y, 11, 0.08, darkTheme ? 0.62 : 0.62, draw)
             text("\(gd)/\(its.count)", 0, y, 11.5, true, full ? 1 : 0.55, draw, right: w - pad, c: full ? tcolor("done") : nil)
@@ -1438,8 +1438,21 @@ final class WidgetView: NSView {
                     if it.status == "doing" {
                         pulsing.append(r)
                         color("doing").setFill()
+                    } else if it.status == "skipped" {
+                        color("done").withAlphaComponent(0.35).setFill()
                     } else { colorOf(it).setFill() }
                     NSBezierPath(roundedRect: r, xRadius: 3.5, yRadius: 3.5).fill()
+                    if it.status == "skipped" {
+                        // not needed for this task: crossed out, and counted as done
+                        let cross = NSBezierPath()
+                        cross.move(to: NSPoint(x: r.minX + 4, y: r.minY + 4))
+                        cross.line(to: NSPoint(x: r.maxX - 4, y: r.maxY - 4))
+                        cross.move(to: NSPoint(x: r.minX + 4, y: r.maxY - 4))
+                        cross.line(to: NSPoint(x: r.maxX - 4, y: r.minY + 4))
+                        cross.lineWidth = 1.5
+                        (darkTheme ? NSColor.white.withAlphaComponent(0.75) : ink()).setStroke()
+                        cross.stroke()
+                    }
                     if let s = selected, s.0 == c.task, s.1 == it.id {
                         NSColor.white.setStroke()
                         if !darkTheme { ink().setStroke() }
@@ -1631,7 +1644,7 @@ final class WidgetView: NSView {
         }
         for st in order {
             let grp = c0.items.filter { ($0.stage.isEmpty ? "Development" : $0.stage) == st }
-            let doneN = grp.filter { $0.status == "done" && !$0.stale }.count
+            let doneN = grp.filter { ($0.status == "done" && !$0.stale) || $0.status == "skipped" }.count
             let isOpen = (doneN < grp.count) != toggledStages.contains(st)
             let stName = st.isEmpty ? "Other" : st
             let head = (isOpen ? "\u{25BE} " : "\u{25B8} ") + stName + " \u{00B7} \(doneN)/\(grp.count)"
