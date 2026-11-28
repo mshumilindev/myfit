@@ -4,7 +4,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { isValidState } from '../core/wf-core.mjs';
+import { isValidState, nextItem, stageNameOf } from '../core/wf-core.mjs';
 import {
   labelOf,
   queuedMessages,
@@ -71,11 +71,37 @@ try {
       !state.items.some((i) => i.status === 'doing')
     ) {
       const open = state.items.filter((i) => i.status === 'todo');
-      const next = open.find((i) => i.id.startsWith('R.')) ?? open[0];
-      if (next) {
+      const ordered = nextItem(state);
+      const next = open.find((i) => i.id.startsWith('R.')) ?? ordered;
+      // a category just closed: do not roll into the next one, the owner reviews and approves (their next message starts it)
+      const paused = state.boundary && next && stageNameOf(next) !== state.boundary.stage;
+      if (next && !paused) {
         const wf = fileURLToPath(new URL('./wf.mjs', import.meta.url));
         spawnSync('node', [wf, 'doing', next.id], { cwd: root, timeout: 6000 });
       }
+    }
+  }
+  // After `wf done`: say what is next in order, or that the pause is now allowed (a category just closed).
+  if (
+    event === 'PostToolUse' &&
+    tool === 'Bash' &&
+    /wf(\.mjs)?\s+done\b/.test(command) &&
+    existsSync(file)
+  ) {
+    const state = JSON.parse(readFileSync(file, 'utf8'));
+    if (isValidState(state) && state.task) {
+      const nx = nextItem(state);
+      let msg = '';
+      if (!nx) msg = 'wf: nothing open. Name what is blocked on cpd and finish.';
+      else if (state.boundary && stageNameOf(nx) !== state.boundary.stage)
+        msg = `wf: category «${state.boundary.stage}» is fully done. A pause for the owner's review is allowed now; next category «${stageNameOf(nx)}» (${nx.id}) starts on their go-ahead.`;
+      else
+        msg = `wf: next in order: ${nx.id} (${stageNameOf(nx)}). Do it now, no pause until the category is closed.`;
+      process.stdout.write(
+        JSON.stringify({
+          hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: msg },
+        }),
+      );
     }
   }
   // A commit is the moment a step's work is finished: say so, so the item is closed before the next step starts.

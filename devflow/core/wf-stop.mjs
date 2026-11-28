@@ -4,6 +4,8 @@
  * (a stale state from another day never traps an unrelated chat), and this is not already a hook-forced continuation
  * (`stop_hook_active`, which prevents endless loops; the external loop re-enters instead).
  */
+import { nextItem, stageNameOf } from './wf-core.mjs';
+
 export const FRESH_MS = 6 * 60 * 60 * 1000;
 
 export function decideStop({ input = {}, state, mtimeMs, now = Date.now() }) {
@@ -27,10 +29,21 @@ export function decideStop({ input = {}, state, mtimeMs, now = Date.now() }) {
     };
   }
   if (open.length === 0) return { block: false, reason: 'nothing open' };
-  const next = open.find((i) => i.status === 'doing') ?? open[0];
+  const next = nextItem(state) ?? open[0];
+  // The one allowed pause: a category just closed (every item of it done) and nothing is in progress.
+  // Between items of a category the turn never ends.
+  const atBoundary =
+    state.boundary &&
+    !open.some((i) => i.status === 'doing') &&
+    stageNameOf(next) !== state.boundary.stage;
+  if (atBoundary)
+    return {
+      block: false,
+      reason: `category boundary: «${state.boundary.stage}» closed; next category «${stageNameOf(next)}» (${next.id})`,
+    };
   return {
     block: true,
-    reason: `wf: задача ${state.task.id} має ${open.length} відкритих пунктів без блокера. Далі: ${next.id}. Не завершуй хід: виконай пункт до доказу (wf done --evidence), а блокери збери одним пакетом (wf block).`,
+    reason: `wf: задача ${state.task.id} має ${open.length} відкритих пунктів без блокера. Категорія «${stageNameOf(next)}» не закрита. Далі: ${next.id}. Не завершуй хід: виконай пункт до доказу (wf done --evidence); пауза дозволена лише коли закрита вся категорія; блокери збери одним пакетом (wf block).`,
   };
 }
 

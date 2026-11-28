@@ -215,9 +215,15 @@ const STAGES = [
 
 /** Every stage of the work, always (empty ones visible), until the task is fully closed. */
 function stageStrip(t) {
+  // feature categories ("Development · <feature>") sit right after Development, in the order they were added
+  const extra = [...new Set(t.items.map((i) => i.stage).filter((g) => g && !STAGES.includes(g)))];
+  const feat = extra.filter((g) => g.startsWith('Development'));
+  const at = STAGES.indexOf('Development') + 1;
   const order = [
-    ...STAGES,
-    ...new Set(t.items.map((i) => i.stage).filter((g) => g && !STAGES.includes(g))),
+    ...STAGES.slice(0, at),
+    ...feat,
+    ...STAGES.slice(at),
+    ...extra.filter((g) => !feat.includes(g)),
   ];
   return h(
     'div',

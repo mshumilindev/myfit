@@ -87,6 +87,60 @@ function assertFrom(item, allowed, type) {
 
 const STATUSES = ['todo', 'doing', 'done', 'blocked', 'skipped'];
 
+/**
+ * Categories (stages) in work order. A feature of the task is a stage "Development · <feature>": features rank as
+ * Development and keep the order they were added in. The next category never starts before the previous one is
+ * fully done (blocked and skipped items do not hold it).
+ */
+export const STAGE_CANON = [
+  'Spike',
+  'Design',
+  'Risk',
+  'Plan',
+  'Development',
+  'Legal',
+  'Tests',
+  'CI',
+  'Deploy test',
+  'Deploy prod',
+];
+export const stageNameOf = (i) => String(i?.stage || 'Development');
+export const stageBaseOf = (name) => String(name).split(' · ')[0];
+export function stageList(items) {
+  const first = new Map();
+  items.forEach((i, at) => {
+    const n = stageNameOf(i);
+    if (!first.has(n)) first.set(n, at);
+  });
+  const rank = (n) => {
+    const at = STAGE_CANON.indexOf(stageBaseOf(n));
+    return at < 0 ? STAGE_CANON.indexOf('Development') : at;
+  };
+  return [...first.keys()].sort((a, b) => rank(a) - rank(b) || first.get(a) - first.get(b));
+}
+const isOpen = (i) => i.status === 'todo' || i.status === 'doing';
+/** The earliest category with an open item that comes before `item`'s category, or null. */
+export function blockingStage(items, item) {
+  if (item.kind === 'extra') return null;
+  const mine = stageNameOf(item);
+  for (const st of stageList(items)) {
+    if (st === mine) return null;
+    const open = items.filter((i) => stageNameOf(i) === st && isOpen(i) && i.id !== item.id);
+    if (open.length) return { stage: st, ids: open.map((i) => i.id) };
+  }
+  return null;
+}
+/** The one item to work on now: the one in progress, else the first open item of the earliest open category. */
+export function nextItem(state) {
+  const doing = state.items.find((i) => i.status === 'doing');
+  if (doing) return doing;
+  for (const st of stageList(state.items)) {
+    const todo = state.items.filter((i) => stageNameOf(i) === st && i.status === 'todo');
+    if (todo.length) return orderTodo(todo)[0];
+  }
+  return null;
+}
+
 /** Shape check for a state loaded from disk (deep: every item must be well formed). */
 export function isValidState(state) {
   if (!state || typeof state !== 'object' || !Array.isArray(state.items)) return false;
@@ -181,18 +235,21 @@ export function reduce(state, event) {
         kind: event.kind,
         status: 'todo',
         ...(event.verify ? { verify: true } : {}),
-        ...(event.stage ? { stage: String(event.stage).slice(0, 20) } : {}),
+        ...(event.stage ? { stage: String(event.stage).slice(0, 40) } : {}),
       });
       return next;
     case 'doing': {
       const item = findItem(next, event.item);
       assertFrom(item, ['todo', 'doing', 'blocked'], event.type);
+      gateOrder(next, item, event);
       item.status = 'doing';
+      delete next.boundary;
       return next;
     }
     case 'done': {
       const item = findItem(next, event.item);
       assertFrom(item, ['todo', 'doing'], event.type);
+      if (item.status === 'todo') gateOrder(next, item, event);
       if (item.verify && event.verdict !== 'PASS') {
         throw new Error(
           `${item.id} потребує незалежної перевірки з вердиктом PASS (--verdict <файл>)`,
@@ -201,6 +258,10 @@ export function reduce(state, event) {
       item.status = 'done';
       item.evidence = event.evidence;
       next.stall = 0;
+      // The last open item of a category closed: the one moment a pause is allowed (the stop hook reads this).
+      const mine = stageNameOf(item);
+      if (!next.items.some((i) => stageNameOf(i) === mine && isOpen(i)))
+        next.boundary = { stage: mine };
       return next;
     }
     case 'block': {
@@ -234,7 +295,7 @@ export function reduce(state, event) {
     }
     case 'restage': {
       const item = findItem(next, event.item);
-      item.stage = String(event.stage ?? '').slice(0, 20);
+      item.stage = String(event.stage ?? '').slice(0, 40);
       return next;
     }
     case 'unskip': {
@@ -250,6 +311,15 @@ export function reduce(state, event) {
     default:
       return next;
   }
+}
+
+function gateOrder(state, item, event) {
+  if (event.force === true) return;
+  const b = blockingStage(state.items, item);
+  if (b)
+    throw new Error(
+      `${item.id} (${stageNameOf(item)}) не можна починати: категорія «${b.stage}» ще не закрита (${b.ids.slice(0, 5).join(', ')}). Спершу заверши її, або wf skip/block з причиною.`,
+    );
 }
 
 export function progress(state) {
@@ -289,7 +359,7 @@ export function renderStatus(state) {
   const out = [
     `${state.task.id} · ${done}/${total} (${pct}%) · лишилось ${left}%`,
     line('в роботі:    ', doing),
-    `наступне:    ${todo[0] ? todo[0].id : '—'}`,
+    `наступне:    ${nextItem(state)?.id ?? '—'}`,
     blocked.length
       ? `чекає на мене (${blocked.length}): ${blocked.map((i) => `${i.id}[${i.needs}]`).join(' · ')}`
       : 'чекає на мене: —',
@@ -301,8 +371,10 @@ export function renderStatus(state) {
     );
   }
   if (todo.length + doing.length > 0) {
-    const next = (doing[0] ?? todo[0]).id;
-    out.push(`ДІЯ: роби ${next} зараз; не завершуй хід і не питай дозволу (wf done --evidence)`);
+    const nx = nextItem(state);
+    out.push(
+      `ДІЯ: роби ${nx.id} (${stageNameOf(nx)}) зараз і далі по порядку, поки категорія не закрита; пауза лише між категоріями; не питай дозволу (wf done --evidence)`,
+    );
   }
   if ((state.stall ?? 0) >= STALL_AFTER) {
     out.push('! довго без прогресу — змінити підхід (spike/рефлексія), не зупинятись');

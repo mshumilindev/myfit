@@ -9,7 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import process from 'node:process';
-import { cleanSummary } from '../core/wf-core.mjs';
+import { cleanSummary, stageList, stageBaseOf } from '../core/wf-core.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CONFIG = JSON.parse(readFileSync(join(HERE, '..', 'devflow.config.json'), 'utf8'));
@@ -139,18 +139,6 @@ export function staleIds(items, events) {
   return out;
 }
 
-const STAGE_ORDER = [
-  'Spike',
-  'Design',
-  'Risk',
-  'Plan',
-  'Development',
-  'Legal',
-  'Tests',
-  'CI',
-  'Deploy test',
-  'Deploy prod',
-];
 const NEEDS_CPD = new Set(['CI', 'Deploy test', 'Deploy prod']);
 
 /**
@@ -161,8 +149,7 @@ const NEEDS_CPD = new Set(['CI', 'Deploy test', 'Deploy prod']);
 export function nextStepOf(task, items, stale) {
   const open = (i) =>
     i.status === 'todo' || i.status === 'doing' || (i.status === 'done' && stale.has(i.id));
-  const stages = [...STAGE_ORDER];
-  for (const i of items) if (!stages.includes(stageOf(i))) stages.push(stageOf(i));
+  const stages = stageList(items.map((i) => ({ ...i, stage: stageOf(i) })));
   for (const st of stages) {
     const its = items.filter((i) => stageOf(i) === st);
     const cand = [
@@ -170,11 +157,11 @@ export function nextStepOf(task, items, stale) {
       ...its.filter((i) => i.status !== 'doing' && open(i)),
     ];
     const cpdBlocked = its.some((i) => i.status === 'blocked' && i.needs === 'cpd');
-    if (NEEDS_CPD.has(st) && (cand.length || cpdBlocked)) {
+    if (NEEDS_CPD.has(stageBaseOf(st)) && (cand.length || cpdBlocked)) {
       const first = cand[0] ?? its.find((i) => i.status === 'blocked');
       return {
         kind: 'cpd',
-        stage: clip(st, 20),
+        stage: clip(st, 40),
         id: clip(first.id, 20),
         label: clip(`${st}: say cpd (push + deploy), ${first.text ?? ''}`, 200),
         prompt: 'cpd',
@@ -184,7 +171,7 @@ export function nextStepOf(task, items, stale) {
       const it = cand[0];
       return {
         kind: 'work',
-        stage: clip(st, 20),
+        stage: clip(st, 40),
         id: clip(it.id, 20),
         label: clip(`${st}: ${it.id} ${it.text ?? ''}`, 200),
         prompt: `${task}: do the next step now. Stage ${st}, step ${it.id}: ${clip(it.text, 160)}. Do it, prove it with wf done ${it.id} --evidence "<command|file|link>", then take the next open step. Do not stop or ask for confirmation; skip anything blocked on cpd and name it at the end.`,
@@ -195,7 +182,7 @@ export function nextStepOf(task, items, stale) {
   if (blocked)
     return {
       kind: 'owner',
-      stage: clip(stageOf(blocked), 20),
+      stage: clip(stageOf(blocked), 40),
       id: clip(blocked.id, 20),
       label: clip(`Blocked: ${blocked.id} waits on ${blocked.needs ?? '?'}`, 200),
       prompt: `${task}: step ${blocked.id} (${clip(blocked.text, 120)}) is blocked, waiting on ${blocked.needs ?? '?'}${blocked.reason ? `: ${clip(blocked.reason, 160)}` : ''}. Find a way around it yourself; if it truly needs me, tell me the one thing to do.`,

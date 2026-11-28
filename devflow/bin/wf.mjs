@@ -13,6 +13,7 @@
  *   node scripts/wf.mjs block <item> --needs design|cpd|access|legal|irreversible [--reason "…"]
  *   node scripts/wf.mjs unblock <item>
  *   node scripts/wf.mjs retext <item> <new text>   fix the description of an item
+ *   node scripts/wf.mjs add <id> --text … --feature "<name>"   own category per feature (strict order, pause only between categories)
  *   node scripts/wf.mjs restage <item> <stage>   file an item under Development|Design|Tests|… instead of the keyword guess
  *   node scripts/wf.mjs unskip <item>        a skipped item that is needed again becomes todo
  *   node scripts/wf.mjs heartbeat
@@ -149,7 +150,14 @@ export function buildEvent(cmd, { positional, flags }, now = Date.now()) {
         text: typeof flags.text === 'string' ? flags.text : '',
         verify: flags.verify === true,
         // explicit from day one: a missing stage means Development, never a keyword guess that hides work elsewhere
-        stage: typeof flags.stage === 'string' ? flags.stage : 'Development',
+        // --feature "<name>" files the item under its own category "Development · <name>" (several features in one task:
+        // the next feature never starts before the previous one is fully done)
+        stage:
+          typeof flags.feature === 'string' && flags.feature.trim()
+            ? `Development · ${flags.feature.trim()}`.slice(0, 40)
+            : typeof flags.stage === 'string'
+              ? flags.stage
+              : 'Development',
       };
     case 'doing':
     case 'unblock':
