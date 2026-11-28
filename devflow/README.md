@@ -22,6 +22,12 @@ claimed, and nothing is "done" without evidence. Project specifics live in one f
    and `brand`.
 3. Start a task: `node scripts/wf.mjs start ABC-1 "Title"` and add the whole scope with `wf add`.
 
+## First run and health check
+
+- `devflow init` writes the config (repository read from `origin`), the `wf` command and the `.gitignore` lines. It never overwrites; `--dry-run` shows the plan.
+- `devflow doctor` checks config, Node, git remote, GitHub sign-in, the state branch, branch hygiene and, on macOS, Xcode tools, the widget's project folder and whether the running widget matches the published build. Every failure prints its fix.
+- `devflow/native/install-widget.sh` stops early with the fix when the Xcode tools are missing and triggers the macOS folder-access prompt while you watch.
+
 ## Configuration
 
 `devflow.config.json` is the only place that knows the host project: task id pattern, state directory, docs

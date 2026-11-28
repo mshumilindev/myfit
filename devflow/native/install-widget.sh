@@ -7,6 +7,18 @@ SRC="${1:-$HERE/ProgressWidget.swift}"
 REPO="${2:-$(sed -n 's/.*"repo": *"\([^"]*\)".*/\1/p' "$HERE/../devflow.config.json" | head -1)}"
 APP="$HOME/Applications/Progress Widget.app"
 STATE="$HOME/.devflow/wf-state"
+# First-run checklist: fail early with the fix, not halfway through.
+if ! xcrun --find swiftc >/dev/null 2>&1; then
+  echo "x Xcode command line tools are missing (the widget is compiled on your Mac). Run: xcode-select --install" >&2
+  exit 1
+fi
+command -v git >/dev/null 2>&1 || { echo "x git is missing" >&2; exit 1; }
+if [ -n "${CLAUDE_PROJECT_DIR:-}" ]; then
+  # Touching the folder now makes macOS ask for Files access here, while you are watching, not later in the background.
+  ls "$CLAUDE_PROJECT_DIR" >/dev/null 2>&1 || echo "! macOS blocked access to $CLAUDE_PROJECT_DIR. Allow it in System Settings > Privacy & Security > Files and Folders, or local branches stay invisible." >&2
+else
+  echo "! CLAUDE_PROJECT_DIR is not set: run this from the project so the widget can find your local branches." >&2
+fi
 mkdir -p "$APP/Contents/MacOS" "$HOME/.devflow"
 if [ ! -d "$STATE/.git" ]; then
   git clone --quiet --depth 1 --single-branch --branch wf-state "https://github.com/$REPO" "$STATE" || echo "warning: clone of wf-state failed (no GitHub access yet?)"
@@ -40,3 +52,4 @@ PL
 launchctl unload "$LA" 2>/dev/null || true
 launchctl load "$LA"
 echo "Progress Widget installed and running."
+echo "Done. Check everything with: node devflow/bin/devflow.mjs doctor"
