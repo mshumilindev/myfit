@@ -2,7 +2,7 @@ import Cocoa
 
 // devflow-widget-rev: 92
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 85
+let widgetRev = 86
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -622,26 +622,52 @@ func findInput(_ e: AXUIElement, _ depth: Int) -> AXUIElement? {
     }
     return nil
 }
+/// Electron builds its accessibility tree only when asked: without this the Claude window reports "no focused element".
+func wakeClaudeAX(_ ax: AXUIElement) {
+    _ = AXUIElementSetAttributeValue(ax, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+    _ = AXUIElementSetAttributeValue(ax, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
+}
+/// Bounds of the Claude main window (screen coordinates, top-left origin) from the window list.
+func claudeWindowBounds(_ pid: pid_t) -> CGRect? {
+    guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else { return nil }
+    var best: CGRect?
+    for w in list where (w[kCGWindowOwnerPID as String] as? Int32) == pid && (w[kCGWindowLayer as String] as? Int) == 0 {
+        if let d = w[kCGWindowBounds as String] as? NSDictionary, let r = CGRect(dictionaryRepresentation: d), r.width > 300, r.height > 300 {
+            if best == nil || r.width * r.height > best!.width * best!.height { best = r }
+        }
+    }
+    return best
+}
 /// Puts the keyboard focus into the Claude chat input; returns what it found, for the trace.
 func focusClaudeInput() -> String {
     guard let app = NSWorkspace.shared.runningApplications.first(where: { $0.bundleIdentifier == "com.anthropic.claudefordesktop" }) else { return "no Claude app" }
     app.activate(options: [.activateIgnoringOtherApps])
     let ax = AXUIElementCreateApplication(app.processIdentifier)
+    wakeClaudeAX(ax)
+    var w: CFTypeRef?
+    _ = AXUIElementCopyAttributeValue(ax, kAXFocusedWindowAttribute as CFString, &w)
+    let root: AXUIElement = (w.map { $0 as! AXUIElement }) ?? ax
     var fw: CFTypeRef?
+    var focusRole = "none"
     if AXUIElementCopyAttributeValue(ax, kAXFocusedUIElementAttribute as CFString, &fw) == .success, let f = fw {
-        let el = f as! AXUIElement
-        let role = axStr(el, kAXRoleAttribute as String)
-        if role == "AXTextArea" || role == "AXTextField" { return "focus already in input (\(role))" }
-        var w: CFTypeRef?
-        _ = AXUIElementCopyAttributeValue(ax, kAXFocusedWindowAttribute as CFString, &w)
-        let root: AXUIElement = (w.map { $0 as! AXUIElement }) ?? ax
-        if let inp = findInput(root, 0) {
-            let r = AXUIElementSetAttributeValue(inp, kAXFocusedAttribute as CFString, kCFBooleanTrue)
-            return "focus was \(role), input found, set focus=\(r.rawValue)"
-        }
-        return "focus was \(role), no input found in the window"
+        focusRole = axStr(f as! AXUIElement, kAXRoleAttribute as String)
+        if focusRole == "AXTextArea" || focusRole == "AXTextField" { return "focus already in input (\(focusRole))" }
     }
-    return "no focused element"
+    if let inp = findInput(root, 0) {
+        let r = AXUIElementSetAttributeValue(inp, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+        return "focus was \(focusRole), input found by AX, set focus=\(r.rawValue)"
+    }
+    // last resort: click the lower middle of the window, where the chat input lives
+    if let b = claudeWindowBounds(app.processIdentifier) {
+        let pt = CGPoint(x: b.midX, y: b.maxY - 70)
+        let src = CGEventSource(stateID: .combinedSessionState)
+        for down in [true, false] {
+            let e = CGEvent(mouseEventSource: src, mouseType: down ? .leftMouseDown : .leftMouseUp, mouseCursorPosition: pt, mouseButton: .left)
+            e?.post(tap: .cghidEventTap)
+        }
+        return "focus was \(focusRole), no AX input; clicked window bottom at (\(Int(pt.x)),\(Int(pt.y))) of bounds \(b)"
+    }
+    return "focus was \(focusRole), no AX input, no window bounds"
 }
 func pasteAndSendToClaude(chat: String = "") -> Bool {
     let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
@@ -653,6 +679,7 @@ func pasteAndSendToClaude(chat: String = "") -> Bool {
     if chat.hasPrefix("https://claude.ai/") { args.append(chat) }
     let rc = runTool("/usr/bin/open", args)
     sendTrace("open \(args.joined(separator: " ")) rc=\(rc) err=\(lastToolError)")
+    if let capp = NSWorkspace.shared.runningApplications.first(where: { $0.bundleIdentifier == "com.anthropic.claudefordesktop" }) { wakeClaudeAX(AXUIElementCreateApplication(capp.processIdentifier)) }
     func key(_ code: CGKeyCode, _ flags: CGEventFlags) {
         let src = CGEventSource(stateID: .combinedSessionState)
         for down in [true, false] {
