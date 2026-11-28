@@ -354,6 +354,94 @@ async function sendQueue(body) {
   }
 }
 
+/** Open questions for the owner: answer inline (quick options or free text), copy the question for the chat, dismiss. */
+export function questionsCard(t) {
+  const all = t.questions ?? [];
+  const open = all.filter((q) => q.status === 'open');
+  const settled = all.filter((q) => q.status !== 'open');
+  const status = h('span', { class: 't-m' }, '');
+  const say = (text) => (status.textContent = text);
+  const send = async (body, okText) => {
+    say('Sending\u2026');
+    say(
+      (await sendQueue({ ...body, task: t.id }))
+        ? okText
+        : 'Not sent: no connection to the state branch. Try again.',
+    );
+  };
+  const copyOf = (q) =>
+    `${t.id} ${q.id}: ${q.text}${q.options?.length ? `\nOptions: ${q.options.join(' / ')}` : ''}\nMy answer: `;
+  const row = (q) => {
+    const input = h('input', {
+      class: 'inp',
+      type: 'text',
+      maxlength: '400',
+      placeholder: 'Your answer\u2026',
+      style: 'flex:1;min-width:200px',
+    });
+    const answer = (text) => {
+      const v = String(text ?? '').trim();
+      if (v)
+        send(
+          { op: 'answer', question: q.id, text: v },
+          'Answer sent. It shows up here in a moment.',
+        );
+    };
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') answer(input.value);
+    });
+    return h(
+      'div',
+      { class: 'q-row', style: 'display:grid;gap:8px;padding:8px 0' },
+      h('div', null, h('span', { class: 't-id' }, q.id), '  ', q.text),
+      q.options?.length
+        ? h(
+            'div',
+            { class: 'chips' },
+            q.options.map((o) => h('button', { class: 'btn', on: { click: () => answer(o) } }, o)),
+          )
+        : null,
+      h(
+        'div',
+        { class: 'sub' },
+        input,
+        h('button', { class: 'btn pri', on: { click: () => answer(input.value) } }, 'Answer'),
+        h(
+          'button',
+          {
+            class: 'btn',
+            on: { click: (e) => copyText(copyOf(q), e.currentTarget, 'Copy question') },
+          },
+          'Copy question',
+        ),
+        h(
+          'button',
+          {
+            class: 'btn',
+            on: { click: () => send({ op: 'dismiss', question: q.id }, 'Dismissed.') },
+          },
+          'Dismiss',
+        ),
+      ),
+    );
+  };
+  return card(
+    'Open questions',
+    open.length ? `${open.length} waiting` : 'none',
+    open.length
+      ? h('div', { class: 'tbl' }, open.map(row))
+      : note('No open questions. When I need you to choose, the question shows up here.'),
+    status,
+    settled.length
+      ? h(
+          'div',
+          { class: 't-m' },
+          `Answered: ${settled.map((q) => `${q.id} ${q.status === 'answered' ? `\u2192 ${q.answer}` : '(dismissed)'}`).join(' \u00B7 ')}`,
+        )
+      : null,
+  );
+}
+
 /** The owner's queue for a task: same actions as the widget (add, edit, move, up, cancel) and "Run queue" by flow order. */
 export function queueCard(t) {
   const mine = (t.items ?? []).filter((i) => i.from === 'owner' && i.status === 'todo');
@@ -501,6 +589,7 @@ function overview(t) {
       kpi('Waiting for me', String(t.plan.blocked), 'blocked items'),
       kpi('Sessions', String(t.capture.sessions), 'recorded'),
     ),
+    questionsCard(t),
     queueCard(t),
     card('Stages', 'from start to deploy, always shown', stageStrip(t)),
     card('Progress by section', `${t.plan.done}/${t.plan.total}`, chapters(t)),

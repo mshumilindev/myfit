@@ -325,7 +325,7 @@ function readWf(root, stateDir) {
  * Tasks that other sessions (cloud chats) published to the state branch, so the console shows their plans, not zeros.
  * `git` is the injected runner; no branch or no data = empty list.
  * @param {(...a: string[]) => string} git
- * @returns {Map<string, { items: any[], branch: string | null, at?: number, title?: string, summary?: string }>}
+ * @returns {Map<string, { items: any[], branch: string | null, at?: number, title?: string, summary?: string, questions?: any[] }>}
  */
 export function publishedTasks(git) {
   const out = new Map();
@@ -359,6 +359,7 @@ export function publishedTasks(git) {
             branch: t.branch ?? null,
             title: String(t.title ?? ''),
             summary: String(t.summary ?? '').slice(0, 120),
+            questions: Array.isArray(t.questions) ? t.questions : [],
             at: Number(snap.updatedAt ?? 0),
           });
       }
@@ -557,6 +558,7 @@ export function collect({ root, stateDir, git, gh, linear = {}, now = Date.now()
                 : (i.reason ?? '')),
           ).slice(0, 80),
         })),
+        questions: questionsOf(isWf && !pubNewer ? wf?.questions : pub?.questions),
         linear: linear[id] ?? null,
         docs: docsOf(root, id),
         designs: designsOf(root, id),
@@ -585,6 +587,22 @@ export function collect({ root, stateDir, git, gh, linear = {}, now = Date.now()
   };
 }
 
+/** Open questions for the owner: prose up to 400 chars, quick answers up to 60; everything else stays short. */
+/** @param {any} list */
+function questionsOf(list) {
+  if (!Array.isArray(list)) return [];
+  return list.slice(-12).map((/** @type {any} */ q) => ({
+    id: String(q.id ?? '').slice(0, 20),
+    text: String(q.text ?? '').slice(0, 400),
+    status: ['answered', 'dismissed'].includes(q.status) ? q.status : 'open',
+    ...(Array.isArray(q.options) && q.options.length
+      ? { options: q.options.slice(0, 4).map((/** @type {any} */ o) => String(o).slice(0, 60)) }
+      : {}),
+    ...(q.item ? { item: String(q.item).slice(0, 40) } : {}),
+    ...(q.answer ? { answer: String(q.answer).slice(0, 400) } : {}),
+  }));
+}
+
 const SECRET_LIKE =
   /(\bghp_|\bgithub_pat_|\bsk-[A-Za-z0-9]{8,}|\blin_api_|\bAIza|\bxox[abp]-|[A-Za-z0-9+/_]{32,})/;
 const EMAIL_LIKE = /\S+@\S+\.\S+/;
@@ -598,8 +616,12 @@ export function validateSnapshot(snapshot) {
   const walk = (v, path) => {
     if (typeof v === 'string') {
       // `summary` is the one-line widget description (≤120, see cleanSummary); every other string stays ≤80.
-      if (v.length > (path.endsWith('.summary') ? 120 : 80))
-        problems.push(`${path}: longer than ${path.endsWith('.summary') ? 120 : 80} chars`);
+      const max = path.endsWith('.summary')
+        ? 120
+        : /\.questions\[\d+\]\.(text|answer)$/.test(path)
+          ? 400
+          : 80;
+      if (v.length > max) problems.push(`${path}: longer than ${max} chars`);
       if (EMAIL_LIKE.test(v)) problems.push(`${path}: looks like an email`);
       if (SECRET_LIKE.test(v)) problems.push(`${path}: looks like a token`);
     } else if (Array.isArray(v)) v.forEach((x, i) => walk(x, `${path}[${i}]`));

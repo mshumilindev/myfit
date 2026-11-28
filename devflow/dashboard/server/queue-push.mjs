@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { rmSync } from 'node:fs';
 
-const OPS = new Set(['enqueue', 'edit', 'move', 'up', 'cancel']);
+const OPS = new Set(['enqueue', 'edit', 'move', 'up', 'cancel', 'answer', 'dismiss']);
 const SAFE = /^[A-Za-z0-9._-]{1,60}$/;
 
 /**
@@ -19,6 +19,23 @@ export function cleanOp(body) {
   if (!body || typeof body !== 'object' || !OPS.has(body.op)) return null;
   if (!SAFE.test(String(body.task ?? ''))) return null;
   const op = String(body.op);
+  if (op === 'answer' || op === 'dismiss') {
+    // a question (ASK.n) the owner answers or dismisses; the answer text may be longer than a queue line
+    const question = typeof body.question === 'string' ? body.question : '';
+    if (!SAFE.test(question)) return null;
+    const answer =
+      typeof body.text === 'string' ? body.text.replace(/\s+/g, ' ').trim().slice(0, 400) : '';
+    if (op === 'answer' && !answer) return null;
+    return {
+      v: 1,
+      id: `d${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+      op,
+      task: String(body.task),
+      question,
+      ...(answer ? { text: answer, via: 'dashboard' } : {}),
+      ts: Date.now(),
+    };
+  }
   const item = typeof body.item === 'string' ? body.item : '';
   if (op !== 'enqueue' && !SAFE.test(item)) return null;
   const text =

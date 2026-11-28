@@ -218,7 +218,17 @@ export function nextStepOf(task, items, stale) {
   };
 }
 
-export function summarize(task, allItems, active, pace, now, events, title = '', summary = '') {
+export function summarize(
+  task,
+  allItems,
+  active,
+  pace,
+  now,
+  events,
+  title = '',
+  summary = '',
+  questions = [],
+) {
   // conditional steps (e.g. a functions deploy) stay hidden and uncounted until `wf need <id>` makes them part of the task
   const items = allItems.filter((i) => !(i.optional && i.status === 'todo'));
   const stale = staleIds(items, events);
@@ -265,6 +275,18 @@ export function summarize(task, allItems, active, pace, now, events, title = '',
         label: clipDots(`${i.id} ${i.text ?? ''}`, 120),
         note: clip(i.note ?? '', 160),
       })),
+    // open questions for the owner (answered ones stay for the session, newest last, capped)
+    questions: questions.slice(-12).map((q) => ({
+      id: clip(q.id, 20),
+      text: clip(q.text, 400),
+      status: q.status === 'answered' || q.status === 'dismissed' ? q.status : 'open',
+      ...(Array.isArray(q.options) && q.options.length
+        ? { options: q.options.slice(0, 4).map((o) => clip(o, 60)) }
+        : {}),
+      ...(q.item ? { item: clip(q.item, 40) } : {}),
+      ...(q.answer ? { answer: clip(q.answer, 400) } : {}),
+      askedAt: Number(q.askedAt ?? 0),
+    })),
     eta: etaOf(items, pace, now),
     blocks: items.map((i) => ({
       id: i.id,
@@ -569,6 +591,7 @@ export function buildSnapshot({
         events,
         wf.task.title ?? '',
         wf.task.summary ?? '',
+        wf.questions ?? [],
       ),
     );
   for (const p of wf.parked ?? []) {
@@ -581,6 +604,7 @@ export function buildSnapshot({
       events,
       p.task.title ?? '',
       p.task.summary ?? '',
+      p.questions ?? [],
     );
     if (t.pct < 100) tasks.push(t);
   }
