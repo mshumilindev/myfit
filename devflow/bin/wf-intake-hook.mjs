@@ -106,6 +106,24 @@ try {
       );
     }
   }
+  // `wf doing <id>`: work has started, so it must be watched until it ends (tests, CI, deploys, long jobs).
+  if (
+    event === 'PostToolUse' &&
+    tool === 'Bash' &&
+    /wf(\.mjs)?\s+doing\b/.test(command) &&
+    existsSync(file)
+  ) {
+    const state = JSON.parse(readFileSync(file, 'utf8'));
+    const cur = isValidState(state) ? state.items.find((i) => i.status === 'doing') : null;
+    if (cur) {
+      const msg = `wf: ${cur.id} is now in progress. Do not go idle: if it runs in the background (a test run, CI, a deploy, a build), attach active monitoring right now (Monitor on its output, an until-loop on its status) and keep working until it is fully green, then wf done ${cur.id} --evidence. After the owner's cpd the same holds: no stop until CI and deploy are green.`;
+      process.stdout.write(
+        JSON.stringify({
+          hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: msg },
+        }),
+      );
+    }
+  }
   // A commit is the moment a step's work is finished: say so, so the item is closed before the next step starts.
   if (
     event === 'PostToolUse' &&

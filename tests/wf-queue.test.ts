@@ -288,3 +288,24 @@ describe('CI and deploy items are not re-closed locally', () => {
     ).toThrow(/cpd/);
   });
 });
+
+describe('stop hook: work in progress is never left idle', () => {
+  it('blocks on an item in progress even on a repeated stop; a stale state never traps', async () => {
+    const { decideStop } = await import('../devflow/core/wf-stop.mjs');
+    const now = 1_000_000_000_000;
+    const state: any = {
+      task: { id: 'T-1' },
+      items: [{ id: 'a', status: 'doing', stage: 'Tests' }],
+    };
+    const again = decideStop({ input: { stop_hook_active: true }, state, mtimeMs: now, now });
+    expect(again.block).toBe(true);
+    expect(again.reason).toMatch(/monitoring/);
+    const old = decideStop({
+      input: { stop_hook_active: true },
+      state,
+      mtimeMs: now - 7 * 3600_000,
+      now,
+    });
+    expect(old.block).toBe(false);
+  });
+});

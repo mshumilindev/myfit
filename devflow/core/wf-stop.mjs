@@ -9,9 +9,18 @@ import { nextItem, staleItems, stageBaseOf, guessStage, stageNameOf } from './wf
 export const FRESH_MS = 6 * 60 * 60 * 1000;
 
 export function decideStop({ input = {}, state, mtimeMs, now = Date.now() }) {
-  if (input.stop_hook_active) return { block: false, reason: 'already continued once' };
   if (!state || !state.task || !Array.isArray(state.items))
     return { block: false, reason: 'no active task' };
+  // Work already started is never left idle: an item in progress blocks the stop even on a repeated stop attempt.
+  // The only ways out are the honest ones: `wf done --evidence` (finished) or `wf block`/`wf skip` with a reason.
+  const inProgress = state.items.find((i) => i.status === 'doing');
+  if (inProgress && !(typeof mtimeMs === 'number' && now - mtimeMs > FRESH_MS)) {
+    return {
+      block: true,
+      reason: `wf: Далі: ${inProgress.id} (in progress, ${stageNameOf(inProgress)}). Work that has started is not left idle: attach active monitoring now (Monitor on the running job, test run, CI run or deploy; poll its output), keep working until it is green, then wf done ${inProgress.id} --evidence "<proof>". If it cannot move, wf block ${inProgress.id} --needs <who> --reason "<why>". For cpd: do not stop until CI and the deploy are fully green.`,
+    };
+  }
+  if (input.stop_hook_active) return { block: false, reason: 'already continued once' };
   if (typeof mtimeMs === 'number' && now - mtimeMs > FRESH_MS)
     return { block: false, reason: 'stale state' };
   const open = [
