@@ -245,6 +245,15 @@ export function summarize(task, allItems, active, pace, now, events, title = '',
     nowSince: since,
     queued: items.filter((i) => i.from === 'owner' && i.status === 'todo').length,
     next: nextStepOf(task, items, stale),
+    // every step in progress gets its own card with its live note
+    doingCards: items
+      .filter((i) => i.status === 'doing')
+      .slice(0, 6)
+      .map((i) => ({
+        id: clip(i.id, 20),
+        label: clip(`${i.id} ${i.text ?? ''}`, 90),
+        note: clip(i.note ?? '', 160),
+      })),
     eta: etaOf(items, pace, now),
     blocks: items.map((i) => ({
       id: i.id,

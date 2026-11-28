@@ -378,3 +378,25 @@ describe('reuse keeps an outdated step current with a reason (SPO-639)', () => {
     expect(run(['reuse', 'D1', '--reason', 'x'], { dir }).code).not.toBe(0);
   });
 });
+
+describe('several steps in progress each get a card (SPO-639)', () => {
+  it('the snapshot lists every step in progress with its live note', async () => {
+    // @ts-expect-error plain mjs module
+    const { summarize } = await import('../devflow/bin/wf-snapshot.mjs');
+    const items = [
+      {
+        id: 'a',
+        text: 'first',
+        status: 'doing',
+        note: 'writing the reducer',
+        stage: 'Development',
+      },
+      { id: 'b', text: 'second', status: 'doing', stage: 'Tests' },
+      { id: 'c', text: 'third', status: 'todo', stage: 'Tests' },
+    ];
+    const s = summarize('SPO-1', items, true, {}, Date.now(), []);
+    expect(s.doingCards.map((d: { id: string }) => d.id)).toEqual(['a', 'b']);
+    expect(s.doingCards[0].note).toBe('writing the reducer');
+    expect(s.next.kind).toBe('doing');
+  });
+});

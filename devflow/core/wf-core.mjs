@@ -392,6 +392,7 @@ export function reduce(state, event) {
         .slice(0, 160);
       if (t) item.note = t;
       else delete item.note;
+      item.noteAt = event.ts;
       return next;
     }
     case 'need': {
@@ -406,6 +407,10 @@ export function reduce(state, event) {
       if (!outdated) assertFrom(item, ['todo', 'doing', 'blocked'], event.type);
       if (item.status === 'todo') gateOrder(next, item, event);
       item.status = 'doing';
+      // the live note belongs to the work being done: a new start clears the old one unless it brings its own
+      if (typeof event.note === 'string' && event.note.trim())
+        item.note = event.note.trim().slice(0, 160);
+      item.noteAt = event.ts;
       delete next.boundary;
       return next;
     }
@@ -605,6 +610,13 @@ export function renderStatus(state) {
     out.push(
       '! немає короткого опису для віджета: wf summary <текст> (≤120 символів, англійською)',
     );
+  }
+  // the In progress card shows a live note: an item in progress without a fresh one (8 min) is a reporting defect
+  for (const i of state.items.filter((x) => x.status === 'doing')) {
+    if (!i.note || Date.now() - (i.noteAt ?? 0) > 8 * 60000)
+      out.push(
+        `! ${i.id}: картка In progress без свіжого опису, зараз же: wf note ${i.id} "<що саме робиться>"`,
+      );
   }
   const nx = nextItem(state);
   if (nx) {

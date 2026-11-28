@@ -1083,6 +1083,20 @@ function linearModal(id) {
 export function nextCard(task, feed) {
   const n = feed?.next?.[task];
   if (!n) return null;
+  // several steps in progress at once: one card each, every one with its live note
+  if (Array.isArray(n.doing) && n.doing.length > 1)
+    return h(
+      'div',
+      null,
+      ...n.doing.map((d) =>
+        card(
+          'In progress',
+          d.id,
+          h('p', null, d.label),
+          d.note ? h('p', { class: 't-m' }, d.note) : null,
+        ),
+      ),
+    );
   const tone = { work: 'w', doing: 'w', cpd: 'p', owner: 's', complete: 'c' }[n.kind] ?? 'n';
   return card(
     n.kind === 'doing' ? 'In progress' : 'Next step',

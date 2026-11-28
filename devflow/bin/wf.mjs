@@ -172,7 +172,13 @@ export function buildEvent(cmd, { positional, flags }, now = Date.now()) {
       };
     case 'doing':
       // --live: a real pipeline run (quality gate, CI, deploy) is going on right now, whatever the build category order says
-      return { type: cmd, ts: now, item: first, ...(flags.live ? { live: true } : {}) };
+      return {
+        type: cmd,
+        ts: now,
+        item: first,
+        ...(flags.live ? { live: true } : {}),
+        ...(typeof flags.note === 'string' ? { note: flags.note } : {}),
+      };
     case 'reuse':
       return {
         type: cmd,

@@ -395,7 +395,11 @@ export function widgetFeed(git) {
     if (!best) return empty;
     for (const src of all.sort((a, b) => a.at - b.at))
       for (const t of src.tasks)
-        if (t.next && typeof t.next === 'object') next[String(t.task)] = t.next;
+        if (t.next && typeof t.next === 'object')
+          next[String(t.task)] = {
+            ...t.next,
+            ...(Array.isArray(t.doingCards) && t.doingCards.length ? { doing: t.doingCards } : {}),
+          };
     const arr = (/** @type {any} */ a) => (Array.isArray(a) ? a.slice(0, 60) : []);
     return {
       branches: arr(best.branches),
