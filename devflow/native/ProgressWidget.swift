@@ -1,6 +1,6 @@
 import Cocoa
 
-// devflow-widget-rev: 67
+// devflow-widget-rev: 68
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
 let widgetRev = 61
 func revOf(_ src: String) -> Int {
@@ -628,7 +628,7 @@ final class WidgetView: NSView {
         let clones = projectClones()
         let pname = snap.project.isEmpty ? projectLabel(repo) : snap.project
         if let img = currentLogo {
-            let ih: CGFloat = 22
+            let ih: CGFloat = 30
             let iw = min(w * 0.5, img.size.width * ih / max(1, img.size.height))
             if draw { img.draw(in: NSRect(x: pad, y: y, width: iw, height: ih), from: NSRect.zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil) }
         } else {
@@ -636,7 +636,7 @@ final class WidgetView: NSView {
         }
         // Dashboard button shares the header row with the logo (approved design).
         let dash = snap.dashboard
-        pill("Dashboard \u{2197}", 0, 8, active: false, right: w - pad, draw) {
+        pill("Dashboard \u{2197}", 0, 13, active: false, right: w - pad, draw) {
             if let u = URL(string: dash), !dash.isEmpty {
                 openDashboard(u, { msg in self.showToast(msg) }, { msg, p in self.showProgress(msg, p) })
             }
@@ -916,6 +916,15 @@ final class WidgetView: NSView {
                 if !snap.repo.isEmpty {
                     let ghu = "https://github.com/\(snap.repo)/tree/\(nm)"
                     pill("Open on GitHub \u{2197}", pad + 8 + wp + 6, cy + 28, active: false, draw) { if let u = URL(string: ghu) { NSWorkspace.shared.open(u) } }
+                }
+                // Linear says the task is deployed: the branch is merged work, safe to delete (green label, as designed).
+                if tab == 4 && (b.subject.hasPrefix("[Deployed") || b.subject.hasPrefix("[Done")) {
+                    let mw = pillWidth("Merged \u{00B7} safe to delete")
+                    if draw {
+                        color("done").withAlphaComponent(0.16).setFill()
+                        NSBezierPath(roundedRect: NSRect(x: w - pad - 4 - mw, y: cy + 28, width: mw, height: 28), xRadius: 14, yRadius: 14).fill()
+                    }
+                    text("Merged \u{00B7} safe to delete", w - pad - 4 - mw + 11, cy + 35, 11, true, 1, draw, c: color("done"))
                 }
                 _ = nextRow(for: b, w, cy + 58, draw)
                 y += cardH + 10
