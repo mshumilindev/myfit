@@ -264,6 +264,44 @@ function readWf(root, stateDir) {
 }
 
 /**
+ * Tasks that other sessions (cloud chats) published to the state branch, so the console shows their plans, not zeros.
+ * `git` is the injected runner; no branch or no data = empty list.
+ * @param {(...a: string[]) => string} git
+ * @returns {Map<string, { items: any[], branch: string | null }>}
+ */
+export function publishedTasks(git) {
+  const out = new Map();
+  const ref = `origin/${CONFIG.publish?.branch ?? 'wf-state'}`;
+  const dir = CONFIG.publish?.dir ?? 'wf';
+  /** @type {string[]} */
+  let files;
+  try {
+    files = git('ls-tree', '--name-only', ref, `${dir}/`).split('\n').filter(Boolean);
+  } catch {
+    return out;
+  }
+  for (const f of files) {
+    try {
+      const snap = JSON.parse(git('show', `${ref}:${f}`));
+      for (const t of snap.tasks ?? []) {
+        if (!TASK_RE.test(String(t.task))) continue;
+        const items = (t.blocks ?? []).map((/** @type {any} */ b) => ({
+          id: b.id,
+          status: STATUSES.includes(b.status) ? b.status : 'todo',
+          text: b.text,
+        }));
+        const prev = out.get(t.task);
+        if (!prev || items.length >= prev.items.length)
+          out.set(t.task, { items, branch: t.branch ?? null });
+      }
+    } catch {
+      /* unreadable source: skip it */
+    }
+  }
+  return out;
+}
+
+/**
  * Latest CI runs of main via an injected `gh api` runner (optional: no gh or no network = empty list, never an error).
  * @param {(path: string) => string} gh
  */
@@ -339,7 +377,9 @@ export function collect({ root, stateDir, git, gh, linear = {}, now = Date.now()
       .filter(Boolean),
   );
   const wf = readWf(root, stateDir);
+  const published = publishedTasks(safeGit);
   const ids = new Set();
+  for (const id of published.keys()) ids.add(id);
   if (wf?.task?.id && TASK_RE.test(wf.task.id)) ids.add(wf.task.id);
   for (const name of ready.keys()) {
     const t = taskOfBranch(name);
@@ -355,15 +395,16 @@ export function collect({ root, stateDir, git, gh, linear = {}, now = Date.now()
     .sort()
     .map((id) => {
       const isWf = wf?.task?.id === id;
-      const items = isWf && Array.isArray(wf.items) ? wf.items : [];
+      const pub = published.get(id);
+      const items = isWf && Array.isArray(wf.items) ? wf.items : (pub?.items ?? []);
       const counts = Object.fromEntries(
         STATUSES.map((s) => [s, items.filter((/** @type {any} */ i) => i.status === s).length]),
       );
       const done = counts.done;
-      const branch = [...ready.keys()].find((n) => taskOfBranch(n) === id) ?? null;
+      const branch = [...ready.keys()].find((n) => taskOfBranch(n) === id) ?? pub?.branch ?? null;
       return {
         id,
-        source: isWf ? 'wf' : branch ? 'ready' : 'branch',
+        source: isWf || pub ? 'wf' : branch ? 'ready' : 'branch',
         plan: {
           total: items.length,
           ...counts,

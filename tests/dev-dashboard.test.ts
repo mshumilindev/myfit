@@ -568,3 +568,30 @@ describe('CI jobs as quality gates', () => {
     );
   });
 });
+
+describe('published tasks from other sessions', () => {
+  it('shows the plan another session published to the state branch instead of zeros', async () => {
+    const { collect } = await import('../devflow/dashboard/server/collector.mjs');
+    const snap = {
+      tasks: [
+        {
+          task: 'SPO-639',
+          branch: 'work/SPO-639-x',
+          blocks: [
+            { id: 'A', status: 'done', text: 'one' },
+            { id: 'B', status: 'todo', text: 'two' },
+          ],
+        },
+      ],
+    };
+    const git = (...a: string[]) => {
+      if (a[0] === 'ls-tree') return 'wf/chat1.json';
+      if (a[0] === 'show') return JSON.stringify(snap);
+      return '';
+    };
+    const out = collect({ root: '/nonexistent-root', git, gh: null });
+    const t = out.tasks.find((x: { id: string }) => x.id === 'SPO-639');
+    expect(t.plan).toMatchObject({ total: 2, done: 1, pct: 50 });
+    expect(t.branch).toBe('work/SPO-639-x');
+  });
+});

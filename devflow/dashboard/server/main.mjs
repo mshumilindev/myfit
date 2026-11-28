@@ -20,6 +20,19 @@ const git = (...a) =>
     timeout: 8000,
   }).trim();
 
+/** Fetches the published state branch (other sessions' plans) at most every 15 s; best effort, never throws. */
+let stateBranch = 'wf-state';
+let publishedAt = 0;
+function refreshPublished() {
+  if (Date.now() - publishedAt < 15000) return;
+  publishedAt = Date.now();
+  try {
+    git('fetch', '-q', 'origin', `+refs/heads/${stateBranch}:refs/remotes/origin/${stateBranch}`);
+  } catch {
+    /* offline or no remote: the last fetched copy is used */
+  }
+}
+
 /** gh is optional; results are cached for a minute so polling never hammers the API. */
 /** @type {Map<string, { at: number, out: string }>} */
 const ghCache = new Map();
@@ -50,8 +63,9 @@ function refreshLinear(/** @type {string[]} */ ids) {
 
 let brand = 'DEV';
 try {
-  brand =
-    JSON.parse(readFileSync(join(ROOT, 'devflow', 'devflow.config.json'), 'utf8')).brand ?? brand;
+  const cfg = JSON.parse(readFileSync(join(ROOT, 'devflow', 'devflow.config.json'), 'utf8'));
+  brand = cfg.brand ?? brand;
+  stateBranch = cfg.publish?.branch ?? stateBranch;
 } catch {
   /* config is optional */
 }
@@ -62,6 +76,7 @@ const server = createDashServer({
   port: PORT,
   doc: (id, dir, name) => readDoc(ROOT, id, dir, name),
   collect: () => {
+    refreshPublished();
     const first = collect({ root: ROOT, git, gh });
     refreshLinear(first.tasks.map((/** @type {{ id: string }} */ x) => x.id));
     const snap = collect({ root: ROOT, git, gh, linear: linearCache.data });
