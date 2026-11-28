@@ -106,7 +106,9 @@ describe('inbox ingest', () => {
   });
 
   it('na op maps to a na event for a skipped item and is applied once', () => {
-    const s: any = state([{ id: 'X.1', text: 'x', kind: 'step', status: 'skipped', stage: 'Tests' }]);
+    const s: any = state([
+      { id: 'X.1', text: 'x', kind: 'step', status: 'skipped', stage: 'Tests' },
+    ]);
     const ev = eventsFromInbox([file({ id: 'n1', op: 'na', item: 'X.1' })], s);
     expect(ev.map((e: any) => [e.type, e.item, e.ref])).toEqual([['na', 'X.1', 'n1']]);
     const once: any = reduce(s, ev[0] as never);

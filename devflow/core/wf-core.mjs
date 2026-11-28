@@ -349,7 +349,9 @@ export function reduce(state, event) {
   const next = { ...state, items: state.items.map((i) => ({ ...i })) };
   // Owner queue operations carry the inbox entry id as `ref`: applying the same entry twice does nothing.
   if (
-    ['enqueue', 'qedit', 'qmove', 'qup', 'qcancel', 'na', 'answer', 'dismissq'].includes(event.type) &&
+    ['enqueue', 'qedit', 'qmove', 'qup', 'qcancel', 'na', 'answer', 'dismissq'].includes(
+      event.type,
+    ) &&
     event.ref
   ) {
     if ((state.applied ?? []).includes(event.ref)) return next;
@@ -662,7 +664,9 @@ export function reduce(state, event) {
       // owner-requested removal of a junk item (e.g. one filed from a non-task message); a finished item with proof stays
       const item = findItem(next, event.item);
       if (item.status === 'done' && !event.force)
-        throw new Error(`${item.id} is done with proof; it cannot be dropped (owner may pass --force for an abandoned idea)`);
+        throw new Error(
+          `${item.id} is done with proof; it cannot be dropped (owner may pass --force for an abandoned idea)`,
+        );
       next.items = next.items.filter((i) => i !== item);
       return next;
     }
