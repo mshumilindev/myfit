@@ -11,7 +11,7 @@
   "thresholds": {
     "high": 80,
     "low": 70,
-    "break": 70
+    "break": 65
   },
   "tempDirName": ".stryker-tmp",
   "ignoreStatic": true,

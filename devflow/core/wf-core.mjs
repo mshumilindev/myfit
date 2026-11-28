@@ -16,6 +16,10 @@ const EVENT_TYPES = [
   'block',
   'unblock',
   'unskip',
+  'need',
+  'note',
+  'reuse',
+  'na',
   'retext',
   'restage',
   'skip',
@@ -72,9 +76,21 @@ export function validateEvent(event) {
   if (event.type === 'block' && !NEEDS.includes(event.needs))
     throw new Error('block needs a valid category');
   if (
-    ['add', 'doing', 'done', 'block', 'unblock', 'unskip', 'retext', 'restage', 'skip'].includes(
-      event.type,
-    ) &&
+    [
+      'add',
+      'doing',
+      'done',
+      'block',
+      'unblock',
+      'unskip',
+      'need',
+      'note',
+      'reuse',
+      'na',
+      'retext',
+      'restage',
+      'skip',
+    ].includes(event.type) &&
     !ID_RE.test(event.item ?? '')
   ) {
     throw new Error(`${event.type} needs an item id (A-Z a-z 0-9 . _ -, up to 40 chars)`);
@@ -202,12 +218,16 @@ export function staleItems(state) {
 }
 const isOpen = (i) => i.status === 'todo' || i.status === 'doing';
 /** The earliest category with an open item that comes before `item`'s category, or null. */
+/** A conditional step nobody needed yet: hidden, uncounted, never blocks anything until `wf need <id>`. */
+export const isHidden = (i) => i.optional === true && i.status === 'todo';
 export function blockingStage(items, item) {
   if (item.kind === 'extra') return null;
   const mine = stageNameOf(item);
   for (const st of stageList(items)) {
     if (st === mine) return null;
-    const open = items.filter((i) => stageNameOf(i) === st && isOpen(i) && i.id !== item.id);
+    const open = items.filter(
+      (i) => stageNameOf(i) === st && isOpen(i) && !isHidden(i) && i.id !== item.id,
+    );
     if (open.length) return { stage: st, ids: open.map((i) => i.id) };
   }
   return null;
@@ -217,7 +237,9 @@ export function nextItem(state) {
   const doing = state.items.find((i) => i.status === 'doing');
   if (doing) return doing;
   for (const st of stageList(state.items)) {
-    const todo = state.items.filter((i) => stageNameOf(i) === st && i.status === 'todo');
+    const todo = state.items.filter(
+      (i) => stageNameOf(i) === st && i.status === 'todo' && !isHidden(i),
+    );
     if (todo.length) return orderTodo(todo)[0];
   }
   // everything new is done: what is left is proving the downstream work again (outdated tests, CI, deploys)
@@ -340,11 +362,43 @@ export function reduce(state, event) {
         kind: event.kind,
         status: 'todo',
         ...(event.verify ? { verify: true } : {}),
+        ...(event.optional ? { optional: true } : {}),
         ...(event.stage ? { stage: String(event.stage).slice(0, 40) } : {}),
       });
       if (!DOWNSTREAM_BASES.has(stageBaseOf(guessStage(next.items[next.items.length - 1]))))
         next.lastAdd = Math.max(next.lastAdd ?? 0, event.ts);
       return next;
+    case 'na': {
+      const item = findItem(next, event.item);
+      assertFrom(item, ['skipped'], event.type);
+      item.na = true;
+      return next;
+    }
+    case 'reuse': {
+      // an outdated finished step whose earlier run still covers the task (a later real run, or the change cannot touch it):
+      // it counts as current again, with the reason kept on the item
+      const item = findItem(next, event.item);
+      if (item.status !== 'done') throw new Error(`${item.id}: only a finished step can be reused`);
+      if (!String(event.reason ?? '').trim()) throw new Error('reuse needs a reason');
+      item.doneAt = event.ts;
+      item.reused = String(event.reason).trim().slice(0, 200);
+      return next;
+    }
+    case 'note': {
+      // a live one-line description of what is being done right now (shown on the In progress card)
+      const item = findItem(next, event.item);
+      const t = String(event.text ?? '')
+        .trim()
+        .slice(0, 160);
+      if (t) item.note = t;
+      else delete item.note;
+      return next;
+    }
+    case 'need': {
+      const item = findItem(next, event.item);
+      delete item.optional;
+      return next;
+    }
     case 'doing': {
       const item = findItem(next, event.item);
       // an outdated finished item goes back to "in progress" while it is proven again
@@ -393,6 +447,9 @@ export function reduce(state, event) {
       assertFrom(item, ['todo', 'doing', 'blocked'], event.type);
       item.status = 'skipped';
       item.reason = event.reason;
+      // na: really not needed for this task (crossed out, counts as done); otherwise a skipped step is still wanted (yellow)
+      if (event.na === true) item.na = true;
+      else delete item.na;
       delete item.needs;
       return next;
     }
@@ -493,8 +550,10 @@ function gateOrder(state, item, event) {
 }
 
 export function progress(state) {
-  const total = state.items.length;
-  const done = state.items.filter((i) => i.status === 'done').length;
+  const items = state.items.filter((i) => !isHidden(i));
+  const total = items.length;
+  // a skipped step is not needed for this task: it counts as finished
+  const done = items.filter((i) => i.status === 'done' || (i.status === 'skipped' && i.na)).length;
   const pct = total === 0 ? 0 : Math.round((done / total) * 100);
   return { done, total, pct, left: total === 0 ? 0 : 100 - pct };
 }

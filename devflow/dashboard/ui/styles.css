@@ -996,7 +996,8 @@ a:hover {
   background: #e5534b;
 }
 .cs-skipped {
-  background: #e0c040;
+  /* not needed for this task: crossed out, counted as done */
+  background: repeating-linear-gradient(45deg, #5fbf9a 0 3px, rgba(95, 191, 154, 0.35) 3px 6px);
 }
 .cs-todo {
   background: rgba(255, 255, 255, 0.14);

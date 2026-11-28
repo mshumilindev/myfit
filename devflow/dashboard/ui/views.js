@@ -1083,30 +1083,34 @@ function linearModal(id) {
 export function nextCard(task, feed) {
   const n = feed?.next?.[task];
   if (!n) return null;
-  const tone = { work: 'w', cpd: 'p', owner: 's', complete: 'c' }[n.kind] ?? 'n';
+  const tone = { work: 'w', doing: 'w', cpd: 'p', owner: 's', complete: 'c' }[n.kind] ?? 'n';
   return card(
-    'Next step',
+    n.kind === 'doing' ? 'In progress' : 'Next step',
     n.stage || task,
     h('p', null, n.label),
+    n.note ? h('p', { class: 't-m' }, n.note) : null,
     h(
       'div',
       { class: 'sub' },
       h('span', { class: `pill ${tone}` }, n.kind),
-      h(
-        'button',
-        {
-          class: 'btn pri',
-          on: {
-            click: (e) =>
-              copyText(
-                String(n.prompt),
-                e.currentTarget,
-                n.kind === 'cpd' ? 'Run cpd' : 'Copy prompt',
-              ),
-          },
-        },
-        n.kind === 'cpd' ? 'Run cpd' : 'Copy prompt',
-      ),
+      // something is already in progress: no button, the card only says what is being done
+      n.kind === 'doing'
+        ? null
+        : h(
+            'button',
+            {
+              class: 'btn pri',
+              on: {
+                click: (e) =>
+                  copyText(
+                    String(n.prompt),
+                    e.currentTarget,
+                    n.kind === 'cpd' ? 'Run cpd' : 'Copy prompt',
+                  ),
+              },
+            },
+            n.kind === 'cpd' ? 'Run cpd' : 'Copy prompt',
+          ),
     ),
   );
 }

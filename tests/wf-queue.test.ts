@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { reduce, nextItem, renderStatus } from '../devflow/core/wf-core.mjs';
+import { reduce, nextItem, renderStatus, progress } from '../devflow/core/wf-core.mjs';
 import { eventsFromInbox } from '../devflow/core/wf-inbox.mjs';
 import { run } from '../devflow/bin/wf.mjs';
 
@@ -340,5 +340,41 @@ describe('a live downstream run shows as in progress (SPO-639)', () => {
     run(['add', 'S1', '--stage', 'Spike', '--text', 'research'], { dir });
     run(['add', 'T9', '--stage', 'Design', '--text', 'design'], { dir });
     expect(run(['doing', 'T9', '--live'], { dir }).code).not.toBe(0);
+  });
+});
+
+describe('conditional steps, skipped = done, live note (SPO-639)', () => {
+  it('an optional todo step is hidden and uncounted until `wf need`; skipped counts as done; note sets the card text', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'wf-opt-'));
+    run(['start', 'SPO-8', 'opt'], { dir });
+    run(['add', 'a', '--text', 'real work'], { dir });
+    run(['add', 'fn', '--stage', 'Deploy prod', '--optional', '--text', 'deploy functions'], {
+      dir,
+    });
+    const state = () => JSON.parse(readFileSync(join(dir, 'wf.json'), 'utf8'));
+    expect(progress(state()).total).toBe(1);
+    run(['done', 'a', '--evidence', 'x'], { dir });
+    expect(progress(state()).pct).toBe(100);
+    run(['need', 'fn'], { dir });
+    expect(progress(state()).total).toBe(2);
+    run(['skip', 'fn', '--reason', 'no functions changed', '--na'], { dir });
+    expect(progress(state()).pct).toBe(100);
+    run(['note', 'a', 'now', 'writing', 'tests'], { dir });
+    expect(state().items[0].note).toBe('now writing tests');
+  });
+});
+
+describe('reuse keeps an outdated step current with a reason (SPO-639)', () => {
+  it('reuse needs a reason and a finished step, and clears the outdated mark', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'wf-reuse-'));
+    run(['start', 'SPO-7', 'reuse'], { dir });
+    run(['add', 'T1', '--stage', 'Tests', '--text', 'tests'], { dir });
+    run(['done', 'T1', '--evidence', 'green'], { dir });
+    expect(run(['reuse', 'T1'], { dir }).code).not.toBe(0);
+    run(['add', 'D1', '--text', 'later work'], { dir });
+    expect(run(['reuse', 'T1', '--reason', 'covered by the later CI run'], { dir }).code).toBe(0);
+    const s = JSON.parse(readFileSync(join(dir, 'wf.json'), 'utf8'));
+    expect(s.items[0].reused).toMatch(/later CI/);
+    expect(run(['reuse', 'D1', '--reason', 'x'], { dir }).code).not.toBe(0);
   });
 });

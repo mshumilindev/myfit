@@ -61,12 +61,15 @@ describe('wf-core', () => {
     expect(s.items[1].status).toBe('todo');
   });
 
-  it('skip needs a reason, keeps it, and is not counted as done', () => {
+  it('skip needs a reason, keeps it, and counts as done only when marked not needed (owner 28.11: skipped but wanted stays yellow)', () => {
     const s = withItems();
     expect(() => reduce(s, { type: 'skip', ts: T, item: 'a' })).toThrow(/reason/);
     const k = reduce(s, { type: 'skip', ts: T, item: 'a', reason: 'out of scope' });
     expect(k.items[0]).toMatchObject({ status: 'skipped', reason: 'out of scope' });
     expect(progress(k).done).toBe(0);
+    const na = reduce(s, { type: 'skip', ts: T, item: 'a', reason: 'superseded', na: true });
+    expect(progress(na).done).toBe(1);
+    expect(progress(reduce(k, { type: 'na', ts: T, item: 'a' })).done).toBe(1);
   });
 
   it('also parks the current task and switch brings it back; nothing is lost', () => {

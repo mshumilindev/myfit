@@ -51,7 +51,7 @@ import {
 } from '../core/wf-core.mjs';
 import { eventsFromInbox } from '../core/wf-inbox.mjs';
 
-const BOOLEAN_FLAGS = new Set(['force', 'verify', 'no-branch', 'live']);
+const BOOLEAN_FLAGS = new Set(['force', 'verify', 'no-branch', 'live', 'optional', 'na']);
 const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
 /** Cross-process lock (O_EXCL lockfile) so parallel `wf` calls never lose updates; stale locks expire. */
@@ -152,6 +152,7 @@ export function buildEvent(cmd, { positional, flags }, now = Date.now()) {
         kind: flags.kind ?? 'step',
         text: typeof flags.text === 'string' ? flags.text : '',
         verify: flags.verify === true,
+        ...(flags.optional ? { optional: true } : {}),
         // explicit from day one: a missing stage means Development, never a keyword guess that hides work elsewhere
         // --feature "<name>" files the item under its own category "Development · <name>" (several features in one task:
         // the next feature never starts before the previous one is fully done)
@@ -165,6 +166,16 @@ export function buildEvent(cmd, { positional, flags }, now = Date.now()) {
     case 'doing':
       // --live: a real pipeline run (quality gate, CI, deploy) is going on right now, whatever the build category order says
       return { type: cmd, ts: now, item: first, ...(flags.live ? { live: true } : {}) };
+    case 'reuse':
+      return {
+        type: cmd,
+        ts: now,
+        item: first,
+        reason: typeof flags.reason === 'string' ? flags.reason : rest.join(' '),
+      };
+    case 'note':
+      return { type: cmd, ts: now, item: first, text: rest.join(' ') };
+    case 'need':
     case 'unblock':
     case 'unskip':
       return { type: cmd, ts: now, item: first };
@@ -219,7 +230,10 @@ export function buildEvent(cmd, { positional, flags }, now = Date.now()) {
         ts: now,
         item: first,
         reason: typeof flags.reason === 'string' ? flags.reason : '',
+        ...(flags.na ? { na: true } : {}),
       };
+    case 'na':
+      return { type: cmd, ts: now, item: first };
     case 'heartbeat':
       return { type: 'heartbeat', ts: now };
     default:
@@ -402,14 +416,39 @@ export const PIPELINE_SEED = [
   ['gate.20', 'Quality gate', 'Mutation testing (Stryker) on the changed core'],
   ['ci.1', 'CI', 'CI green on the pushed commit (quality, smoke, layout)'],
   ['deploy-test.1', 'Deploy test', 'Deploy to the test environment and check it live'],
+  [
+    'deploy-functions.1',
+    'Deploy prod',
+    'Deploy Cloud Functions in batches of at most 10 (only when functions/ changed)',
+    true,
+  ],
+  [
+    'deploy-rules.1',
+    'Deploy prod',
+    'Deploy Firestore/Storage rules and indexes (only when they changed)',
+    true,
+  ],
   ['deploy-prod.1', 'Deploy prod', 'Deploy to prod after green CI and a good test deploy'],
 ];
 export function seedPipeline(dir = defaultDir()) {
   const state = load(join(dir, 'wf.json'));
   const have = new Set((state?.items ?? []).map((i) => i.id));
-  for (const [id, stage, text] of PIPELINE_SEED)
+  for (const [id, stage, text, optional] of PIPELINE_SEED)
     if (!have.has(id))
-      run(['add', id, '--kind', 'step', '--stage', stage, '--text', text], { dir });
+      run(
+        [
+          'add',
+          id,
+          '--kind',
+          'step',
+          '--stage',
+          stage,
+          '--text',
+          text,
+          ...(optional ? ['--optional'] : []),
+        ],
+        { dir },
+      );
 }
 
 function git(args, cwd = ROOT) {

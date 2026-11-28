@@ -108,12 +108,14 @@ export function aboutOf(i, stale) {
   if (i.status === 'done')
     state = stale
       ? `Done earlier, but later work was added after it, so it must be run again before it counts.${proof}`
-      : `Finished.${proof}`;
+      : `Finished${i.reused ? ` (earlier run reused: ${i.reused})` : ''}.${proof}`;
   else if (i.status === 'doing') state = 'In progress now.';
   else if (i.status === 'blocked')
     state = `Blocked: needs ${i.needs ?? 'a decision'}${i.reason ? ` (${i.reason})` : ''}. Only the owner can unblock it.`;
   else if (i.status === 'skipped')
-    state = `Skipped${i.reason ? `: ${i.reason}` : ''}. If it is still needed it is reopened (wf unskip).`;
+    state = i.na
+      ? `Not needed for this task${i.reason ? `: ${i.reason}` : ''}. Counts as done.`
+      : `Skipped${i.reason ? `: ${i.reason}` : ''}. Still wanted: it does not count as done until it is reopened (wf unskip) or marked not needed (wf na).`;
   else
     state =
       'Not started. It is part of the plan, so it has to be done (or skipped with a reason) before the task is complete.';
@@ -151,6 +153,18 @@ const NEEDS_CPD = new Set(['CI', 'Deploy test', 'Deploy prod']);
  * @param {string} task @param {any[]} items @param {Set<string>} stale
  */
 export function nextStepOf(task, items, stale) {
+  // what is being done right now wins over what comes next, with its live description
+  const cur = items.find((i) => i.status === 'doing');
+  if (cur) {
+    return {
+      kind: 'doing',
+      stage: clip(stageOf(cur), 40),
+      id: clip(cur.id, 20),
+      label: clip(`${cur.id} ${cur.text ?? ''}`, 200),
+      note: clip(cur.note ?? '', 160),
+      prompt: `${task}: step ${cur.id} (${clip(cur.text, 120)}) is in progress${cur.note ? `: ${clip(cur.note, 160)}` : ''}. Continue it, prove it with wf done ${cur.id} --evidence "<command|file|link>", then take the next open step. Do not stop or ask for confirmation.`,
+    };
+  }
   const open = (i) =>
     i.status === 'todo' || i.status === 'doing' || (i.status === 'done' && stale.has(i.id));
   const stages = stageList(items.map((i) => ({ ...i, stage: stageOf(i) })));
@@ -200,12 +214,15 @@ export function nextStepOf(task, items, stale) {
   };
 }
 
-export function summarize(task, items, active, pace, now, events, title = '', summary = '') {
+export function summarize(task, allItems, active, pace, now, events, title = '', summary = '') {
+  // conditional steps (e.g. a functions deploy) stay hidden and uncounted until `wf need <id>` makes them part of the task
+  const items = allItems.filter((i) => !(i.optional && i.status === 'todo'));
   const stale = staleIds(items, events);
   const n = (s) => items.filter((i) => i.status === s).length;
   // A downstream item (tests, CI, deploy) done before later work was added must be re-run: it is not progress.
   const rerun = items.filter((i) => i.status === 'done' && stale.has(i.id)).length;
-  const done = n('done') - rerun;
+  // a skipped step is not needed for this task: it counts as finished
+  const done = n('done') - rerun + items.filter((i) => i.status === 'skipped' && i.na).length;
   const cur = items.find((i) => i.status === 'doing');
   const since = cur
     ? ([...events].reverse().find((e) => e.type === 'doing' && e.item === cur.id)?.ts ?? null)
@@ -240,6 +257,8 @@ export function summarize(task, items, active, pace, now, events, title = '', su
       stage: stageOf(i),
       stale: stale.has(i.id),
       ...(i.from === 'owner' ? { from: 'owner' } : {}),
+      ...(i.na ? { na: true } : {}),
+      ...(i.note ? { note: clip(i.note, 160) } : {}),
       ...(i.clientId ? { cid: String(i.clientId).slice(0, 40) } : {}),
       about: aboutOf(i, stale.has(i.id)),
     })),
