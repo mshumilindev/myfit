@@ -1,6 +1,6 @@
 import Cocoa
 
-// devflow-widget-rev: 69
+// devflow-widget-rev: 70
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
 let widgetRev = 61
 func revOf(_ src: String) -> Int {
@@ -537,6 +537,21 @@ final class WidgetView: NSView {
         }
         return w
     }
+    /// Alert strip per the design: 40px, tinted fill, 3px accent on the left, a dot and one bold line. Returns the height used.
+    func alertRow(_ msg: String, _ tint: NSColor, _ y: CGFloat, _ w: CGFloat, _ draw: Bool, _ action: (() -> Void)?) -> CGFloat {
+        let pad: CGFloat = 20
+        let rect = NSRect(x: pad - 4, y: y, width: w - 2 * pad + 8, height: 40)
+        if draw {
+            tint.withAlphaComponent(0.14).setFill()
+            NSBezierPath(roundedRect: rect, xRadius: 12, yRadius: 12).fill()
+            tint.setFill()
+            NSBezierPath(roundedRect: NSRect(x: rect.minX, y: y + 8, width: 3, height: 24), xRadius: 1.5, yRadius: 1.5).fill()
+            NSBezierPath(ovalIn: NSRect(x: rect.minX + 14, y: y + 16, width: 8, height: 8)).fill()
+            if let a = action { hits.append(Hit(rect: rect, action: a)) }
+        }
+        text(msg, rect.minX + 30, y + 12, 12.5, true, 1, draw, c: tint.blended(withFraction: 0.35, of: NSColor.white) ?? tint)
+        return 48
+    }
     func showProgress(_ m: String, _ p: CGFloat) {
         toast = m
         progress = p
@@ -610,17 +625,19 @@ final class WidgetView: NSView {
         if collapsed {
             if let c = cur {
                 let blocked = c.items.filter { $0.status == "blocked" }.count
-                text("\(c.task)  \(c.pct)%", pad, 10, 13, true, 0.95, draw)
-                text(blocked > 0 ? "\(c.done)/\(c.total) \u{00B7} \(blocked) blocked" : "\(c.done)/\(c.total)", 0, 12, 11, blocked > 0, 0.8, draw, right: w - pad, c: blocked > 0 ? color("blocked") : nil)
+                let tw0 = text(c.task, pad, 12, 14, true, 1, draw)
+                text("\(c.pct)%", pad + tw0 + 6, 12, 14, false, 0.75, draw)
+                text(blocked > 0 ? "\(c.done)/\(c.total) \u{00B7} \(blocked) blocked" : "\(c.done)/\(c.total)", 0, 14, 11.5, true, blocked > 0 ? 1 : 0.8, draw, right: w - pad, c: blocked > 0 ? NSColor(calibratedRed: 1, green: 0.48, blue: 0.45, alpha: 1) : nil)
                 if draw {
-                    let bar = NSRect(x: pad, y: 34, width: w - 2 * pad, height: 5)
+                    let bar = NSRect(x: pad, y: 38, width: w - 2 * pad, height: 6)
                     ov(0.14).setFill()
-                    NSBezierPath(roundedRect: bar, xRadius: 2.5, yRadius: 2.5).fill()
-                    color("done").setFill()
-                    NSBezierPath(roundedRect: NSRect(x: pad, y: 34, width: max(5, (w - 2 * pad) * CGFloat(c.pct) / 100), height: 5), xRadius: 2.5, yRadius: 2.5).fill()
+                    NSBezierPath(roundedRect: bar, xRadius: 3, yRadius: 3).fill()
+                    let fw = max(6, (w - 2 * pad) * CGFloat(c.pct) / 100)
+                    let fill = NSBezierPath(roundedRect: NSRect(x: pad, y: 38, width: fw, height: 6), xRadius: 3, yRadius: 3)
+                    if let g = NSGradient(starting: NSColor(calibratedRed: 0.18, green: 0.66, blue: 0.41, alpha: 1), ending: NSColor(calibratedRed: 0.35, green: 0.84, blue: 0.55, alpha: 1)) { g.draw(in: fill, angle: 0) }
                 }
             } else if draw { text("No task yet", pad, 14, 12, false, 0.7, true) }
-            return 52
+            return 58
         }
         let devN = snap.branches.filter { $0.kind == "dev" }.count + max(0, snap.cards.count - 1)
         let cpdN = snap.branches.filter { $0.kind == "cpd" }.count
@@ -643,11 +660,35 @@ final class WidgetView: NSView {
         }
         y += 38
         if clones.count > 1 {
-            var px = pad
-            for c in clones {
-                px += pill(projectLabel(c), px, y, active: c == repo, draw) { self.switchProject(c) } + 8
+            // Segmented control: the current project shows its logo (or name), the others their names.
+            let segH: CGFloat = 44, segPad: CGFloat = 4
+            let total = w - 2 * pad
+            let segW = (total - 2 * segPad) / CGFloat(clones.count)
+            if draw {
+                ov(0.07).setFill()
+                NSBezierPath(roundedRect: NSRect(x: pad, y: y, width: total, height: segH + 2 * segPad), xRadius: 16, yRadius: 16).fill()
             }
-            y += 34
+            for (i, c) in clones.enumerated() {
+                let sr = NSRect(x: pad + segPad + CGFloat(i) * segW, y: y + segPad, width: segW, height: segH)
+                let on = c == repo
+                if draw {
+                    if on {
+                        ov(0.16).setFill()
+                        NSBezierPath(roundedRect: sr, xRadius: 12, yRadius: 12).fill()
+                    }
+                    if on, let img = currentLogo {
+                        let ih: CGFloat = 22
+                        let iw = min(segW - 16, img.size.width * ih / max(1, img.size.height))
+                        img.draw(in: NSRect(x: sr.midX - iw / 2, y: sr.midY - ih / 2, width: iw, height: ih), from: NSRect.zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+                    } else {
+                        let nm = projectLabel(c)
+                        let nw = text(nm, 0, 0, 14, true, 1, false)
+                        text(nm, sr.midX - nw / 2, sr.midY - 8, 14, true, on ? 1 : 0.7, true)
+                    }
+                    hits.append(Hit(rect: sr, action: { self.switchProject(c) }))
+                }
+            }
+            y += segH + 2 * segPad + 10
         }
         let waitN = snap.cards.reduce(0) { $0 + $1.items.filter { $0.status == "blocked" }.count } + cpdN
         // Primary tabs with counts; Pipeline and Old live under "More" so the row stays one line.
@@ -671,27 +712,14 @@ final class WidgetView: NSView {
         }
 
         if snap.stalled && snap.lastMove > 0 {
-            let bh: CGFloat = 26
             let mins = Int((Date().timeIntervalSince1970 * 1000 - snap.lastMove) / 60000)
-            if draw {
-                color("skipped").withAlphaComponent(0.18).setFill()
-                NSBezierPath(roundedRect: NSRect(x: pad - 4, y: y, width: w - 2 * pad + 8, height: bh), xRadius: 8, yRadius: 8).fill()
-            }
-            text("\u{25CF} Stalled: no progress for \(mins) min (limit \(snap.stallMin))", pad + 4, y + 6, 11.5, true, 0.95, draw, c: color("skipped"))
-            y += bh + 8
+            y += alertRow("Stalled: no progress for \(mins) min (limit \(snap.stallMin))", color("skipped"), y, w, draw, nil)
         }
 
         if let bad = snap.pipeline.first(where: { $0.state == "fail" }) {
-            let bh: CGFloat = 26
-            if draw {
-                color("blocked").withAlphaComponent(0.18).setFill()
-                NSBezierPath(roundedRect: NSRect(x: pad - 4, y: y, width: w - 2 * pad + 8, height: bh), xRadius: 8, yRadius: 8).fill()
-                hits.append(Hit(rect: NSRect(x: pad - 4, y: y, width: w - 2 * pad + 8, height: bh), action: {
-                    if let u = URL(string: bad.url), !bad.url.isEmpty { NSWorkspace.shared.open(u) } else { self.tab = 3; self.onChange() }
-                }))
+            y += alertRow("\(bad.stage) failed \u{00B7} \(bad.detail)", color("blocked"), y, w, draw) {
+                if let u = URL(string: bad.url), !bad.url.isEmpty { NSWorkspace.shared.open(u) } else { self.tab = 3; self.onChange() }
             }
-            text("\u{25CF} \(bad.stage) failed \u{00B7} \(bad.detail)", pad + 4, y + 6, 11.5, true, 0.95, draw, c: color("blocked"))
-            y += bh + 8
         }
 
         if tab == 0 {
@@ -1131,8 +1159,8 @@ final class WidgetView: NSView {
             let bh: CGFloat = progress >= 0 ? 44 : 30
             let r = NSRect(x: 14, y: scrollY + bounds.height - bh - 12, width: bounds.width - 28, height: bh)
             accent().setFill()
-            NSBezierPath(roundedRect: r, xRadius: 8, yRadius: 8).fill()
-            text(toast, 24, r.minY + 7, 12, true, 1, true, c: NSColor.white)
+            NSBezierPath(roundedRect: r, xRadius: 14, yRadius: 14).fill()
+            text(toast, 28, r.minY + 8, 12.5, true, 1, true, c: NSColor.white)
             if progress >= 0 {
                 let track = NSRect(x: 24, y: r.maxY - 14, width: r.width - 20, height: 5)
                 NSColor(calibratedWhite: 1, alpha: 0.28).setFill()
@@ -1147,20 +1175,22 @@ final class WidgetView: NSView {
         }
         if let it = hover {
             var why = explain(it); if why.count > 240 { why = String(why.prefix(240)) + "\u{2026}" }
-            let tw: CGFloat = 280
-            let h1 = wrapped(it.text, 0, 0, tw - 20, 11, 0.95, false)
-            let h2 = wrapped(why, 0, 0, tw - 20, 10.5, 0.7, false)
-            let hh = 34 + h1 + 4 + h2 + 10
+            let tw: CGFloat = 300
+            let h1 = wrapped(it.text, 0, 0, tw - 32, 12.5, 0.95, false)
+            let h2 = wrapped(why, 0, 0, tw - 32, 12, 0.62, false)
+            let hh = 14 + 20 + h1 + 8 + h2 + 14
             let bx = min(max(8, hoverRect.midX - tw / 2), bounds.width - tw - 8)
             var by = hoverRect.maxY + 6
             if by + hh > contentHeight + 4 && hoverRect.minY - hh - 6 > 0 { by = hoverRect.minY - hh - 6 }
             let box = NSRect(x: bx, y: by, width: tw, height: hh)
             tipBg().setFill()
-            let bp = NSBezierPath(roundedRect: box, xRadius: 8, yRadius: 8); bp.fill()
-            accent().withAlphaComponent(0.6).setStroke(); bp.stroke()
-            text("\(it.id) \u{00B7} \(statusLabel(it))", bx + 10, by + 8, 11.5, true, 1, true, c: colorOf(it))
-            _ = wrapped(it.text, bx + 10, by + 28, tw - 20, 11, 0.95, true)
-            _ = wrapped(why, bx + 10, by + 28 + h1 + 4, tw - 20, 10.5, 0.7, true)
+            let bp = NSBezierPath(roundedRect: box, xRadius: 14, yRadius: 14); bp.fill()
+            NSColor(calibratedRed: 0.63, green: 0.51, blue: 0.94, alpha: 0.5).setStroke(); bp.lineWidth = 1; bp.stroke()
+            colorOf(it).setFill()
+            NSBezierPath(roundedRect: NSRect(x: bx + 16, y: by + 17, width: 9, height: 9), xRadius: 3, yRadius: 3).fill()
+            text("\(it.id) \u{00B7} \(statusLabel(it))", bx + 32, by + 14, 12.5, true, 1, true, c: colorOf(it).blended(withFraction: 0.3, of: NSColor.white) ?? colorOf(it))
+            _ = wrapped(it.text, bx + 16, by + 38, tw - 32, 12.5, 0.95, true)
+            _ = wrapped(why, bx + 16, by + 38 + h1 + 8, tw - 32, 12, 0.62, true)
         }
     }
 
