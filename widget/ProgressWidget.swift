@@ -1295,7 +1295,7 @@ final class WidgetView: NSView {
                     bx += aw + 8
                     let ckey = "q:" + q.id
                     let prompt = c.task + " " + q.id + ": " + q.text + (q.options.isEmpty ? "" : "\nOptions: " + q.options.joined(separator: " / ")) + "\nMy answer: "
-                    let cw = chip(copied == ckey ? sentMark() : "Ask Claude", bx, ay, true) { self.sendToClaude(prompt, ckey) }
+                    let cw = chip(copied == ckey ? sentMark() : "Copy prompt", bx, ay, true) { self.sendToClaude(prompt, ckey) }
                     bx += cw + 8
                     let qid = q.id
                     chip("Dismiss", bx, ay, true) { self.queueSend("dismiss", task: task, text: "", stage: "", item: qid) }
@@ -1682,7 +1682,7 @@ final class WidgetView: NSView {
                     }
                     text(own >= 0 ? "\(own)%" : "no progress reported", 0, track.maxY + 4, 10.5, false, 0.5, true, right: w - pad - 16)
                 } else if showBtn {
-                    chip(nc.0 == "cpd" ? nlabel : (copied == nkey ? sentMark() : "Start it"), ix, ty + 10, tint: kc, filled: true, h: 32, true) {
+                    chip(nc.0 == "cpd" ? nlabel : (copied == nkey ? sentMark() : "Copy prompt"), ix, ty + 10, tint: kc, filled: true, h: 32, true) {
                         if nkind == "cpd" { self.runCpd() } else { self.sendToClaude(nprompt, nkey) }
                     }
                 }
@@ -1705,7 +1705,7 @@ final class WidgetView: NSView {
             hits.append(Hit(rect: qr) { self.openComposer() })
             if !queuedItems(c).isEmpty {
                 let rkey = "runq:" + c.task
-                let rlabel = copied == rkey ? sentMark() : "Run queue"
+                let rlabel = copied == rkey ? sentMark() : "Copy queue prompt"
                 let rtask = c.task
                 let rprompt = rtask + ": run the queue now. Run node scripts/wf.mjs runq (it starts the item that is first in the flow, not first in line), do it, prove it with wf done <id> --evidence \"<command|file|link>\", then run wf runq again until the queue is empty. Do not stop or ask for confirmation."
                 chip(rlabel, 0, y + 6, filled: true, h: 32, right: w - pad - 8, true) { self.sendToClaude(rprompt, rkey) }
@@ -1857,7 +1857,7 @@ final class WidgetView: NSView {
                     let head: String = "\(sc.task): finish this task completely. Start with \(it.id) (\(it.text)), state: \(statusName(it.status))\(why)."
                     let tail: String = rest.isEmpty ? "" : " Then every other open item: \(rest)."
                     let prompt: String = head + tail + " Reopen skipped items that are still needed, prove each with wf done --evidence, add anything new to wf, and do not stop or ask until the task is 100% done."
-                    let label: String = it.status == "skip" || it.status == "skipped" ? "Reopen and finish \u{2192} Claude" : "Finish \u{2192} Claude"
+                    let label: String = it.status == "skip" || it.status == "skipped" ? "Copy reopen prompt" : "Copy finish prompt"
                     let fw = chip(copied == "ex:one" ? sentMark() : label, pad + 18, py + 8, filled: true, h: 32, true) { self.sendToClaude(prompt, "ex:one") }
                     if (it.status == "skip" || it.status == "skipped") && !it.na {
                         let nsel = sc.task, nid = it.id
