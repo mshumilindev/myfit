@@ -1,6 +1,6 @@
 import Cocoa
 
-// devflow-widget-rev: 71
+// devflow-widget-rev: 72
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
 let widgetRev = 61
 func revOf(_ src: String) -> Int {
@@ -13,7 +13,7 @@ struct Card { let task: String; let pct: Int; let done: Int; let total: Int; let
 struct Branch { let name: String; let kind: String; let ahead: Int; let subject: String; let date: String; var blurb = "" }
 struct Stage { let stage: String; let state: String; let detail: String; let url: String }
 struct Prompt { let label: String; let text: String }
-struct Snapshot { var cards: [Card] = []; var branches: [Branch] = []; var prompts: [Prompt] = []; var pipeline: [Stage] = []; var dashboard = ""; var repo = ""; var changes: [String] = []; var slowest: [String] = []; var summary = ""; var act: [Int] = []; var stalled = false; var stallMin = 15; var lastMove = 0.0; var project = ""; var logo = ""; var logoLight = "" }
+struct Snapshot { var cards: [Card] = []; var branches: [Branch] = []; var prompts: [Prompt] = []; var pipeline: [Stage] = []; var dashboard = ""; var repo = ""; var changes: [String] = []; var slowest: [String] = []; var summary = ""; var act: [Int] = []; var stalled = false; var stallMin = 15; var lastMove = 0.0; var project = ""; var logo = ""; var logoLight = ""; var slowRows: [[String]] = []; var changeRows: [[String]] = [] }
 
 // Own clone of the wf-state branch, outside protected folders (Desktop/Documents).
 let defaultClone = NSString(string: "~/.devflow/wf-state").expandingTildeInPath
@@ -169,8 +169,14 @@ func loadSnapshot() -> Snapshot {
                     snap.act = [num(se["added"]), num(se["done"]), num(se["skipped"]), num(se["blocked"]), num(se["avgMin"])]
                     snap.summary = "added \(num(se["added"])) \u{00B7} closed \(num(se["done"])) \u{00B7} skipped \(num(se["skipped"])) \u{00B7} blocked \(num(se["blocked"])) \u{00B7} avg \(num(se["avgMin"])) min"
                     snap.slowest = ((se["slowest"] as? [[String: Any]]) ?? []).map { "\(str($0["item"])) \u{00B7} \(num($0["min"])) min \u{00B7} \(str($0["text"]))" }
+                    snap.slowRows = ((se["slowest"] as? [[String: Any]]) ?? []).map { [String(num($0["min"])), str($0["item"]), str($0["text"])] }
                 }
                 let fmt = DateFormatter(); fmt.dateFormat = "HH:mm"
+                let rowFmt = DateFormatter(); rowFmt.dateFormat = "HH:mm"
+                snap.changeRows = ((ins["changes"] as? [[String: Any]]) ?? []).map { c in
+                    let d = Date(timeIntervalSince1970: ((c["ts"] as? NSNumber)?.doubleValue ?? 0) / 1000)
+                    return [rowFmt.string(from: d), str(c["type"]), str(c["item"]), str(c["text"])]
+                }
                 snap.changes = ((ins["changes"] as? [[String: Any]]) ?? []).map { c in
                     let d = Date(timeIntervalSince1970: ((c["ts"] as? NSNumber)?.doubleValue ?? 0) / 1000)
                     return "\(fmt.string(from: d)) \u{00B7} \(str(c["type"])) \(str(c["item"])) \(str(c["text"]))"
@@ -312,14 +318,46 @@ func accent() -> NSColor { darkTheme ? NSColor(calibratedRed: 0.46, green: 0.30,
 func tipBg() -> NSColor { darkTheme ? NSColor(calibratedRed: 0.10, green: 0.02, blue: 0.20, alpha: 1) : NSColor.white }
 
 func color(_ s: String) -> NSColor {
+    if darkTheme {
+        switch s {
+        case "done": return NSColor(calibratedRed: 0.251, green: 0.741, blue: 0.471, alpha: 1)
+        case "doing": return NSColor(calibratedRed: 0.302, green: 0.58, blue: 0.949, alpha: 1)
+        case "blocked": return NSColor(calibratedRed: 0.898, green: 0.329, blue: 0.298, alpha: 1)
+        case "skipped": return NSColor(calibratedRed: 0.89, green: 0.671, blue: 0.251, alpha: 1)
+        default: return NSColor(calibratedRed: 0.353, green: 0.373, blue: 0.408, alpha: 1)
+        }
+    }
     switch s {
-    case "done": return NSColor(calibratedRed: 0.25, green: 0.74, blue: 0.47, alpha: 1)
-    case "doing": return NSColor(calibratedRed: 0.30, green: 0.58, blue: 0.95, alpha: 1)
-    case "blocked": return NSColor(calibratedRed: 0.90, green: 0.33, blue: 0.30, alpha: 1)
-    case "skipped": return NSColor(calibratedRed: 0.89, green: 0.67, blue: 0.25, alpha: 1)
-    default: return NSColor(calibratedWhite: 0.38, alpha: 1)
+    case "done": return NSColor(calibratedRed: 0.184, green: 0.663, blue: 0.408, alpha: 1)
+    case "doing": return NSColor(calibratedRed: 0.302, green: 0.58, blue: 0.949, alpha: 1)
+    case "blocked": return NSColor(calibratedRed: 0.839, green: 0.235, blue: 0.204, alpha: 1)
+    case "skipped": return NSColor(calibratedRed: 0.851, green: 0.627, blue: 0.18, alpha: 1)
+    default: return NSColor(calibratedRed: 0.788, green: 0.8, blue: 0.824, alpha: 1)
     }
 }
+/// Text colours per status (lighter on the night panel, darker on the day panel), as in the designs.
+func tcolor(_ s: String) -> NSColor {
+    if darkTheme {
+        switch s {
+        case "done": return NSColor(calibratedRed: 0.345, green: 0.839, blue: 0.553, alpha: 1)
+        case "doing": return NSColor(calibratedRed: 0.49, green: 0.706, blue: 1.0, alpha: 1)
+        case "blocked": return NSColor(calibratedRed: 1.0, green: 0.478, blue: 0.451, alpha: 1)
+        case "skipped": return NSColor(calibratedRed: 0.949, green: 0.722, blue: 0.294, alpha: 1)
+        case "rerun": return NSColor(calibratedRed: 0.604, green: 0.639, blue: 0.678, alpha: 1)
+        default: return NSColor(calibratedWhite: 0.7, alpha: 1)
+        }
+    }
+    switch s {
+    case "done": return NSColor(calibratedRed: 0.122, green: 0.541, blue: 0.322, alpha: 1)
+    case "doing": return NSColor(calibratedRed: 0.153, green: 0.4, blue: 0.82, alpha: 1)
+    case "blocked": return NSColor(calibratedRed: 0.769, green: 0.208, blue: 0.18, alpha: 1)
+    case "skipped": return NSColor(calibratedRed: 0.659, green: 0.4, blue: 0.0, alpha: 1)
+    case "rerun": return NSColor(calibratedRed: 0.42, green: 0.447, blue: 0.502, alpha: 1)
+    default: return NSColor(calibratedWhite: 0.4, alpha: 1)
+    }
+}
+func nextBorder() -> NSColor { darkTheme ? NSColor(calibratedRed: 0.627, green: 0.51, blue: 0.941, alpha: 1) : NSColor(calibratedRed: 0.902, green: 0.58, blue: 0.102, alpha: 1) }
+func nextCap() -> NSColor { darkTheme ? NSColor(calibratedRed: 0.725, green: 0.635, blue: 1.0, alpha: 1) : NSColor(calibratedRed: 0.659, green: 0.4, blue: 0.0, alpha: 1) }
 // Dashboard: start the local server first when it is not running, then open it.
 func dashboardPort(_ u: URL) -> String { String(u.port ?? 5174) }
 func dashboardProjectDirs() -> [String] {
@@ -441,10 +479,14 @@ func branchColor(_ b: Branch) -> NSColor {
     return d <= 3 ? color("doing") : (d <= 14 ? color("skipped") : color("blocked"))
 }
 func branchAge(_ b: Branch) -> String {
-    let d = branchDays(b)
-    return d < 0 ? "" : (d == 0 ? "today" : "\(d)d ago")
+    let f = ISO8601DateFormatter()
+    guard let d = f.date(from: b.date) else { return "" }
+    let mins = max(0, Int(Date().timeIntervalSince(d) / 60))
+    if mins < 60 { return "\(max(1, mins)) min ago" }
+    if mins < 1440 { return "\(mins / 60) h ago" }
+    let days = mins / 1440
+    return days == 1 ? "1 day ago" : "\(days) days"
 }
-
 func statusName(_ s: String) -> String {
     switch s {
     case "done": return "Done"
@@ -471,6 +513,7 @@ func explain(_ i: Item) -> String {
 }
 
 struct Hit { let rect: NSRect; let action: () -> Void }
+struct ChipSpec { let label: String; var on = false; var tint: NSColor? = nil; var filled = false; let action: (() -> Void)? }
 
 final class WidgetView: NSView {
     var snap = Snapshot()
@@ -516,53 +559,171 @@ final class WidgetView: NSView {
         if draw { ns.draw(at: NSPoint(x: right != nil ? right! - w : x, y: y), withAttributes: a) }
         return w
     }
-    func wrapped(_ s: String, _ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ size: CGFloat, _ alpha: CGFloat, _ draw: Bool, c: NSColor? = nil) -> CGFloat {
-        let a = attrs(size, false, alpha, c)
+    func wrapped(_ s: String, _ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ size: CGFloat, _ alpha: CGFloat, _ draw: Bool, c: NSColor? = nil, bold: Bool = false, lh: CGFloat = 1.0) -> CGFloat {
+        var a = attrs(size, bold, alpha, c)
+        if lh != 1.0 {
+            let ps = NSMutableParagraphStyle()
+            ps.lineHeightMultiple = lh
+            a[.paragraphStyle] = ps
+        }
         let ns = NSString(string: s)
-        let r = ns.boundingRect(with: NSSize(width: w, height: 400), options: [.usesLineFragmentOrigin], attributes: a)
+        let r = ns.boundingRect(with: NSSize(width: w, height: 600), options: [.usesLineFragmentOrigin], attributes: a)
         if draw { ns.draw(with: NSRect(x: x, y: y, width: w, height: ceil(r.height)), options: [.usesLineFragmentOrigin], attributes: a) }
         return ceil(r.height)
     }
     @discardableResult
-    func pillWidth(_ label: String) -> CGFloat { text(label, 0, 0, 11, true, 1, false) + 22 }
+    func pillWidth(_ label: String) -> CGFloat { chipWidth(label, "", 12) }
+    @discardableResult
     func pill(_ label: String, _ x: CGFloat, _ y: CGFloat, active: Bool, right: CGFloat? = nil, _ draw: Bool, _ action: @escaping () -> Void) -> CGFloat {
-        let w = text(label, 0, 0, 11, active, 1, false) + 22
-        let px = right != nil ? right! - w : x
-        let r = NSRect(x: px, y: y, width: w, height: 28)
-        if draw {
-            (active ? ov(0.18) : ov(0.08)).setFill()
-            NSBezierPath(roundedRect: r, xRadius: 14, yRadius: 14).fill()
-            text(label, px + 11, y + 7, 11, active, active ? 1 : 0.75, true)
-            hits.append(Hit(rect: r, action: action))
-        }
-        return w
+        return chip(label, x, y, on: active, right: right, draw, action)
     }
-    /// Alert strip per the design: 40px, tinted fill, 3px accent on the left, a dot and one bold line. Returns the height used.
-    func alertRow(_ msg: String, _ tint: NSColor, _ y: CGFloat, _ w: CGFloat, _ draw: Bool, _ action: (() -> Void)?) -> CGFloat {
-        let pad: CGFloat = 20
-        let rect = NSRect(x: pad - 4, y: y, width: w - 2 * pad + 8, height: 40)
+    func chipWidth(_ label: String, _ count: String, _ size: CGFloat) -> CGFloat {
+        var cw: CGFloat = text(label, 0, 0, size, true, 1, false) + 24
+        if !count.isEmpty { cw += 6 + text(count, 0, 0, size - 1, true, 1, false) }
+        return cw
+    }
+    /// The one chip of the approved design: 28px, 12px semibold, optional small count, tinted text, filled call-to-action.
+    @discardableResult
+    func chip(_ label: String, _ x: CGFloat, _ y: CGFloat, on: Bool = false, count: String = "", tint: NSColor? = nil, filled: Bool = false, h: CGFloat = 28, size: CGFloat = 12, right: CGFloat? = nil, _ draw: Bool, _ action: (() -> Void)? = nil) -> CGFloat {
+        let cw = chipWidth(label, count, size)
+        let px: CGFloat = right != nil ? right! - cw : x
+        let r = NSRect(x: px, y: y, width: cw, height: h)
         if draw {
-            tint.withAlphaComponent(0.14).setFill()
-            NSBezierPath(roundedRect: rect, xRadius: 12, yRadius: 12).fill()
+            let path = NSBezierPath(roundedRect: r, xRadius: h / 2, yRadius: h / 2)
+            var fgc: NSColor = ink()
+            var fga: CGFloat = 0.72
+            if filled {
+                accent().setFill()
+                path.fill()
+                fgc = NSColor.white
+                fga = 1
+            } else if on {
+                if darkTheme {
+                    NSColor.white.withAlphaComponent(0.18).setFill()
+                    path.fill()
+                    NSColor.white.withAlphaComponent(0.14).setStroke()
+                } else {
+                    accent().withAlphaComponent(0.22).setFill()
+                    path.fill()
+                    accent().withAlphaComponent(0.45).setStroke()
+                }
+                let ip = NSBezierPath(roundedRect: r.insetBy(dx: 0.5, dy: 0.5), xRadius: h / 2, yRadius: h / 2)
+                ip.lineWidth = 1
+                ip.stroke()
+                fga = 1
+            } else {
+                ov(0.07).setFill()
+                path.fill()
+            }
+            if let t = tint, !filled { fgc = t; fga = 1 }
+            let ty = y + (h - size * 1.22) / 2
+            let lw = text(label, px + 12, ty, size, true, fga, true, c: fgc)
+            if !count.isEmpty { text(count, px + 12 + lw + 6, ty + 1, size - 1, true, fga * 0.7, true, c: fgc) }
+            if let a = action { hits.append(Hit(rect: r, action: a)) }
+        }
+        return cw
+    }
+    /// Small uppercase label with letter spacing (section names, NEXT STEP, LAST 24 H).
+    @discardableResult
+    func caps(_ s: String, _ x: CGFloat, _ y: CGFloat, _ size: CGFloat, _ kern: CGFloat, _ alpha: CGFloat, _ draw: Bool, right: CGFloat? = nil, c: NSColor? = nil) -> CGFloat {
+        var a = attrs(size, true, alpha, c)
+        a[.kern] = NSNumber(value: Double(kern * size))
+        let ns = NSString(string: s.uppercased())
+        let cw = ns.size(withAttributes: a).width
+        if draw { ns.draw(at: NSPoint(x: right != nil ? right! - cw : x, y: y), withAttributes: a) }
+        return cw
+    }
+    func richLine(_ parts: [(String, Bool, CGFloat)], _ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ size: CGFloat, _ draw: Bool) -> CGFloat {
+        let out = NSMutableAttributedString()
+        for p in parts { out.append(NSAttributedString(string: p.0, attributes: attrs(size, p.1, p.2))) }
+        let ps = NSMutableParagraphStyle()
+        ps.lineHeightMultiple = 1.18
+        out.addAttribute(.paragraphStyle, value: ps, range: NSRange(location: 0, length: out.length))
+        let r = out.boundingRect(with: NSSize(width: w, height: 600), options: [.usesLineFragmentOrigin])
+        if draw { out.draw(with: NSRect(x: x, y: y, width: w, height: ceil(r.height)), options: [.usesLineFragmentOrigin]) }
+        return ceil(r.height)
+    }
+    func fit(_ s: String, _ size: CGFloat, _ bold: Bool, _ maxW: CGFloat) -> String {
+        if text(s, 0, 0, size, bold, 1, false) <= maxW { return s }
+        var t = s
+        while t.count > 1 && text(t + "\u{2026}", 0, 0, size, bold, 1, false) > maxW { t = String(t.dropLast()) }
+        return t + "\u{2026}"
+    }
+    /// Card surface of the design: soft white gradient on the night panel, white card with a hairline on the day panel.
+    func surface(_ r: NSRect, _ radius: CGFloat, _ a1: CGFloat, _ a2: CGFloat) {
+        let path = NSBezierPath(roundedRect: r, xRadius: radius, yRadius: radius)
+        if darkTheme {
+            if let g = NSGradient(starting: NSColor.white.withAlphaComponent(a1), ending: NSColor.white.withAlphaComponent(a2)) { g.draw(in: path, angle: 70) }
+            NSGraphicsContext.saveGraphicsState()
+            path.addClip()
+            NSColor.white.withAlphaComponent(0.10).setFill()
+            NSBezierPath(rect: NSRect(x: r.minX, y: r.minY, width: r.width, height: 1)).fill()
+            NSGraphicsContext.restoreGraphicsState()
+        } else {
+            NSColor.white.setFill()
+            path.fill()
+            ov(0.08).setStroke()
+            let ip = NSBezierPath(roundedRect: r.insetBy(dx: 0.5, dy: 0.5), xRadius: radius, yRadius: radius)
+            ip.lineWidth = 1
+            ip.stroke()
+        }
+    }
+    func accentBar(_ r: NSRect, _ c: NSColor) {
+        c.setFill()
+        NSBezierPath(roundedRect: NSRect(x: r.minX + 8, y: r.minY + 14, width: 3, height: max(4, r.height - 28)), xRadius: 1.5, yRadius: 1.5).fill()
+    }
+    func bar(_ r: NSRect, _ frac: CGFloat, _ from: NSColor, _ to: NSColor, glow: Bool) {
+        ov(darkTheme ? 0.12 : 0.10).setFill()
+        NSBezierPath(roundedRect: r, xRadius: r.height / 2, yRadius: r.height / 2).fill()
+        let fw = max(r.height, r.width * min(1, max(0, frac)))
+        let fr = NSRect(x: r.minX, y: r.minY, width: fw, height: r.height)
+        let fp = NSBezierPath(roundedRect: fr, xRadius: r.height / 2, yRadius: r.height / 2)
+        if glow && darkTheme {
+            to.withAlphaComponent(0.25).setFill()
+            NSBezierPath(roundedRect: fr.insetBy(dx: -2, dy: -3), xRadius: r.height, yRadius: r.height).fill()
+        }
+        if let g = NSGradient(starting: from, ending: to) { g.draw(in: fp, angle: 0) }
+    }
+    func flow(_ specs: [ChipSpec], _ x: CGFloat, _ y: CGFloat, _ maxW: CGFloat, _ draw: Bool) -> CGFloat {
+        var cx = x
+        var cy = y
+        for s in specs {
+            let cw = chipWidth(s.label, "", 12)
+            if cx + cw > x + maxW + 0.5 && cx > x { cx = x; cy += 36 }
+            chip(s.label, cx, cy, on: s.on, tint: s.tint, filled: s.filled, draw, s.action)
+            cx += cw + 8
+        }
+        return cy + 28 - y
+    }
+    func alertRow(_ msg: String, _ aside: String, _ kind: String, _ y: CGFloat, _ w: CGFloat, _ draw: Bool, _ action: (() -> Void)?) -> CGFloat {
+        let pad: CGFloat = 20
+        let rect = NSRect(x: pad, y: y, width: w - 2 * pad, height: 40)
+        let tint: NSColor = kind == "blocked" ? color("blocked") : color("skipped")
+        var fg: NSColor
+        if kind == "blocked" { fg = darkTheme ? NSColor(calibratedRed: 1.0, green: 0.616, blue: 0.592, alpha: 1) : NSColor(calibratedRed: 0.69, green: 0.165, blue: 0.137, alpha: 1) }
+        else { fg = darkTheme ? NSColor(calibratedRed: 0.949, green: 0.773, blue: 0.431, alpha: 1) : NSColor(calibratedRed: 0.55, green: 0.32, blue: 0.0, alpha: 1) }
+        if draw {
+            let path = NSBezierPath(roundedRect: rect, xRadius: 12, yRadius: 12)
+            tint.withAlphaComponent(darkTheme ? 0.14 : 0.12).setFill()
+            path.fill()
+            NSGraphicsContext.saveGraphicsState()
+            path.addClip()
             tint.setFill()
-            NSBezierPath(roundedRect: NSRect(x: rect.minX, y: y + 8, width: 3, height: 24), xRadius: 1.5, yRadius: 1.5).fill()
+            NSBezierPath(rect: NSRect(x: rect.minX, y: rect.minY, width: 3, height: rect.height)).fill()
+            NSGraphicsContext.restoreGraphicsState()
+            if darkTheme {
+                tint.withAlphaComponent(0.30).setFill()
+                NSBezierPath(ovalIn: NSRect(x: rect.minX + 12, y: y + 14, width: 12, height: 12)).fill()
+            }
+            tint.setFill()
             NSBezierPath(ovalIn: NSRect(x: rect.minX + 14, y: y + 16, width: 8, height: 8)).fill()
             if let a = action { hits.append(Hit(rect: rect, action: a)) }
         }
-        text(msg, rect.minX + 30, y + 12, 12.5, true, 1, draw, c: tint.blended(withFraction: 0.35, of: NSColor.white) ?? tint)
-        return 48
-    }
-    /// The one filled call-to-action chip of the design (accent fill, white text, 32px).
-    func primaryPill(_ label: String, _ x: CGFloat, _ y: CGFloat, _ draw: Bool, _ action: @escaping () -> Void) -> CGFloat {
-        let w = text(label, 0, 0, 11.5, true, 1, false) + 28
-        let r = NSRect(x: x, y: y, width: w, height: 32)
-        if draw {
-            accent().setFill()
-            NSBezierPath(roundedRect: r, xRadius: 16, yRadius: 16).fill()
-            text(label, x + 14, y + 9, 11.5, true, 1, true, c: NSColor.white)
-            hits.append(Hit(rect: r, action: action))
-        }
-        return w
+        let sw: CGFloat = aside.isEmpty ? 0 : text(aside, 0, 0, 12, false, 1, false)
+        let maxW: CGFloat = rect.width - 34 - 14 - (sw > 0 ? sw + 12 : 0)
+        text(fit(msg, 12.5, true, maxW), rect.minX + 34, y + 12, 12.5, true, 1, draw, c: fg)
+        if sw > 0 { text(aside, 0, y + 12, 12, false, 0.6, draw, right: rect.maxX - 14) }
+        return 40
     }
     func showProgress(_ m: String, _ p: CGFloat) {
         toast = m
@@ -582,21 +743,36 @@ final class WidgetView: NSView {
         }
     }
 
-    /// Next step of the task a branch belongs to, with the button that copies its prompt (or the cpd word). Returns the height used.
-    func nextRow(for b: Branch, _ w: CGFloat, _ y: CGFloat, _ draw: Bool) -> CGFloat {
-        let pad: CGFloat = 20
+    /// Mini card with the next step of the task a branch belongs to: NEXT, its title and the button that copies the prompt (or the cpd word). Returns the height used.
+    func nextRow(for b: Branch, _ x: CGFloat, _ cw: CGFloat, _ y: CGFloat, _ draw: Bool) -> CGFloat {
         guard let c = snap.cards.first(where: { !$0.nextLabel.isEmpty && b.name.lowercased().contains($0.task.lowercased()) }) else { return 0 }
-        let h = wrapped("Next \u{00B7} " + c.nextLabel, pad, y, w - 2 * pad, 10.5, 0.8, draw)
         let key = "next:" + b.name
-        let isCopied = copied == key
-        var label = "Copy next-step prompt"
-        if c.nextKind == "cpd" { label = "Run cpd" } else if isCopied { label = "Copied \u{2713}" }
+        var label = "Copy prompt"
+        if c.nextKind == "cpd" { label = "Run cpd" } else if copied == key { label = "Copied \u{2713}" }
         let kind = c.nextKind
         let prompt = c.nextPrompt
-        pill(label, pad, y + h, active: isCopied, draw) {
-            if kind == "cpd" { self.runCpd() } else { self.copyText(prompt, key) }
+        let bw = chipWidth(label, "", 12)
+        let tw = cw - 24 - bw - 12
+        let th = wrapped(c.nextLabel, 0, 0, tw, 12.5, 1, false, bold: true)
+        var h: CGFloat = 10 + 12 + 2
+        h += th + 10
+        h = max(h, 48)
+        if draw {
+            let r = NSRect(x: x, y: y, width: cw, height: h)
+            let path = NSBezierPath(roundedRect: r, xRadius: 12, yRadius: 12)
+            accent().withAlphaComponent(darkTheme ? 0.20 : 0.16).setFill()
+            path.fill()
+            nextBorder().withAlphaComponent(0.45).setStroke()
+            let ip = NSBezierPath(roundedRect: r.insetBy(dx: 0.5, dy: 0.5), xRadius: 12, yRadius: 12)
+            ip.lineWidth = 1
+            ip.stroke()
+            caps("NEXT", x + 12, y + 10, 10, 0.1, 1, true, c: nextCap())
+            _ = wrapped(c.nextLabel, x + 12, y + 24, tw, 12.5, 1, true, bold: true)
+            chip(label, 0, y + (h - 28) / 2, filled: true, right: x + cw - 12, true) {
+                if kind == "cpd" { self.runCpd() } else { self.copyText(prompt, key) }
+            }
         }
-        return h + 34
+        return h
     }
 
     func switchProject(_ c: String) {
@@ -630,504 +806,762 @@ final class WidgetView: NSView {
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { self.toast = ""; self.copied = ""; self.onChange() }
     }
 
-    func render(_ w: CGFloat, _ draw: Bool) -> CGFloat {
-        if draw { hits = []; squares = [] }
-        let pad: CGFloat = 20, sq: CGFloat = 12, gap: CGFloat = 4
-        var y: CGFloat = 12
-        if collapsed {
-            if let c = cur {
-                let blocked = c.items.filter { $0.status == "blocked" }.count
-                let tw0 = text(c.task, pad, 12, 14, true, 1, draw)
-                text("\(c.pct)%", pad + tw0 + 6, 12, 14, false, 0.75, draw)
-                text(blocked > 0 ? "\(c.done)/\(c.total) \u{00B7} \(blocked) blocked" : "\(c.done)/\(c.total)", 0, 14, 11.5, true, blocked > 0 ? 1 : 0.8, draw, right: w - pad, c: blocked > 0 ? NSColor(calibratedRed: 1, green: 0.48, blue: 0.45, alpha: 1) : nil)
-                if draw {
-                    let bar = NSRect(x: pad, y: 38, width: w - 2 * pad, height: 6)
-                    ov(0.14).setFill()
-                    NSBezierPath(roundedRect: bar, xRadius: 3, yRadius: 3).fill()
-                    let fw = max(6, (w - 2 * pad) * CGFloat(c.pct) / 100)
-                    let fill = NSBezierPath(roundedRect: NSRect(x: pad, y: 38, width: fw, height: 6), xRadius: 3, yRadius: 3)
-                    if let g = NSGradient(starting: NSColor(calibratedRed: 0.18, green: 0.66, blue: 0.41, alpha: 1), ending: NSColor(calibratedRed: 0.35, green: 0.84, blue: 0.55, alpha: 1)) { g.draw(in: fill, angle: 0) }
-                }
-            } else if draw { text("No task yet", pad, 14, 12, false, 0.7, true) }
+    func collapsedWidth() -> CGFloat {
+        guard let c = cur else { return 250 }
+        let blocked = c.items.filter { $0.status == "blocked" }.count
+        let left = text(c.task, 0, 0, 14, true, 1, false) + 6 + text("\(c.pct)%", 0, 0, 14, false, 1, false)
+        let rs = blocked > 0 ? "\(c.done)/\(c.total) \u{00B7} \(blocked) blocked" : "\(c.done)/\(c.total)"
+        let right = text(rs, 0, 0, 11.5, true, 1, false)
+        return max(250, 36 + left + 16 + right)
+    }
+
+    func renderCollapsed(_ w: CGFloat, _ draw: Bool) -> CGFloat {
+        let p: CGFloat = 18
+        guard let c = cur else {
+            text("No task yet", p, 20, 12, false, 0.7, draw)
             return 58
         }
-        let devN = snap.branches.filter { $0.kind == "dev" }.count + max(0, snap.cards.count - 1)
-        let cpdN = snap.branches.filter { $0.kind == "cpd" }.count
-        let oldN = snap.branches.filter { $0.kind == "stale" }.count
-        let clones = projectClones()
-        let pname = snap.project.isEmpty ? projectLabel(repo) : snap.project
+        let blocked = c.items.filter { $0.status == "blocked" }.count
+        let tw0 = text(c.task, p, 14, 14, true, 1, draw)
+        text("\(c.pct)%", p + tw0 + 6, 14, 14, false, 0.75, draw)
+        let rs = blocked > 0 ? "\(c.done)/\(c.total) \u{00B7} \(blocked) blocked" : "\(c.done)/\(c.total)"
+        text(rs, 0, 16, 11.5, true, blocked > 0 ? 1 : 0.8, draw, right: w - p, c: blocked > 0 ? tcolor("blocked") : nil)
+        if draw {
+            let r = NSRect(x: p, y: 41, width: w - 2 * p, height: 6)
+            bar(r, CGFloat(c.pct) / 100, NSColor(calibratedRed: 0.184, green: 0.663, blue: 0.408, alpha: 1), NSColor(calibratedRed: 0.345, green: 0.839, blue: 0.553, alpha: 1), glow: false)
+        }
+        return 61
+    }
+
+    func renderHeader(_ w: CGFloat, _ y: CGFloat, _ draw: Bool) -> CGFloat {
+        let pad: CGFloat = 20
         if let img = currentLogo {
             let ih: CGFloat = 30
             let iw = min(w * 0.5, img.size.width * ih / max(1, img.size.height))
-            if draw { img.draw(in: NSRect(x: pad, y: y, width: iw, height: ih), from: NSRect.zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil) }
+            if draw { img.draw(in: NSRect(x: pad, y: y + 1, width: iw, height: ih), from: NSRect.zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil) }
         } else {
-            text(pname, pad, y + 1, 16, true, 1, draw)
+            let pname = snap.project.isEmpty ? projectLabel(repo) : snap.project
+            text(pname, pad, y + 7, 16, true, 1, draw)
         }
-        // Dashboard button shares the header row with the logo (approved design).
         let dash = snap.dashboard
-        pill("Dashboard \u{2197}", 0, 13, active: false, right: w - pad, draw) {
+        chip("Dashboard \u{2197}", 0, y + 2, right: w - pad, draw) {
             if let u = URL(string: dash), !dash.isEmpty {
                 openDashboard(u, { msg in self.showToast(msg) }, { msg, p in self.showProgress(msg, p) })
             }
         }
-        y += 38
-        if clones.count > 1 {
-            // Segmented control: the current project shows its logo (or name), the others their names.
-            let segH: CGFloat = 44, segPad: CGFloat = 4
-            let total = w - 2 * pad
-            let segW = (total - 2 * segPad) / CGFloat(clones.count)
-            if draw {
-                ov(0.07).setFill()
-                NSBezierPath(roundedRect: NSRect(x: pad, y: y, width: total, height: segH + 2 * segPad), xRadius: 16, yRadius: 16).fill()
-            }
-            for (i, c) in clones.enumerated() {
-                let sr = NSRect(x: pad + segPad + CGFloat(i) * segW, y: y + segPad, width: segW, height: segH)
-                let on = c == repo
-                if draw {
-                    if on {
-                        ov(0.16).setFill()
-                        NSBezierPath(roundedRect: sr, xRadius: 12, yRadius: 12).fill()
-                    }
-                    if on, let img = currentLogo {
-                        let ih: CGFloat = 22
-                        let iw = min(segW - 16, img.size.width * ih / max(1, img.size.height))
-                        img.draw(in: NSRect(x: sr.midX - iw / 2, y: sr.midY - ih / 2, width: iw, height: ih), from: NSRect.zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
-                    } else {
-                        let nm = projectLabel(c)
-                        let nw = text(nm, 0, 0, 14, true, 1, false)
-                        text(nm, sr.midX - nw / 2, sr.midY - 8, 14, true, on ? 1 : 0.7, true)
-                    }
-                    hits.append(Hit(rect: sr, action: { self.switchProject(c) }))
-                }
-            }
-            y += segH + 2 * segPad + 10
+        return y + 32 + 16
+    }
+
+    func renderSwitcher(_ w: CGFloat, _ y: CGFloat, _ draw: Bool) -> CGFloat {
+        let clones = projectClones()
+        if clones.count < 2 { return y }
+        let pad: CGFloat = 20
+        // Segmented control: the current project shows its logo (or name), the others their names.
+        let segH: CGFloat = 44
+        let segPad: CGFloat = 4
+        let total = w - 2 * pad
+        let segW = (total - 2 * segPad) / CGFloat(clones.count)
+        if draw {
+            ov(0.07).setFill()
+            NSBezierPath(roundedRect: NSRect(x: pad, y: y, width: total, height: segH + 2 * segPad), xRadius: 16, yRadius: 16).fill()
         }
+        for (i, c) in clones.enumerated() {
+            let sr = NSRect(x: pad + segPad + CGFloat(i) * segW, y: y + segPad, width: segW, height: segH)
+            let on = c == repo
+            if draw {
+                if on {
+                    ov(0.16).setFill()
+                    NSBezierPath(roundedRect: sr, xRadius: 12, yRadius: 12).fill()
+                }
+                if on, let img = currentLogo {
+                    let ih: CGFloat = 22
+                    let iw = min(segW - 16, img.size.width * ih / max(1, img.size.height))
+                    img.draw(in: NSRect(x: sr.midX - iw / 2, y: sr.midY - ih / 2, width: iw, height: ih), from: NSRect.zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+                } else {
+                    let nm = projectLabel(c)
+                    let nw = text(nm, 0, 0, 14, true, 1, false)
+                    text(nm, sr.midX - nw / 2, sr.midY - 8, 14, true, on ? 1 : 0.7, true)
+                }
+                hits.append(Hit(rect: sr, action: { self.switchProject(c) }))
+            }
+        }
+        return y + segH + 2 * segPad + 16
+    }
+
+    func renderTabs(_ w: CGFloat, _ y0: CGFloat, _ draw: Bool) -> CGFloat {
+        let pad: CGFloat = 20
+        var y = y0
+        let devN = snap.branches.filter { $0.kind == "dev" }.count + max(0, snap.cards.count - 1)
+        let cpdN = snap.branches.filter { $0.kind == "cpd" }.count
+        let oldN = snap.branches.filter { $0.kind == "stale" }.count
         let waitN = snap.cards.reduce(0) { $0 + $1.items.filter { $0.status == "blocked" }.count } + cpdN
-        // Primary tabs with counts; Pipeline and Old live under "More" so the row stays one line.
-        let primary: [(String, Int)] = [("Tasks", 0), ("In dev \(devN)", 1), ("cpd \(cpdN)", 2), ("Waiting \(waitN)", 5), ("Activity", 6)]
+        let specs: [(String, String, Int)] = [("Tasks", "", 0), ("In dev", "\(devN)", 1), ("cpd", "\(cpdN)", 2), ("Waiting", "\(waitN)", 5), ("Activity", "", 6)]
+        let moreLabel = "More \u{2304}"
+        let avail = w - 2 * pad
+        var size: CGFloat = 12
+        for s in [CGFloat(12), 11.5, 11, 10.5] {
+            size = s
+            var total: CGFloat = chipWidth(moreLabel, "", s)
+            for sp in specs { total += chipWidth(sp.0, sp.1, s) + 8 }
+            if total <= avail + 0.5 { break }
+        }
         var x = pad
-        for (label, id) in primary {
-            let pw = pillWidth(label)
-            if x + pw > w - pad && x > pad { x = pad; y += 34 }
-            x += pill(label, x, y, active: tab == id, draw) { self.tab = id; self.moreOpen = false; self.onChange() } + 8
+        for sp in specs {
+            let cw = chipWidth(sp.0, sp.1, size)
+            if x + cw > w - pad + 0.5 && x > pad { x = pad; y += 36 }
+            let tint: NSColor? = (sp.2 == 5 && waitN > 0) ? tcolor("skipped") : nil
+            let id = sp.2
+            chip(sp.0, x, y, on: tab == id, count: sp.1, tint: tint, size: size, draw) { self.tab = id; self.moreOpen = false; self.onChange() }
+            x += cw + 8
         }
         let moreOn = moreOpen || tab == 3 || tab == 4
-        let mw = pillWidth("More \u{2304}")
-        if x + mw > w - pad && x > pad { x = pad; y += 34 }
-        _ = pill("More \u{2304}", x, y, active: moreOn, draw) { self.moreOpen.toggle(); self.onChange() }
-        y += 34
+        let mw = chipWidth(moreLabel, "", size)
+        if x + mw > w - pad + 0.5 && x > pad { x = pad; y += 36 }
+        chip(moreLabel, x, y, on: moreOn, size: size, draw) { self.moreOpen.toggle(); self.onChange() }
+        y += 28 + 16
         if moreOn {
             var mx = pad
-            mx += pill("Pipeline", mx, y, active: tab == 3, draw) { self.tab = 3; self.onChange() } + 8
-            _ = pill("Old \(oldN)", mx, y, active: tab == 4, draw) { self.tab = 4; self.onChange() }
-            y += 34
+            let pwid = chip("Pipeline", mx, y, on: tab == 3, draw) { self.tab = 3; self.onChange() }
+            mx += pwid + 8
+            chip("Old", mx, y, on: tab == 4, count: "\(oldN)", draw) { self.tab = 4; self.onChange() }
+            y += 28 + 16
         }
+        return y
+    }
 
+    func render(_ w: CGFloat, _ draw: Bool) -> CGFloat {
+        if draw { hits = []; squares = [] }
+        if collapsed { return renderCollapsed(w, draw) }
+        var y: CGFloat = 20
+        y = renderHeader(w, y, draw)
+        y = renderSwitcher(w, y, draw)
+        y = renderTabs(w, y, draw)
         if snap.stalled && snap.lastMove > 0 {
             let mins = Int((Date().timeIntervalSince1970 * 1000 - snap.lastMove) / 60000)
-            y += alertRow("Stalled: no progress for \(mins) min (limit \(snap.stallMin))", color("skipped"), y, w, draw, nil)
+            y += alertRow("Stalled: no progress for \(mins) min", "limit \(snap.stallMin)", "skipped", y, w, draw, nil) + 16
         }
-
         if let bad = snap.pipeline.first(where: { $0.state == "fail" }) {
-            y += alertRow("\(bad.stage) failed \u{00B7} \(bad.detail)", color("blocked"), y, w, draw) {
-                if let u = URL(string: bad.url), !bad.url.isEmpty { NSWorkspace.shared.open(u) } else { self.tab = 3; self.onChange() }
+            let hasUrl = !bad.url.isEmpty
+            let ah = alertRow("\(bad.stage) failed \u{00B7} \(bad.detail)", hasUrl ? "Open run \u{2197}" : "Details", "blocked", y, w, draw) {
+                if let u = URL(string: bad.url), hasUrl { NSWorkspace.shared.open(u) } else { self.tab = 3; self.onChange() }
             }
+            y += ah + 16
+        }
+        switch tab {
+        case 0: y = renderTasks(w, y, draw)
+        case 1, 4: y = renderBranches(w, y, draw)
+        case 2: y = renderCpd(w, y, draw)
+        case 3: y = renderPipeline(w, y, draw)
+        case 5: y = renderWaiting(w, y, draw)
+        default: y = renderActivity(w, y, draw)
+        }
+        y = renderFooter(w, y, draw)
+        return y + 20
+    }
+
+    // ---------- Tasks ----------
+    func renderTasks(_ w: CGFloat, _ y0: CGFloat, _ draw: Bool) -> CGFloat {
+        let pad: CGFloat = 20
+        let sq: CGFloat = 12
+        let gap: CGFloat = 4
+        var y = y0
+        guard let c = cur else {
+            text(note.isEmpty ? "No task yet" : note, pad, y, 12, false, 0.7, draw)
+            return y + 24
+        }
+        if snap.cards.count > 1 {
+            var cx = pad
+            for (i, cd) in snap.cards.enumerated() {
+                let cw = chipWidth(cd.task, "\(cd.pct)%", 12)
+                if cx + cw > w - pad + 0.5 && cx > pad { cx = pad; y += 36 }
+                let idx = i
+                chip(cd.task, cx, y, on: i == min(cardIdx, snap.cards.count - 1), count: "\(cd.pct)%", draw) { self.cardIdx = idx; self.selected = nil; self.onChange() }
+                cx += cw + 8
+            }
+            y += 28 + 16
         }
 
-        if tab == 0 {
-            if snap.cards.isEmpty {
-                if draw { text(note.isEmpty ? "No task yet" : note, pad, y, 12, false, 0.7, true) }
-                y += 24
+        // Main card: big percent, count, status badge, progress bar, task, branch and the short description.
+        let ix = pad + 20
+        let iw = w - 2 * pad - 40
+        let blocked = c.items.filter { $0.status == "blocked" }.count
+        let finished = c.total > 0 && c.done == c.total
+        let subLine = [c.branch, c.title].filter { !$0.isEmpty }.joined(separator: " \u{00B7} ")
+        let subH: CGFloat = subLine.isEmpty ? 0 : wrapped(subLine, 0, 0, iw, 12, 0.55, false, lh: 1.15)
+        let blurbH: CGFloat = c.blurb.isEmpty ? 0 : wrapped(c.blurb, 0, 0, iw, 12.5, 0.92, false, lh: 1.22)
+        var tbH: CGFloat = 17
+        if subH > 0 { tbH += 2 + subH }
+        if blurbH > 0 { tbH += 2 + blurbH }
+        var cardH: CGFloat = 20 + 48 + 12
+        cardH += 8 + 12
+        cardH += tbH + 20
+        if draw {
+            surface(NSRect(x: pad, y: y, width: w - 2 * pad, height: cardH), 18, 0.10, 0.04)
+            let top = y + 20
+            let bigW = text("\(c.pct)", ix, top - 5, 48, true, 1, true)
+            let baseline = top + 41
+            let pw = text("%", ix + bigW + 1, baseline - 23, 24, false, 0.7, true)
+            text("\(c.done) / \(c.total)", ix + bigW + 1 + pw + 10, baseline - 12.5, 13, false, 0.6, true)
+            var badge = ""
+            var badgeKey = "skipped"
+            if finished { badge = "Finished \u{2713}"; badgeKey = "done" }
+            else if blocked > 0 { badge = "Waiting on \(blocked) blocked" }
+            else if !c.eta.isEmpty { badge = c.eta; badgeKey = "doing" }
+            if !badge.isEmpty {
+                let bw = text(badge, 0, 0, 12, true, 1, false) + 20
+                let br = NSRect(x: w - pad - 20 - bw, y: top + 48 - 25, width: bw, height: 25)
+                color(badgeKey).withAlphaComponent(0.16).setFill()
+                NSBezierPath(roundedRect: br, xRadius: 10, yRadius: 10).fill()
+                text(badge, br.minX + 10, br.minY + 5, 12, true, 1, true, c: tcolor(badgeKey))
             }
-            if snap.cards.count > 1 {
-                var cx = pad
-                for (i, cd) in snap.cards.enumerated() {
-                    let lbl = "\(cd.task) \(cd.pct)%"
-                    let pw = pillWidth(lbl)
-                    if cx + pw > w - pad && cx > pad { cx = pad; y += 32 }
-                    cx += pill(lbl, cx, y, active: i == min(cardIdx, snap.cards.count - 1), draw) { self.cardIdx = i; self.selected = nil; self.onChange() } + 6
-                }
-                y += 32
-            }
-            for c in (cur.map { [$0] } ?? []) {
-                // Big percent, then "done/total · task" and the ETA on the same baseline (approved design).
-                let bigW = text("\(c.pct)", pad, y - 4, 36, true, 1, draw)
-                text("%", pad + bigW + 1, y + 10, 18, false, 0.7, draw)
-                text("\(c.done)/\(c.total) \u{00B7} \(c.task)", pad + bigW + 28, y + 18, 12.5, false, 0.6, draw)
-                if c.total > 0 && c.done == c.total { text("Finished \u{2713}", 0, y + 18, 12, true, 1, draw, right: w - pad, c: color("done")) }
-                else if !c.eta.isEmpty { text(c.eta, 0, y + 18, 11, false, 0.6, draw, right: w - pad) }
-                y += 50
-                let sub = [c.branch, c.title].filter { !$0.isEmpty }.joined(separator: " \u{00B7} ")
-                if !sub.isEmpty { y += wrapped(sub, pad, y, w - 2 * pad, 11, 0.6, draw) + 6 }
-                // The short description written for the widget (a separate Linear block), right under the title.
-                if !c.blurb.isEmpty { y += wrapped(c.blurb, pad, y, w - 2 * pad, 12, 0.9, draw) + 8 }
-                if !c.nextLabel.isEmpty {
-                    text("NEXT STEP", pad, y, 10.5, true, 0.6, draw); y += 16
-                    y += wrapped(c.nextLabel, pad, y, w - 2 * pad, 12, 0.95, draw) + 4
-                    let nkey = "next:" + c.task
-                    let nCopied = copied == nkey
-                    var nlabel = "Copy next-step prompt"
-                    if c.nextKind == "cpd" { nlabel = "Run cpd" } else if nCopied { nlabel = "Copied \u{2713} paste in chat" }
-                    let nkind = c.nextKind
-                    let nprompt = c.nextPrompt
-                    pill(nlabel, pad, y, active: nCopied, draw) {
-                        if nkind == "cpd" { self.runCpd() } else { self.copyText(nprompt, nkey) }
-                    }
-                    y += 38
-                }
-                let order = ["Spike", "Design", "Risk", "Plan", "Development", "Tests", "CI", "Deploy test", "Deploy prod", "Legal"]
-                let always: Set<String> = ["Spike", "Design", "Risk", "Plan", "Development", "Tests", "CI", "Deploy test", "Deploy prod"]
-                var groups = order.filter { g in always.contains(g) || c.items.contains { ($0.stage.isEmpty ? "Development" : $0.stage) == g } }
-                for it in c.items { let g = it.stage.isEmpty ? "Development" : it.stage; if !groups.contains(g) { groups.append(g) } }
-                for g in groups {
-                    let its = c.items.filter { ($0.stage.isEmpty ? "Development" : $0.stage) == g }
-                    let gd = its.filter { $0.status == "done" && !$0.stale }.count
-                    text(g, pad, y, 10.5, true, 0.6, draw)
-                    text("\(gd)/\(its.count)", 0, y, 10.5, gd == its.count && !its.isEmpty, gd == its.count && !its.isEmpty ? 1 : 0.5, draw, right: w - pad, c: gd == its.count && !its.isEmpty ? color("done") : nil)
-                    y += 16
-                    if its.isEmpty { text("not planned yet", pad, y, 10, false, 0.4, draw); y += sq + gap + 6; continue }
-                    // Whole columns only, spread so the first and last square sit exactly on the block's edges.
-                    let avail = w - 2 * pad
-                    let cols = max(1, Int(floor((avail + gap) / (sq + gap))))
-                    let gx = cols > 1 ? max(gap, (avail - CGFloat(cols) * sq) / CGFloat(cols - 1)) : gap
-                    var bx = pad
-                    var pulsing: [NSRect] = []
-                    for it in its {
-                        if bx + sq > w - pad + 0.5 { bx = pad; y += sq + gx }
-                        let r = NSRect(x: bx, y: y, width: sq, height: sq)
-                        if draw {
-                            if it.status == "doing" {
-                                pulsing.append(r)
-                                color("doing").setFill()
-                            } else { colorOf(it).setFill() }
-                            NSBezierPath(roundedRect: r, xRadius: 3, yRadius: 3).fill()
-                            if let s = selected, s.0 == c.task, s.1 == it.id {
-                                ink().setStroke()
-                                let p = NSBezierPath(roundedRect: r.insetBy(dx: -1.5, dy: -1.5), xRadius: 3, yRadius: 3)
-                                p.lineWidth = 1.5; p.stroke()
-                            }
-                            squares.append((r.insetBy(dx: -1.5, dy: -1.5), it))
-                            hits.append(Hit(rect: r.insetBy(dx: -1.5, dy: -1.5)) {
-                                if let cur = self.selected, cur.0 == c.task, cur.1 == it.id { self.selected = nil } else { self.selected = (c.task, it.id) }
-                                self.onChange()
-                            })
-                        }
-                        bx += sq + gx
-                    }
-                    // Pulse is drawn last so its halo and bright core sit above every neighbouring status colour.
-                    if draw {
-                        let k = pulse
-                        for r in pulsing {
-                            color("doing").withAlphaComponent(0.30 * (1 - k)).setFill()
-                            NSBezierPath(roundedRect: r.insetBy(dx: -3.5 * k - 1, dy: -3.5 * k - 1), xRadius: 5, yRadius: 5).fill()
-                            NSColor(calibratedRed: 0.36 + 0.16 * k, green: 0.66 + 0.14 * k, blue: 1, alpha: 0.75 + 0.25 * k).setFill()
-                            NSBezierPath(roundedRect: r, xRadius: 3, yRadius: 3).fill()
-                        }
-                    }
-                    y += sq + gx + 6
-                }
-                y += 2
-            }
-            if let s = selected, let c = snap.cards.first(where: { $0.task == s.0 }), let it = c.items.first(where: { $0.id == s.1 }) {
-                let box = y
-                let tw = w - 2 * pad - 20
-                let h1 = wrapped(it.text, 0, 0, tw, 11.5, 0.95, false)
-                let h2 = wrapped(explain(it), 0, 0, tw, 11, 0.7, false)
-                let canFinish = it.status != "done"
-                let inner = box + 30 + h1 + 6 + h2 + 12 + (canFinish ? 38 : 0)
-                if draw {
-                    ov(0.07).setFill()
-                    NSBezierPath(roundedRect: NSRect(x: pad - 4, y: box, width: w - 2 * pad + 8, height: inner - box), xRadius: 16, yRadius: 16).fill()
-                    colorOf(it).setFill()
-                    NSBezierPath(ovalIn: NSRect(x: pad + 10, y: box + 13, width: 8, height: 8)).fill()
-                    text("\(it.id) \u{00B7} \(statusLabel(it))", pad + 24, box + 10, 12, true, 1, true, c: colorOf(it))
-                    pill("\u{2715}", 0, box + 6, active: false, right: w - pad - 6, true) { self.selected = nil; self.onChange() }
-                    _ = wrapped(it.text, pad + 10, box + 30, tw, 11.5, 0.95, true)
-                    _ = wrapped(explain(it), pad + 10, box + 30 + h1 + 6, tw, 11, 0.7, true)
-                    if canFinish {
-                        let py = box + 30 + h1 + 6 + h2 + 8
-                        let others: [Item] = c.items.filter { $0.id != it.id && $0.status != "done" }
-                        let names: [String] = others.map { "\($0.id) (\($0.text))" }
-                        let rest: String = names.joined(separator: "; ")
-                        let why: String = it.why.isEmpty ? "" : ", " + it.why
-                        let head: String = "\(c.task): finish this task completely. Start with \(it.id) (\(it.text)), state: \(statusName(it.status))\(why)."
-                        let tail: String = rest.isEmpty ? "" : " Then every other open item: \(rest)."
-                        let prompt: String = head + tail + " Reopen skipped items that are still needed, prove each with wf done --evidence, add anything new to wf, and do not stop or ask until the task is 100% done."
-                        let label: String = it.status == "skip" || it.status == "skipped" ? "Reopen and finish \u{2192} Claude" : "Finish \u{2192} Claude"
-                        _ = primaryPill(copied == "ex:one" ? "Copied \u{2713} paste in chat" : label, pad + 10, py, true) { self.copyText(prompt, "ex:one"); activateClaude() }
-                    }
-                }
-                y = inner + 10
-            }
-            let ps = snap.prompts
-            if !ps.isEmpty || selected != nil {
-                var list = ps
-                if let s = selected, let c = snap.cards.first(where: { $0.task == s.0 }), let it = c.items.first(where: { $0.id == s.1 }), it.status != "done" {
-                    list.insert(Prompt(label: "Close \(it.id)", text: "\(c.task): close \(it.id) (\(it.text)). Current state: \(statusName(it.status))\(it.why.isEmpty ? "" : ", " + it.why). Finish it, prove it with wf done --evidence, and continue until nothing is left."), at: 0)
-                }
-                let head = (showPrompts ? "\u{25BE} " : "\u{25B8} ") + "Prompts to copy (\(min(list.count, 5)))"
-                let hw = text(head, pad, y, 11, true, 0.7, draw)
-                if draw { hits.append(Hit(rect: NSRect(x: pad - 4, y: y - 4, width: hw + 8, height: 22)) { self.showPrompts.toggle(); self.onChange() }) }
-                y += 22
-                if showPrompts {
-                    for p in list.prefix(5) {
-                        let label = p.label.count > 38 ? String(p.label.prefix(37)) + "\u{2026}" : p.label
-                        text(label, pad, y + 3, 11.5, false, 0.9, draw)
-                        pill("Copy", 0, y, active: false, right: w - pad, draw) { self.copyText(p.text, p.label) }
-                        y += 28
-                    }
-                }
-            }
-            if let c0 = cur {
-                y += 4
-                let n = { (k: String) in c0.items.filter { $0.status == k && !(k == "done" && $0.stale) }.count }
-                let rerunN = c0.items.filter { $0.status == "done" && $0.stale }.count
-                var parts: [(String, NSColor?)] = [("\(n("done")) done", color("done"))]
-                if rerunN > 0 { parts.append(("\(rerunN) re-run", NSColor(calibratedWhite: 0.62, alpha: 1))) }
-                if n("doing") > 0 { parts.append(("\(n("doing")) in progress", color("doing"))) }
-                if n("blocked") > 0 { parts.append(("\(n("blocked")) blocked", NSColor(calibratedRed: 1, green: 0.48, blue: 0.45, alpha: 1))) }
-                if n("skipped") > 0 { parts.append(("\(n("skipped")) skipped", color("skipped"))) }
-                if n("todo") > 0 { parts.append(("\(n("todo")) to do", nil)) }
-                var px = pad
-                for (i, part) in parts.enumerated() {
-                    if i > 0 { px += text(" \u{00B7} ", px, y + 6, 12, true, 0.5, draw) }
-                    px += text(part.0, px, y + 6, 12, true, 1, draw, c: part.1)
-                }
-                pill(showAll ? "Less" : "More", 0, y, active: showAll, right: w - pad, draw) { self.showAll.toggle(); self.scrollY = 0; self.onChange() }
-                y += 30
-                if showAll {
-                    var order: [String] = []
-                    for it in c0.items where !order.contains(it.stage) { order.append(it.stage) }
-                    for st in order {
-                        let grp = c0.items.filter { $0.stage == st }
-                        let doneN = grp.filter { $0.status == "done" && !$0.stale }.count
-                        let isOpen = (doneN < grp.count) != toggledStages.contains(st)
-                        let arrow = isOpen ? "\u{25BE}" : "\u{25B8}"
-                        let stName = st.isEmpty ? "Other" : st
-                        pill("\(arrow) \(stName)  \(doneN)/\(grp.count)", pad, y, active: isOpen, draw) {
-                            if self.toggledStages.contains(st) { self.toggledStages.remove(st) } else { self.toggledStages.insert(st) }
-                            self.onChange()
-                        }
-                        y += 30
-                        if !isOpen { continue }
-                    for it in grp {
-                        if draw {
-                            colorOf(it).setFill()
-                            NSBezierPath(roundedRect: NSRect(x: pad, y: y + 3, width: 8, height: 8), xRadius: 2, yRadius: 2).fill()
-                        }
-                        let line = "\(it.id) \u{00B7} \(statusLabel(it))"
-                        text(line, pad + 16, y, 11, true, 0.95, draw, c: colorOf(it))
-                        let tw = text(line, 0, 0, 11, true, 1, false)
-                        let maxW = w - 2 * pad - 16 - tw - 10
-                        var t = it.text
-                        while t.count > 4 && text(t, 0, 0, 11, false, 1, false) > maxW { t = String(t.dropLast(2)) }
-                        if t != it.text { t += "\u{2026}" }
-                        text(t, pad + 16 + tw + 8, y, 11, false, 0.7, draw)
-                        y += 16
-                        let why = it.status == "done" ? it.evidence : it.why
-                        if !why.isEmpty { y += wrapped(why, pad + 16, y, w - 2 * pad - 16, 10.5, 0.55, draw) + 2 }
-                        y += 6
-                    }
-                    }
-                }
-            }
-        } else if tab == 1 || tab == 4 {
-            let rows = snap.branches.filter { $0.kind == (tab == 1 ? "dev" : "stale") }
-            if tab == 4 {
-                y += wrapped("No commits for 7+ days. Review each one, then delete the ones that are merged or abandoned.", pad, y, w - 2 * pad, 11, 0.6, draw) + 8
-            }
-            for b in rows {
-                let nm = b.name
-                let ex = "Explain git branch \(nm) to me: what it contains compared with main (commits, changed files), why it exists (linked Linear issue / wf task), the status of its tasks, and whether it is merged, deployed or still open. Read-only, change nothing."
-                let del = "I want to delete git branch \(nm). Do NOT delete anything yet. First check and report: (1) commits not in main, (2) whether its work is merged and deployed (CI and deploy status), (3) open PRs and linked Linear issue, (4) anything unique that would be lost, (5) whether it is safe to delete. Then ask me to confirm explicitly. Only after my yes delete the local and remote branch, never with force."
-                let sh = b.subject.isEmpty ? 0 : wrapped(b.subject, 0, 0, w - 2 * pad - 24, 11, 0.6, false)
-                let bh = b.blurb.isEmpty ? 0 : wrapped(b.blurb, 0, 0, w - 2 * pad - 24, 12, 0.9, false) + 4
-                let ghRow: CGFloat = 28
-                let nh = nextRow(for: b, w, 0, false)
-                let cardH = 10 + 18 + bh + sh + 6 + 26 + ghRow + 8 + nh
-                let bc = branchColor(b)
-                if draw {
-                    ov(0.07).setFill()
-                    NSBezierPath(roundedRect: NSRect(x: pad - 4, y: y, width: w - 2 * pad + 8, height: cardH), xRadius: 16, yRadius: 16).fill()
-                    bc.setFill()
-                    NSBezierPath(roundedRect: NSRect(x: pad - 4, y: y + 8, width: 3, height: cardH - 16), xRadius: 1.5, yRadius: 1.5).fill()
-                }
-                var cy = y + 10
-                text(b.name, pad + 8, cy, 12, true, 0.95, draw)
-                text("\(b.ahead) ahead \u{00B7} \(branchAge(b))", 0, cy + 1, 11, true, 0.9, draw, right: w - pad - 4, c: bc)
-                cy += 18
-                if !b.blurb.isEmpty { _ = wrapped(b.blurb, pad + 8, cy, w - 2 * pad - 24, 12, 0.9, draw); cy += bh }
-                if !b.subject.isEmpty { _ = wrapped(b.subject, pad + 8, cy, w - 2 * pad - 24, 11, 0.6, draw); cy += sh }
-                cy += 6
-                let bw = pill(copied == "ex:" + nm ? "Copied \u{2713} paste in chat" : "Explain in chat", pad + 8, cy, active: copied == "ex:" + nm, draw) { self.copyText(ex, "ex:" + nm) }
-                let swp = "Switch this chat to git branch \(nm): commit or stash anything uncommitted first, then `git switch \(nm)`, run `node scripts/wf.mjs status` and continue the task on this branch. Do not push."
-                let sw = pill(copied == "sw:" + nm ? "Copied \u{2713} paste in chat" : "Switch here", pad + 8 + bw + 6, cy, active: copied == "sw:" + nm, draw) { self.copyText(swp, "sw:" + nm) }
-                pill(copied == "del:" + nm ? "Copied \u{2713} paste in chat" : "Delete\u{2026}", pad + 8 + bw + sw + 12, cy, active: copied == "del:" + nm, draw) { self.copyText(del, "del:" + nm) }
-                let why = "Explain why git branch \(nm) is still not deleted: is its work merged and deployed (CI, deploy test and prod), is it still ahead of main, is there an open PR or an unfinished wf/Linear item, did the cpd step skip it? Read-only: name the reason and the exact next step, change nothing."
-                let wp = pill(copied == "why:" + nm ? "Copied \u{2713} paste in chat" : "Why not deleted?", pad + 8, cy + 28, active: copied == "why:" + nm, draw) { self.copyText(why, "why:" + nm) }
-                if !snap.repo.isEmpty {
-                    let ghu = "https://github.com/\(snap.repo)/tree/\(nm)"
-                    pill("Open on GitHub \u{2197}", pad + 8 + wp + 6, cy + 28, active: false, draw) { if let u = URL(string: ghu) { NSWorkspace.shared.open(u) } }
-                }
-                // Linear says the task is deployed: the branch is merged work, safe to delete (green label, as designed).
-                if tab == 4 && (b.subject.hasPrefix("[Deployed") || b.subject.hasPrefix("[Done")) {
-                    let mw = pillWidth("Merged \u{00B7} safe to delete")
-                    if draw {
-                        color("done").withAlphaComponent(0.16).setFill()
-                        NSBezierPath(roundedRect: NSRect(x: w - pad - 4 - mw, y: cy + 28, width: mw, height: 28), xRadius: 14, yRadius: 14).fill()
-                    }
-                    text("Merged \u{00B7} safe to delete", w - pad - 4 - mw + 11, cy + 35, 11, true, 1, draw, c: color("done"))
-                }
-                _ = nextRow(for: b, w, cy + 58, draw)
-                y += cardH + 10
-            }
-            for c in (tab == 1 ? Array(snap.cards.dropFirst()) : []) {
-                text("\(c.task) \u{00B7} \(c.source)", pad, y, 12, true, 0.95, draw)
-                text("\(c.pct)%  \(c.done)/\(c.total)", 0, y + 1, 11, false, 0.6, draw, right: w - pad)
-                y += 26
-            }
-            if rows.isEmpty && (tab == 4 || snap.cards.count < 2) { text(tab == 4 ? "No old branches" : "No other work in progress", pad, y, 12, false, 0.6, draw); y += 24 }
-        } else if tab == 5 {
-            var any = false
-            for c in snap.cards {
-                for it in c.items where it.status == "blocked" {
-                    any = true
-                    // Card with a red accent bar (approved design); height measured first, then drawn.
-                    let inner = w - 2 * pad - 20
-                    let whyH = wrapped(it.why, 0, 0, inner, 10.5, 0.6, false)
-                    let txtH = wrapped(it.text, 0, 0, inner, 11, 0.8, false)
-                    let pr = snap.prompts.first(where: { $0.text.contains(c.task) && $0.text.contains(it.id) })
-                    let cardH = 12 + 18 + whyH + txtH + (pr != nil ? 34 : 0) + 10
-                    if draw {
-                        ov(0.07).setFill()
-                        NSBezierPath(roundedRect: NSRect(x: pad - 4, y: y, width: w - 2 * pad + 8, height: cardH), xRadius: 16, yRadius: 16).fill()
-                        color("blocked").setFill()
-                        NSBezierPath(roundedRect: NSRect(x: pad - 4, y: y + 10, width: 3, height: cardH - 20), xRadius: 1.5, yRadius: 1.5).fill()
-                    }
-                    var cy = y + 12
-                    text("\(c.task) \u{00B7} \(it.id)", pad + 8, cy, 12, true, 0.95, draw)
-                    text("Blocked", 0, cy + 1, 11, true, 0.95, draw, right: w - pad - 4, c: color("blocked"))
-                    cy += 18
-                    _ = wrapped(it.why, pad + 8, cy, inner, 10.5, 0.6, draw); cy += whyH
-                    _ = wrapped(it.text, pad + 8, cy, inner, 11, 0.8, draw); cy += txtH
-                    if let pr = pr { pill("Copy prompt", pad + 8, cy + 4, active: false, draw) { self.copyText(pr.text, "prompt") } }
-                    y += cardH + 10
-                }
-            }
-            if snap.branches.contains(where: { $0.kind == "cpd" }) { y += wrapped(cpdInfo, pad, y, w - 2 * pad, 10.5, 0.6, draw) + 8 }
-            for b in snap.branches where b.kind == "cpd" {
-                any = true
-                text(b.name, pad, y, 12, true, 0.95, draw)
-                text("ready for cpd", 0, y + 1, 11, true, 0.9, draw, right: w - pad, c: color("doing"))
-                y += 18
-                if !b.blurb.isEmpty { y += wrapped(b.blurb, pad, y, w - 2 * pad, 12, 0.9, draw) + 4 }
-                if !b.subject.isEmpty { y += wrapped(b.subject, pad, y, w - 2 * pad, 11, 0.6, draw) }
-                pill("Run cpd", pad, y, active: false, draw) { self.runCpd() }
-                y += 38
-            }
-            if !any { text("Nothing is waiting on you", pad, y, 12, false, 0.6, draw); y += 24 }
-        } else if tab == 6 {
-            if snap.summary.isEmpty { text("No activity data yet", pad, y, 12, false, 0.6, draw); y += 24 }
-            else {
-                text("LAST 24 H", pad, y, 10.5, true, 0.5, draw); y += 18
-                if snap.act.count == 5 {
-                    // Four stat tiles (added / closed / skipped / blocked) and the average step, per the approved design.
-                    let tiles: [(String, String, NSColor)] = [("added", "doing", color("doing")), ("closed", "done", color("done")), ("skipped", "skipped", color("skipped")), ("blocked", "blocked", color("blocked"))]
-                    let gapT: CGFloat = 8
-                    let tw = (w - 2 * pad - 3 * gapT) / 4
-                    for (i, t) in tiles.enumerated() {
-                        let tx = pad + CGFloat(i) * (tw + gapT)
-                        if draw {
-                            ov(0.08).setFill()
-                            NSBezierPath(roundedRect: NSRect(x: tx, y: y, width: tw, height: 52), xRadius: 12, yRadius: 12).fill()
-                        }
-                        text("\(snap.act[i])", tx + 10, y + 7, 22, true, 1, draw, c: t.2)
-                        text(t.0, tx + 10, y + 34, 10.5, false, 0.55, draw)
-                    }
-                    y += 62
-                    text("Average step: \(snap.act[4]) min", pad, y, 11.5, false, 0.55, draw); y += 22
-                } else {
-                    y += wrapped(snap.summary, pad, y, w - 2 * pad, 11, 0.7, draw)
-                    y += 8
-                }
-                text("SLOWEST STEPS", pad, y, 10.5, true, 0.5, draw); y += 18
-                for l in snap.slowest { y += wrapped(l, pad, y, w - 2 * pad, 10.5, 0.6, draw) }
-                y += 8
-                text("WHAT CHANGED", pad, y, 10.5, true, 0.5, draw); y += 18
-                for l in snap.changes.prefix(12) { y += wrapped(l, pad, y, w - 2 * pad, 10.5, 0.6, draw) }
-            }
-        } else if tab == 3 {
-            var stages: [(String, String, String)] = []
-            let devDone = snap.cards.first.map { $0.done == $0.total } ?? false
-            stages.append(("Development", devDone ? "done" : "doing", snap.cards.first.map { "\($0.task) \u{00B7} \($0.done)/\($0.total)" } ?? ""))
-            let cpdN2 = snap.branches.filter { $0.kind == "cpd" }.count
-            stages.append(("Waiting for cpd", cpdN2 > 0 ? "doing" : "done", cpdN2 > 0 ? "\(cpdN2) branch(es) not pushed" : "nothing queued"))
-            for st in snap.pipeline {
-                let m = ["ok": "done", "running": "doing", "fail": "blocked"][st.state] ?? "todo"
-                stages.append((st.stage, m, st.detail))
-            }
-            for (idx, (name, st, detail)) in stages.enumerated() {
-                let rowTop = y
-                let rowH: CGFloat = 54
-                let target: () -> Void = {
-                    if name == "Development" { self.tab = 0; self.onChange() }
-                    else if name == "Waiting for cpd" { self.tab = 2; self.onChange() }
-                    else if let u = self.snap.pipeline.first(where: { $0.stage == name })?.url, let url = URL(string: u), !u.isEmpty { NSWorkspace.shared.open(url) }
-                }
-                if draw {
-                    hits.append(Hit(rect: NSRect(x: pad - 4, y: rowTop, width: w - 2 * pad + 8, height: rowH), action: target))
-                    ov(0.07).setFill()
-                    NSBezierPath(roundedRect: NSRect(x: pad - 4, y: rowTop, width: w - 2 * pad + 8, height: rowH), xRadius: 16, yRadius: 16).fill()
-                    if st == "blocked" {
-                        color(st).setFill()
-                        NSBezierPath(roundedRect: NSRect(x: pad - 4, y: rowTop + 10, width: 3, height: rowH - 20), xRadius: 1.5, yRadius: 1.5).fill()
-                    }
-                    color(st).setFill()
-                    NSBezierPath(ovalIn: NSRect(x: pad + 8, y: rowTop + rowH / 2 - 6, width: 12, height: 12)).fill()
-                }
-                text(name, pad + 32, rowTop + 10, 13, true, 0.95, draw)
-                if !detail.isEmpty { text(detail, pad + 32, rowTop + 29, 11.5, false, 0.55, draw) }
-                text(statusName(st), 0, rowTop + rowH / 2 - 7, 11.5, true, 0.95, draw, right: w - pad - 6, c: color(st))
-                y += rowH
-                if idx < stages.count - 1 {
-                    if draw {
-                        ov(0.18).setFill()
-                        NSBezierPath(roundedRect: NSRect(x: pad + 13, y: y, width: 2, height: 14), xRadius: 1, yRadius: 1).fill()
-                    }
-                    y += 14
-                }
-            }
-            y += 8
-        } else {
-            let rows = snap.branches.filter { $0.kind == "cpd" }
-            y += wrapped(cpdInfo, pad, y, w - 2 * pad, 10.5, 0.6, draw) + 8
-            for b in rows {
-                text(b.name, pad, y, 12, true, 0.95, draw)
-                text("\(b.ahead) commit\(b.ahead == 1 ? "" : "s") \u{00B7} \(branchAge(b))", 0, y + 1, 11, true, 0.9, draw, right: w - pad, c: branchColor(b))
-                y += 18
-                if !b.blurb.isEmpty { y += wrapped(b.blurb, pad, y, w - 2 * pad, 12, 0.9, draw) + 4 }
-                if !b.subject.isEmpty { y += wrapped(b.subject, pad, y, w - 2 * pad, 11, 0.6, draw) }
-                y += nextRow(for: b, w, y, draw)
-                y += 10
-            }
-            if rows.isEmpty { text("Nothing waiting for cpd", pad, y, 12, false, 0.6, draw); y += 24 }
-            else {
-                pill("Run cpd", pad, y, active: false, draw) { self.runCpd() }
-                y += 30
-            }
+            bar(NSRect(x: ix, y: top + 60, width: iw, height: 8), CGFloat(c.pct) / 100, NSColor(calibratedRed: 0.184, green: 0.663, blue: 0.408, alpha: 1), NSColor(calibratedRed: 0.345, green: 0.839, blue: 0.553, alpha: 1), glow: true)
+            var ty = top + 80
+            text(c.task, ix, ty, 14, true, 1, true)
+            ty += 17
+            if subH > 0 { ty += 2; _ = wrapped(subLine, ix, ty, iw, 12, 0.55, true, lh: 1.15); ty += subH }
+            if blurbH > 0 { ty += 2; _ = wrapped(c.blurb, ix, ty, iw, 12.5, 0.92, true, lh: 1.22) }
         }
-        if updateStatus.contains("failed") { y += wrapped(String(updateStatus.prefix(240)), pad, y + 4, w - 2 * pad, 9.5, 0.9, draw, c: color("blocked")) + 4 }
-        let dw = pill(darkTheme ? "\u{2600} Day" : "\u{263E} Night", 0, y, active: false, right: w - pad, draw) {
+        y += cardH + 16
+
+        // Next step card: purple (night) or amber (day) with the one filled button.
+        if !c.nextLabel.isEmpty {
+            let nkey = "next:" + c.task
+            var nlabel = "Copy prompt"
+            if c.nextKind == "cpd" { nlabel = "Run cpd" } else if copied == nkey { nlabel = "Copied \u{2713}" }
+            let nkind = c.nextKind
+            let nprompt = c.nextPrompt
+            let bw = chipWidth(nlabel, "", 12)
+            let tw = w - 2 * pad - 36 - bw - 14
+            let th = wrapped(c.nextLabel, 0, 0, tw, 14, 1, false, bold: true)
+            let innerH: CGFloat = max(13 + 4 + th, 32)
+            let nh: CGFloat = 32 + innerH
+            if draw {
+                let r = NSRect(x: pad, y: y, width: w - 2 * pad, height: nh)
+                accent().withAlphaComponent(darkTheme ? 0.20 : 0.16).setFill()
+                NSBezierPath(roundedRect: r, xRadius: 16, yRadius: 16).fill()
+                nextBorder().withAlphaComponent(0.55).setStroke()
+                let ip = NSBezierPath(roundedRect: r.insetBy(dx: 0.5, dy: 0.5), xRadius: 16, yRadius: 16)
+                ip.lineWidth = 1
+                ip.stroke()
+                let ch: CGFloat = innerH
+                let cy: CGFloat = y + 16 + (ch - (17 + th)) / 2
+                caps("NEXT STEP", pad + 18, cy, 10.5, 0.1, 1, true, c: nextCap())
+                _ = wrapped(c.nextLabel, pad + 18, cy + 17, tw, 14, 1, true, bold: true)
+                chip(nlabel, 0, y + (nh - 32) / 2, filled: true, h: 32, right: w - pad - 18, true) {
+                    if nkind == "cpd" { self.runCpd() } else { self.copyText(nprompt, nkey) }
+                }
+            }
+            y += nh + 16
+        }
+
+        // Sections: name and count, then the squares (whole columns, edge to edge).
+        let order = ["Spike", "Design", "Risk", "Plan", "Development", "Tests", "CI", "Deploy test", "Deploy prod", "Legal"]
+        let always: Set<String> = ["Spike", "Design", "Risk", "Plan", "Development", "Tests", "CI", "Deploy test", "Deploy prod"]
+        var groups = order.filter { g in always.contains(g) || c.items.contains { ($0.stage.isEmpty ? "Development" : $0.stage) == g } }
+        for it in c.items { let g = it.stage.isEmpty ? "Development" : it.stage; if !groups.contains(g) { groups.append(g) } }
+        for g in groups {
+            let its = c.items.filter { ($0.stage.isEmpty ? "Development" : $0.stage) == g }
+            let gd = its.filter { $0.status == "done" && !$0.stale }.count
+            let full = gd == its.count && !its.isEmpty
+            caps(g, pad, y, 11, 0.08, darkTheme ? 0.62 : 0.62, draw)
+            text("\(gd)/\(its.count)", 0, y, 11.5, true, full ? 1 : 0.55, draw, right: w - pad, c: full ? tcolor("done") : nil)
+            y += 20
+            if its.isEmpty { text("not planned yet", pad, y - 2, 10, false, 0.4, draw); y += sq + 14; continue }
+            let avail = w - 2 * pad
+            let cols = max(1, Int(floor((avail + gap) / (sq + gap))))
+            let gx: CGFloat = cols > 1 ? max(gap, (avail - CGFloat(cols) * sq) / CGFloat(cols - 1)) : gap
+            var bx = pad
+            var pulsing: [NSRect] = []
+            for it in its {
+                if bx + sq > w - pad + 0.5 { bx = pad; y += sq + gx }
+                let r = NSRect(x: bx, y: y, width: sq, height: sq)
+                if draw {
+                    if it.status == "doing" {
+                        pulsing.append(r)
+                        color("doing").setFill()
+                    } else { colorOf(it).setFill() }
+                    NSBezierPath(roundedRect: r, xRadius: 3.5, yRadius: 3.5).fill()
+                    if let s = selected, s.0 == c.task, s.1 == it.id {
+                        NSColor.white.setStroke()
+                        if !darkTheme { ink().setStroke() }
+                        let p = NSBezierPath(roundedRect: r.insetBy(dx: -2, dy: -2), xRadius: 5, yRadius: 5)
+                        p.lineWidth = 2
+                        p.stroke()
+                    }
+                    squares.append((r.insetBy(dx: -1.5, dy: -1.5), it))
+                    hits.append(Hit(rect: r.insetBy(dx: -1.5, dy: -1.5)) {
+                        if let cur = self.selected, cur.0 == c.task, cur.1 == it.id { self.selected = nil } else { self.selected = (c.task, it.id) }
+                        self.onChange()
+                    })
+                }
+                bx += sq + gx
+            }
+            // Pulse is drawn last so its halo and bright core sit above every neighbouring status colour.
+            if draw {
+                let k = pulse
+                for r in pulsing {
+                    color("doing").withAlphaComponent(0.30 * (1 - k)).setFill()
+                    NSBezierPath(roundedRect: r.insetBy(dx: -3.5 * k - 1, dy: -3.5 * k - 1), xRadius: 5, yRadius: 5).fill()
+                    NSColor(calibratedRed: 0.36 + 0.16 * k, green: 0.66 + 0.14 * k, blue: 1, alpha: 0.75 + 0.25 * k).setFill()
+                    NSBezierPath(roundedRect: r, xRadius: 3.5, yRadius: 3.5).fill()
+                }
+            }
+            y += sq + 14
+        }
+        y += 2
+
+        // Opened item (tap a square): status, title, explanation and the button that hands it to Claude.
+        if let s = selected, let sc = snap.cards.first(where: { $0.task == s.0 }), let it = sc.items.first(where: { $0.id == s.1 }) {
+            let tw = w - 2 * pad - 36
+            let h1 = wrapped(it.text, 0, 0, tw, 13, 1, false, bold: true)
+            let h2 = wrapped(explain(it), 0, 0, tw, 12, 0.62, false, lh: 1.22)
+            let canFinish = it.status != "done"
+            var ch: CGFloat = 16 + 24 + 8
+            ch += h1 + 8 + h2
+            if canFinish { ch += 8 + 32 }
+            ch += 16
+            if draw {
+                surface(NSRect(x: pad, y: y, width: w - 2 * pad, height: ch), 16, 0.12, 0.05)
+                colorOf(it).setFill()
+                NSBezierPath(roundedRect: NSRect(x: pad + 18, y: y + 16 + 7, width: 10, height: 10), xRadius: 3, yRadius: 3).fill()
+                text("\(it.id) \u{00B7} \(statusLabel(it))", pad + 36, y + 16 + 4, 13, true, 1, true, c: tcolor(it.stale ? "rerun" : it.status))
+                chip("\u{2715}", 0, y + 16, h: 24, right: w - pad - 18, true) { self.selected = nil; self.onChange() }
+                var py = y + 16 + 24 + 8
+                _ = wrapped(it.text, pad + 18, py, tw, 13, 1, true, bold: true)
+                py += h1 + 8
+                _ = wrapped(explain(it), pad + 18, py, tw, 12, 0.62, true, lh: 1.22)
+                py += h2
+                if canFinish {
+                    let others: [Item] = sc.items.filter { $0.id != it.id && $0.status != "done" }
+                    let names: [String] = others.map { "\($0.id) (\($0.text))" }
+                    let rest: String = names.joined(separator: "; ")
+                    let why: String = it.why.isEmpty ? "" : ", " + it.why
+                    let head: String = "\(sc.task): finish this task completely. Start with \(it.id) (\(it.text)), state: \(statusName(it.status))\(why)."
+                    let tail: String = rest.isEmpty ? "" : " Then every other open item: \(rest)."
+                    let prompt: String = head + tail + " Reopen skipped items that are still needed, prove each with wf done --evidence, add anything new to wf, and do not stop or ask until the task is 100% done."
+                    let label: String = it.status == "skip" || it.status == "skipped" ? "Reopen and finish \u{2192} Claude" : "Finish \u{2192} Claude"
+                    chip(copied == "ex:one" ? "Copied \u{2713} paste in chat" : label, pad + 18, py + 8, filled: true, h: 32, true) { self.copyText(prompt, "ex:one"); activateClaude() }
+                }
+            }
+            y += ch + 16
+        }
+
+        // Prompts to copy: a hairline list, one prompt per row.
+        var list = snap.prompts
+        if let s = selected, let sc = snap.cards.first(where: { $0.task == s.0 }), let it = sc.items.first(where: { $0.id == s.1 }), it.status != "done" {
+            list.insert(Prompt(label: "Close \(it.id)", text: "\(sc.task): close \(it.id) (\(it.text)). Current state: \(statusName(it.status))\(it.why.isEmpty ? "" : ", " + it.why). Finish it, prove it with wf done --evidence, and continue until nothing is left."), at: 0)
+        }
+        if !list.isEmpty {
+            let head = (showPrompts ? "\u{25BE} " : "\u{25B8} ") + "Prompts to copy (\(min(list.count, 5)))"
+            let hw = text(head, pad, y, 11.5, true, 0.7, draw)
+            if draw { hits.append(Hit(rect: NSRect(x: pad - 4, y: y - 4, width: hw + 8, height: 22)) { self.showPrompts.toggle(); self.onChange() }) }
+            y += 16
+            if showPrompts {
+                for (i, p) in list.prefix(5).enumerated() {
+                    if i > 0 && draw { ov(0.08).setFill(); NSBezierPath(rect: NSRect(x: pad, y: y, width: w - 2 * pad, height: 1)).fill() }
+                    let label = fit(p.label, 12.5, false, w - 2 * pad - 80)
+                    text(label, pad, y + 14, 12.5, false, 0.95, draw)
+                    let ptxt = p.text
+                    let plabel = p.label
+                    chip("Copy", 0, y + 8, right: w - pad, draw) { self.copyText(ptxt, plabel) }
+                    y += 44
+                }
+            }
+            y += 14
+        }
+        return y
+    }
+
+    // ---------- footer: counters, More/Less, Pin and Day/Night ----------
+    func renderFooter(_ w: CGFloat, _ y0: CGFloat, _ draw: Bool) -> CGFloat {
+        let pad: CGFloat = 20
+        var y = y0
+        if updateStatus.contains("failed") { y += wrapped(String(updateStatus.prefix(240)), pad, y, w - 2 * pad, 9.5, 0.9, draw, c: color("blocked")) + 8 }
+        var chipsW: CGFloat = 0
+        let dayLabel = darkTheme ? "\u{2600} Day" : "\u{263E} Night"
+        let pinLabel = pinned ? "Pinned" : "Pin"
+        chipsW += chipWidth(dayLabel, "", 12) + 8 + chipWidth(pinLabel, "", 12)
+        let showMore = tab == 0 && cur != nil
+        let moreLabel = showAll ? "Less" : "More"
+        var counters: [(String, String)] = []
+        if showMore, let c0 = cur {
+            let n = { (k: String) -> Int in c0.items.filter { $0.status == k && !(k == "done" && $0.stale) }.count }
+            let rerunN = c0.items.filter { $0.status == "done" && $0.stale }.count
+            counters.append(("\(n("done")) done", "done"))
+            if rerunN > 0 { counters.append(("\(rerunN) re-run", "rerun")) }
+            if n("doing") > 0 { counters.append(("\(n("doing")) in progress", "doing")) }
+            if n("blocked") > 0 { counters.append(("\(n("blocked")) blocked", "blocked")) }
+            if n("skipped") > 0 { counters.append(("\(n("skipped")) skipped", "skipped")) }
+            if n("todo") > 0 { counters.append(("\(n("todo")) to do", "todo")) }
+        }
+        var cw: CGFloat = 0
+        for (i, p) in counters.enumerated() { cw += text(p.0, 0, 0, 12, true, 1, false) + (i > 0 ? 12 : 0) }
+        let moreW: CGFloat = showMore ? chipWidth(moreLabel, "", 12) + 8 : 0
+        let resetW: CGFloat = customAnchor != nil ? chipWidth("\u{21BA} Reset position", "", 12) + 8 : 0
+        let avail = w - 2 * pad
+        let oneRow = showMore && cw + 16 + chipsW + moreW + resetW <= avail
+        if showMore {
+            var px = pad
+            for (i, p) in counters.enumerated() {
+                if i > 0 { px += 12 }
+                px += text(p.0, px, y + 7, 12, true, 1, draw, c: tcolor(p.1))
+            }
+            if !oneRow { chip(moreLabel, 0, y, on: showAll, right: w - pad, draw) { self.showAll.toggle(); self.scrollY = 0; self.onChange() }; y += 28 + 8 }
+        }
+        var rx = w - pad
+        let dw = chip(dayLabel, 0, y, right: rx, draw) {
             darkTheme.toggle()
             UserDefaults.standard.set(darkTheme, forKey: "devflow.dark")
             self.onChange()
         }
-        let pw = pill(pinned ? "Unpin" : "Pin open", 0, y, active: pinned, right: w - pad - dw - 6, draw) { self.pinned.toggle(); self.onChange() }
+        rx -= dw + 8
+        let pw = chip(pinLabel, 0, y, on: pinned, right: rx, draw) { self.pinned.toggle(); self.onChange() }
+        rx -= pw + 8
         if customAnchor != nil {
-            pill("\u{21BA} Reset position", 0, y, active: false, right: w - pad - dw - pw - 12, draw) { saveAnchor(nil); self.onChange() }
+            let rw = chip("\u{21BA} Reset position", 0, y, right: rx, draw) { saveAnchor(nil); self.onChange() }
+            rx -= rw + 8
         }
-        y += 26
-        return y + 8
+        if oneRow { chip(moreLabel, 0, y, on: showAll, right: rx, draw) { self.showAll.toggle(); self.scrollY = 0; self.onChange() } }
+        y += 28
+        if tab == 0 && showAll, let c0 = cur { y = renderAllItems(w, y + 16, c0, draw) }
+        return y
+    }
+
+    // Every item by stage; finished stages start collapsed (hairline rows, id and status, text, proof).
+    func renderAllItems(_ w: CGFloat, _ y0: CGFloat, _ c0: Card, _ draw: Bool) -> CGFloat {
+        let pad: CGFloat = 20
+        var y = y0
+        var order: [String] = []
+        for it in c0.items where !order.contains(it.stage) { order.append(it.stage) }
+        for st in order {
+            let grp = c0.items.filter { $0.stage == st }
+            let doneN = grp.filter { $0.status == "done" && !$0.stale }.count
+            let isOpen = (doneN < grp.count) != toggledStages.contains(st)
+            let stName = st.isEmpty ? "Other" : st
+            let head = (isOpen ? "\u{25BE} " : "\u{25B8} ") + stName + " \u{00B7} \(doneN)/\(grp.count)"
+            let hw = caps(head, pad, y, 10.5, 0.1, 0.5, draw)
+            if draw {
+                hits.append(Hit(rect: NSRect(x: pad - 4, y: y - 4, width: hw + 8, height: 22)) {
+                    if self.toggledStages.contains(st) { self.toggledStages.remove(st) } else { self.toggledStages.insert(st) }
+                    self.onChange()
+                })
+            }
+            y += 20
+            if !isOpen { continue }
+            for (i, it) in grp.enumerated() {
+                if i > 0 && draw { ov(0.08).setFill(); NSBezierPath(rect: NSRect(x: pad, y: y, width: w - 2 * pad, height: 1)).fill() }
+                y += 8
+                if draw {
+                    colorOf(it).setFill()
+                    NSBezierPath(roundedRect: NSRect(x: pad, y: y + 3, width: 9, height: 9), xRadius: 3, yRadius: 3).fill()
+                }
+                let line = "\(it.id) \u{00B7} \(statusLabel(it))"
+                let lw = text(line, pad + 17, y, 12, true, 1, draw, c: tcolor(it.stale ? "rerun" : it.status))
+                let maxW = w - 2 * pad - 17 - lw - 8
+                text(fit(it.text, 12, false, maxW), pad + 17 + lw + 8, y, 12, false, 0.7, draw)
+                y += 15
+                let why = it.status == "done" ? it.evidence : it.why
+                if !why.isEmpty { y += 3; y += wrapped(why, pad + 17, y, w - 2 * pad - 17, 11, 0.45, draw, lh: 1.15) }
+                y += 8
+            }
+            y += 6
+        }
+        return y
+    }
+
+    // ---------- In dev / Old / cpd cards ----------
+    func branchCard(_ b: Branch, _ mode: String, _ w: CGFloat, _ y: CGFloat, _ draw: Bool) -> CGFloat {
+        let pad: CGFloat = 20
+        let cx = pad + 20
+        let cw = w - 2 * pad - 36
+        let nm = b.name
+        var meta = ""
+        var metaColor: NSColor = color("doing")
+        var barColor: NSColor = color("doing")
+        if mode == "cpd" {
+            meta = "\(b.ahead) commit\(b.ahead == 1 ? "" : "s") \u{00B7} \(branchAge(b))"
+            metaColor = tcolor("skipped")
+            barColor = color("skipped")
+        } else {
+            meta = "\(b.ahead) ahead \u{00B7} \(branchAge(b))"
+            let d = branchDays(b)
+            if d < 0 || d > 14 { metaColor = tcolor("rerun"); barColor = NSColor(calibratedRed: 0.42, green: 0.447, blue: 0.502, alpha: 1) }
+            else if d > 3 { metaColor = tcolor("skipped"); barColor = color("skipped") }
+            else { metaColor = tcolor("doing"); barColor = color("doing") }
+        }
+        let ex = "Explain git branch \(nm) to me: what it contains compared with main (commits, changed files), why it exists (linked Linear issue / wf task), the status of its tasks, and whether it is merged, deployed or still open. Read-only, change nothing."
+        let del = "I want to delete git branch \(nm). Do NOT delete anything yet. First check and report: (1) commits not in main, (2) whether its work is merged and deployed (CI and deploy status), (3) open PRs and linked Linear issue, (4) anything unique that would be lost, (5) whether it is safe to delete. Then ask me to confirm explicitly. Only after my yes delete the local and remote branch, never with force."
+        let swp = "Switch this chat to git branch \(nm): commit or stash anything uncommitted first, then `git switch \(nm)`, run `node scripts/wf.mjs status` and continue the task on this branch. Do not push."
+        let why = "Explain why git branch \(nm) is still not deleted: is its work merged and deployed (CI, deploy test and prod), is it still ahead of main, is there an open PR or an unfinished wf/Linear item, did the cpd step skip it? Read-only: name the reason and the exact next step, change nothing."
+        func copiedLabel(_ key: String, _ base: String) -> String { copied == key ? "Copied \u{2713} paste in chat" : base }
+        var groups: [[ChipSpec]] = []
+        if mode == "dev" {
+            groups.append([
+                ChipSpec(label: copiedLabel("ex:" + nm, "Explain in chat"), on: true, action: { self.copyText(ex, "ex:" + nm) }),
+                ChipSpec(label: copiedLabel("sw:" + nm, "Switch here"), action: { self.copyText(swp, "sw:" + nm) }),
+                ChipSpec(label: copiedLabel("del:" + nm, "Delete\u{2026}"), action: { self.copyText(del, "del:" + nm) })
+            ])
+            var second: [ChipSpec] = [ChipSpec(label: copiedLabel("why:" + nm, "Why not deleted?"), action: { self.copyText(why, "why:" + nm) })]
+            if !snap.repo.isEmpty {
+                let ghu = "https://github.com/\(snap.repo)/tree/\(nm)"
+                second.append(ChipSpec(label: "Open on GitHub \u{2197}", action: { if let u = URL(string: ghu) { NSWorkspace.shared.open(u) } }))
+            }
+            groups.append(second)
+        } else if mode == "old" {
+            let merged = b.subject.hasPrefix("[Deployed") || b.subject.hasPrefix("[Done")
+            var one: [ChipSpec] = [ChipSpec(label: copiedLabel("ex:" + nm, "Explain in chat"), on: true, action: { self.copyText(ex, "ex:" + nm) })]
+            if merged { one.append(ChipSpec(label: "Merged \u{00B7} safe to delete", tint: tcolor("done"), action: nil)) }
+            one.append(ChipSpec(label: copiedLabel("del:" + nm, "Delete\u{2026}"), action: { self.copyText(del, "del:" + nm) }))
+            if !merged {
+                one.append(ChipSpec(label: copiedLabel("why:" + nm, "Why not deleted?"), action: { self.copyText(why, "why:" + nm) }))
+                if !snap.repo.isEmpty {
+                    let ghu = "https://github.com/\(snap.repo)/tree/\(nm)"
+                    one.append(ChipSpec(label: "Open on GitHub \u{2197}", action: { if let u = URL(string: ghu) { NSWorkspace.shared.open(u) } }))
+                }
+            }
+            groups.append(one)
+        }
+        let metaW = text(meta, 0, 0, 11.5, true, 1, false)
+        let blurbH: CGFloat = b.blurb.isEmpty ? 0 : wrapped(b.blurb, 0, 0, cw, 12.5, 0.92, false, lh: 1.22)
+        let subjH: CGFloat = b.subject.isEmpty ? 0 : wrapped(b.subject, 0, 0, cw, 12, 0.6, false, lh: 1.18)
+        var h: CGFloat = 14 + 16
+        if blurbH > 0 { h += 10 + blurbH }
+        if subjH > 0 { h += 10 + subjH }
+        for g in groups { h += 10 + flow(g, 0, 0, cw, false) }
+        let nh = nextRow(for: b, cx, cw, 0, false)
+        if nh > 0 { h += 10 + nh }
+        h += 14
+        if draw {
+            surface(NSRect(x: pad, y: y, width: w - 2 * pad, height: h), 16, 0.10, 0.04)
+            accentBar(NSRect(x: pad, y: y, width: w - 2 * pad, height: h), barColor)
+            var cy = y + 14
+            text(fit(nm, 13, true, cw - metaW - 12), cx, cy, 13, true, 1, true)
+            text(meta, 0, cy + 1, 11.5, true, 1, true, right: w - pad - 16, c: metaColor)
+            cy += 16
+            if blurbH > 0 { cy += 10; _ = wrapped(b.blurb, cx, cy, cw, 12.5, 0.92, true, lh: 1.22); cy += blurbH }
+            if subjH > 0 { cy += 10; _ = wrapped(b.subject, cx, cy, cw, 12, 0.6, true, lh: 1.18); cy += subjH }
+            for g in groups { cy += 10; cy += flow(g, cx, cy, cw, true) }
+            if nh > 0 { cy += 10; _ = nextRow(for: b, cx, cw, cy, true) }
+        }
+        return h
+    }
+
+    func renderBranches(_ w: CGFloat, _ y0: CGFloat, _ draw: Bool) -> CGFloat {
+        let pad: CGFloat = 20
+        var y = y0
+        let rows = snap.branches.filter { $0.kind == (tab == 1 ? "dev" : "stale") }
+        if tab == 4 {
+            y += wrapped("No commits for 7+ days. Review each one, then delete the ones that are merged or abandoned.", pad, y, w - 2 * pad, 12, 0.6, draw, lh: 1.26) + 16
+        }
+        for b in rows { y += branchCard(b, tab == 1 ? "dev" : "old", w, y, draw) + 16 }
+        if tab == 1 {
+            for c in snap.cards.dropFirst() {
+                let h: CGFloat = 14 + 16 + 6 + 6 + 14
+                if draw {
+                    surface(NSRect(x: pad, y: y, width: w - 2 * pad, height: h), 16, 0.10, 0.04)
+                    accentBar(NSRect(x: pad, y: y, width: w - 2 * pad, height: h), color("doing"))
+                    text("\(c.task) \u{00B7} another chat", pad + 20, y + 14, 13, true, 1, true)
+                    text("\(c.pct)% \u{00B7} \(c.done)/\(c.total)", 0, y + 15, 11.5, false, 0.6, true, right: w - pad - 16)
+                    bar(NSRect(x: pad + 20, y: y + 14 + 16 + 6, width: w - 2 * pad - 36, height: 6), CGFloat(c.pct) / 100, NSColor(calibratedRed: 0.247, green: 0.498, blue: 0.839, alpha: 1), NSColor(calibratedRed: 0.302, green: 0.58, blue: 0.949, alpha: 1), glow: false)
+                }
+                y += h + 16
+            }
+        }
+        if rows.isEmpty && (tab == 4 || snap.cards.count < 2) { text(tab == 4 ? "No old branches" : "No other work in progress", pad, y, 12, false, 0.6, draw); y += 24 }
+        return y
+    }
+
+    func renderCpd(_ w: CGFloat, _ y0: CGFloat, _ draw: Bool) -> CGFloat {
+        let pad: CGFloat = 20
+        var y = y0
+        let infoH = wrapped(cpdInfo, 0, 0, w - 2 * pad - 32, 12, 0.7, false, lh: 1.26)
+        var ch: CGFloat = 14 + 13 + 6
+        ch += infoH + 14
+        if draw {
+            ov(0.06).setFill()
+            NSBezierPath(roundedRect: NSRect(x: pad, y: y, width: w - 2 * pad, height: ch), xRadius: 14, yRadius: 14).fill()
+            caps("What is cpd", pad + 16, y + 14, 10.5, 0.1, 0.5, true)
+            _ = wrapped(cpdInfo, pad + 16, y + 14 + 13 + 6, w - 2 * pad - 32, 12, 0.7, true, lh: 1.26)
+        }
+        y += ch + 16
+        let rows = snap.branches.filter { $0.kind == "cpd" }
+        for b in rows { y += branchCard(b, "cpd", w, y, draw) + 16 }
+        if rows.isEmpty { text("Nothing waiting for cpd", pad, y, 12, false, 0.6, draw); y += 24 }
+        return y
+    }
+
+    // ---------- Waiting on me ----------
+    func renderWaiting(_ w: CGFloat, _ y0: CGFloat, _ draw: Bool) -> CGFloat {
+        let pad: CGFloat = 20
+        var y = y0
+        y += wrapped("One list for everything that needs you: blocked steps from every task and branches waiting for cpd.", pad, y, w - 2 * pad, 12, 0.55, draw, lh: 1.26) + 14
+        var any = false
+        var cpdBlocked = 0
+        let cx = pad + 20
+        let cw = w - 2 * pad - 36
+        for c in snap.cards {
+            for it in c.items where it.status == "blocked" {
+                any = true
+                if it.why.lowercased().contains("cpd") { cpdBlocked += 1 }
+                let pr = snap.prompts.first(where: { $0.text.contains(c.task) && $0.text.contains(it.id) })
+                let whyH: CGFloat = pr != nil && !it.why.isEmpty ? wrapped(it.why, 0, 0, cw, 11.5, 0.55, false, lh: 1.18) : 0
+                let txtH = wrapped(it.text, 0, 0, cw, 12.5, 0.95, false, lh: 1.18)
+                let gapV: CGFloat = pr != nil ? 8 : 6
+                var h: CGFloat = 14 + 16 + gapV + txtH + 14
+                if whyH > 0 { h += whyH + gapV }
+                if pr != nil { h += 28 + gapV }
+                if draw {
+                    surface(NSRect(x: pad, y: y, width: w - 2 * pad, height: h), 16, 0.10, 0.04)
+                    accentBar(NSRect(x: pad, y: y, width: w - 2 * pad, height: h), color("blocked"))
+                    var cy = y + 14
+                    text("\(c.task) \u{00B7} \(it.id)", cx, cy, 13, true, 1, true)
+                    text("Blocked", 0, cy + 1, 11.5, true, 1, true, right: w - pad - 16, c: tcolor("blocked"))
+                    cy += 16 + gapV
+                    if whyH > 0 { _ = wrapped(it.why, cx, cy, cw, 11.5, 0.55, true, lh: 1.18); cy += whyH + gapV }
+                    _ = wrapped(it.text, cx, cy, cw, 12.5, 0.95, true, lh: 1.18)
+                    cy += txtH
+                    if let p = pr {
+                        let ptxt = p.text
+                        chip("Copy prompt", cx, cy + gapV, draw) { self.copyText(ptxt, "prompt") }
+                    }
+                }
+                y += h + 14
+            }
+        }
+        for b in snap.branches where b.kind == "cpd" {
+            any = true
+            let subjH: CGFloat = b.subject.isEmpty ? 0 : wrapped(b.subject, 0, 0, cw, 12, 0.6, false, lh: 1.18)
+            var h: CGFloat = 14 + 16 + 8
+            if subjH > 0 { h += subjH + 8 }
+            h += 28 + 14
+            if draw {
+                surface(NSRect(x: pad, y: y, width: w - 2 * pad, height: h), 16, 0.10, 0.04)
+                accentBar(NSRect(x: pad, y: y, width: w - 2 * pad, height: h), color("skipped"))
+                var cy = y + 14
+                text(fit(b.name, 13, true, cw - 100), cx, cy, 13, true, 1, true)
+                text("ready for cpd", 0, cy + 1, 11.5, true, 1, true, right: w - pad - 16, c: tcolor("skipped"))
+                cy += 16 + 8
+                if subjH > 0 { _ = wrapped(b.subject, cx, cy, cw, 12, 0.6, true, lh: 1.18); cy += subjH + 8 }
+                chip("Run cpd", cx, cy, draw) { self.runCpd() }
+            }
+            y += h + 14
+        }
+        if !any { text("Nothing is waiting on you", pad, y, 12, false, 0.6, draw); y += 24 }
+        else {
+            // cpd explainer with the one filled button; the count is the number of steps that only cpd unblocks.
+            let txt = cpdBlocked > 0 ? "= commit + push + deploy. One word from you unblocks the \(cpdBlocked) step\(cpdBlocked == 1 ? "" : "s") above." : "= commit + push + deploy. One word from you pushes and deploys."
+            let bw = chipWidth("Run cpd", "", 12)
+            let tw = w - 2 * pad - 32 - bw - 12
+            let parts: [(String, Bool, CGFloat)] = [("cpd", true, 1), (" " + txt, false, 0.7)]
+            let th = richLine(parts, 0, 0, tw, 12, false)
+            let h: CGFloat = max(th, 32) + 28
+            if draw {
+                ov(0.06).setFill()
+                NSBezierPath(roundedRect: NSRect(x: pad, y: y, width: w - 2 * pad, height: h), xRadius: 14, yRadius: 14).fill()
+                _ = richLine(parts, pad + 16, y + 14 + (max(th, 32) - th) / 2, tw, 12, true)
+                chip("Run cpd", 0, y + (h - 32) / 2, filled: true, h: 32, right: w - pad - 16, true) { self.runCpd() }
+            }
+            y += h
+        }
+        return y
+    }
+
+    // ---------- Activity ----------
+    func renderActivity(_ w: CGFloat, _ y0: CGFloat, _ draw: Bool) -> CGFloat {
+        let pad: CGFloat = 20
+        var y = y0
+        if snap.summary.isEmpty { text("No activity data yet", pad, y, 12, false, 0.6, draw); return y + 24 }
+        caps("Last 24 h", pad, y, 10.5, 0.1, 0.5, draw)
+        y += 13 + 16
+        if snap.act.count == 5 {
+            let keys: [(String, String)] = [("added", "doing"), ("closed", "done"), ("skipped", "skipped"), ("blocked", "blocked")]
+            let tgap: CGFloat = 10
+            let tw = (w - 2 * pad - 3 * tgap) / 4
+            for (i, t) in keys.enumerated() {
+                let tx = pad + CGFloat(i) * (tw + tgap)
+                if draw {
+                    surface(NSRect(x: tx, y: y, width: tw, height: 68), 14, 0.10, 0.04)
+                    text("\(snap.act[i])", tx + 14, y + 12, 24, true, 1, true, c: tcolor(t.1))
+                    text(t.0, tx + 14, y + 12 + 29 + 2, 11, false, 0.55, true)
+                }
+            }
+            y += 68 + 16
+            text("Average step: \(snap.act[4]) min", pad, y, 12, false, 0.55, draw)
+            y += 15 + 16
+        } else {
+            y += wrapped(snap.summary, pad, y, w - 2 * pad, 12, 0.7, draw) + 16
+        }
+        caps("Slowest steps", pad, y, 10.5, 0.1, 0.5, draw)
+        y += 13 + 16
+        for r in snap.slowRows where r.count == 3 {
+            text("\(r[0]) m", pad, y, 12, false, 0.4, draw)
+            y += richLine([(r[1], true, 1), (" \u{00B7} " + r[2], false, 0.7)], pad + 50, y, w - 2 * pad - 50, 12, draw) + 8
+        }
+        y += 8
+        caps("What changed", pad, y, 10.5, 0.1, 0.5, draw)
+        y += 13 + 16
+        for r in snap.changeRows.prefix(12) where r.count == 4 {
+            text(r[0], pad, y, 12, false, 0.4, draw)
+            y += richLine([(r[1] + " ", false, 0.7), (r[2], true, 1), (" " + r[3], false, 0.7)], pad + 50, y, w - 2 * pad - 50, 12, draw) + 8
+        }
+        return y
+    }
+
+    // ---------- Pipeline ----------
+    func renderPipeline(_ w: CGFloat, _ y0: CGFloat, _ draw: Bool) -> CGFloat {
+        let pad: CGFloat = 20
+        var y = y0
+        var stages: [(String, String, String)] = []
+        let devDone = snap.cards.first.map { $0.done == $0.total } ?? false
+        stages.append(("Development", devDone ? "done" : "doing", snap.cards.first.map { "\($0.task) \u{00B7} \($0.done)/\($0.total)" } ?? ""))
+        let cpdN2 = snap.branches.filter { $0.kind == "cpd" }.count
+        stages.append(("Waiting for cpd", cpdN2 > 0 ? "doing" : "done", cpdN2 > 0 ? "\(cpdN2) branch\(cpdN2 == 1 ? "" : "es") not pushed" : "nothing queued"))
+        for st in snap.pipeline {
+            let m = ["ok": "done", "running": "doing", "fail": "blocked"][st.state] ?? "todo"
+            stages.append((st.stage, m, st.detail))
+        }
+        let rowH: CGFloat = 60
+        for (idx, (name, st, detail)) in stages.enumerated() {
+            let url: String = snap.pipeline.first(where: { $0.stage == name })?.url ?? ""
+            let target: () -> Void = {
+                if name == "Development" { self.tab = 0; self.onChange() }
+                else if name == "Waiting for cpd" { self.tab = 2; self.onChange() }
+                else if let u = URL(string: url), !url.isEmpty { NSWorkspace.shared.open(u) }
+            }
+            if draw {
+                let r = NSRect(x: pad, y: y, width: w - 2 * pad, height: rowH)
+                hits.append(Hit(rect: r, action: target))
+                surface(r, 16, 0.08, 0.03)
+                if st == "blocked" {
+                    NSGraphicsContext.saveGraphicsState()
+                    NSBezierPath(roundedRect: r, xRadius: 16, yRadius: 16).addClip()
+                    color("blocked").setFill()
+                    NSBezierPath(rect: NSRect(x: r.minX, y: r.minY, width: 3, height: r.height)).fill()
+                    NSGraphicsContext.restoreGraphicsState()
+                }
+                let dot = NSRect(x: pad + 16, y: y + rowH / 2 - 6, width: 12, height: 12)
+                if darkTheme && (st == "doing" || st == "blocked") {
+                    color(st).withAlphaComponent(0.25).setFill()
+                    NSBezierPath(ovalIn: dot.insetBy(dx: -4, dy: -4)).fill()
+                }
+                color(st).setFill()
+                NSBezierPath(ovalIn: dot).fill()
+            }
+            text(name, pad + 42, y + 14, 13, true, 1, draw)
+            if !detail.isEmpty { text(detail, pad + 42, y + 14 + 16 + 2, 11.5, false, 0.55, draw) }
+            var right = statusName(st)
+            if !url.isEmpty && (st == "done" || st == "blocked") { right += " \u{00B7} Open \u{2197}" }
+            text(right, 0, y + rowH / 2 - 7, 11.5, true, 1, draw, right: w - pad - 16, c: tcolor(st))
+            y += rowH
+            if idx < stages.count - 1 {
+                if draw {
+                    ov(0.18).setFill()
+                    NSBezierPath(roundedRect: NSRect(x: pad + 23, y: y, width: 2, height: 14), xRadius: 1, yRadius: 1).fill()
+                }
+                y += 14
+            }
+        }
+        return y
     }
 
     override func scrollWheel(with event: NSEvent) {
@@ -1163,9 +1597,20 @@ final class WidgetView: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.75, dy: 0.75), xRadius: 22, yRadius: 22)
-        let deep = darkTheme ? NSColor(calibratedRed: 0.10, green: 0.04, blue: 0.22, alpha: 1) : NSColor(calibratedRed: 1.0, green: 0.94, blue: 0.84, alpha: 0.98)
-        if let g = NSGradient(starting: panelBg(), ending: deep) { g.draw(in: path, angle: 90) } else { panelBg().setFill(); path.fill() }
+        let radius: CGFloat = collapsed ? 18 : 22
+        let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.75, dy: 0.75), xRadius: radius, yRadius: radius)
+        let deep = darkTheme ? NSColor(calibratedRed: 0.10, green: 0.04, blue: 0.22, alpha: 1) : NSColor(calibratedRed: 1.0, green: 0.93, blue: 0.84, alpha: 0.98)
+        let top = darkTheme ? panelBg() : NSColor(calibratedRed: 1.0, green: 0.98, blue: 0.94, alpha: 0.98)
+        if let g = NSGradient(starting: top, ending: deep) { g.draw(in: path, angle: 90) } else { panelBg().setFill(); path.fill() }
+        if !collapsed {
+            // Soft glow in the top corner, as in the design (purple at night, amber by day).
+            NSGraphicsContext.saveGraphicsState()
+            path.addClip()
+            let gc = darkTheme ? NSColor(calibratedRed: 0.478, green: 0.337, blue: 0.831, alpha: 0.38) : NSColor(calibratedRed: 0.902, green: 0.58, blue: 0.102, alpha: 0.25)
+            let cxg: CGFloat = darkTheme ? 100 : bounds.width - 100
+            if let g = NSGradient(starting: gc, ending: gc.withAlphaComponent(0)) { g.draw(fromCenter: NSPoint(x: cxg, y: 30), radius: 0, toCenter: NSPoint(x: cxg, y: 30), radius: 190, options: []) }
+            NSGraphicsContext.restoreGraphicsState()
+        }
         accent().withAlphaComponent(0.9).setStroke()
         path.lineWidth = 1.5
         path.stroke()
@@ -1250,12 +1695,12 @@ final class WidgetView: NSView {
 }
 
 final class App: NSObject {
-    let width: CGFloat = 470
+    let width: CGFloat = 460
     let view = WidgetView()
     let panel: NSPanel
 
     override init() {
-        panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 470, height: 120),
+        panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 460, height: 120),
                         styleMask: [.borderless, .nonactivatingPanel],
                         backing: .buffered, defer: false)
         super.init()
@@ -1301,7 +1746,7 @@ final class App: NSObject {
     func place() {
         guard let s = NSScreen.main else { return }
         let f = s.visibleFrame
-        let curW: CGFloat = view.collapsed ? 250 : width
+        let curW: CGFloat = view.collapsed ? view.collapsedWidth() : width
         let total = view.render(curW, false)
         view.contentHeight = total
         let h = min(total, f.height - 40)
