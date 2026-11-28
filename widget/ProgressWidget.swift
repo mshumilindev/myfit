@@ -2,7 +2,7 @@ import Cocoa
 
 // devflow-widget-rev: 92
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 62
+let widgetRev = 63
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -472,6 +472,14 @@ func tcolor(_ s: String) -> NSColor {
     }
 }
 func nextBorder() -> NSColor { darkTheme ? NSColor(calibratedRed: 0.627, green: 0.51, blue: 0.941, alpha: 1) : NSColor(calibratedRed: 0.902, green: 0.58, blue: 0.102, alpha: 1) }
+// CardKinds board: In progress = blue, Next step = teal, Open questions = amber (day variants darker)
+func kindColor(_ kind: String) -> NSColor {
+    switch kind {
+    case "doing": return darkTheme ? NSColor(calibratedRed: 0.298, green: 0.553, blue: 1.0, alpha: 1) : NSColor(calibratedRed: 0.145, green: 0.388, blue: 0.922, alpha: 1)
+    case "ask": return darkTheme ? NSColor(calibratedRed: 0.941, green: 0.651, blue: 0.302, alpha: 1) : NSColor(calibratedRed: 0.706, green: 0.376, blue: 0.0, alpha: 1)
+    default: return darkTheme ? NSColor(calibratedRed: 0.133, green: 0.722, blue: 0.651, alpha: 1) : NSColor(calibratedRed: 0.059, green: 0.514, blue: 0.455, alpha: 1)
+    }
+}
 func nextCap() -> NSColor { darkTheme ? NSColor(calibratedRed: 0.725, green: 0.635, blue: 1.0, alpha: 1) : NSColor(calibratedRed: 0.659, green: 0.4, blue: 0.0, alpha: 1) }
 // Dashboard: start the local server first when it is not running, then open it.
 func dashboardPort(_ u: URL) -> String { String(u.port ?? 5174) }
@@ -1591,7 +1599,8 @@ final class WidgetView: NSView {
             // something is already in progress: no button, the card only says what is being done
             let showBtn = nc.0 != "doing"
             let bw: CGFloat = showBtn ? chipWidth(nlabel, "", 12) : 0
-            let tw = w - 2 * pad - 36 - bw - (showBtn ? 14 : 0)
+            let kc = kindColor(nc.0 == "doing" ? "doing" : "next")
+            let tw = w - 2 * pad - 36 - 40 - bw - (showBtn ? 14 : 0)
             let th = wrapped(nc.1, 0, 0, tw, 14, 1, false, bold: true)
             // live one-line note: what the chat is doing inside this step right now
             let tn: CGFloat = nc.2.isEmpty ? 0 : wrapped(nc.2, 0, 0, tw, 12, 0.7, false)
@@ -1599,20 +1608,25 @@ final class WidgetView: NSView {
             let nh: CGFloat = 32 + innerH
             if draw {
                 let r = NSRect(x: pad, y: y, width: w - 2 * pad, height: nh)
-                accent().withAlphaComponent(darkTheme ? 0.20 : 0.16).setFill()
+                kc.withAlphaComponent(darkTheme ? 0.16 : 0.12).setFill()
                 NSBezierPath(roundedRect: r, xRadius: 16, yRadius: 16).fill()
-                nextBorder().withAlphaComponent(0.55).setStroke()
+                kc.withAlphaComponent(0.55).setStroke()
                 let ip = NSBezierPath(roundedRect: r.insetBy(dx: 0.5, dy: 0.5), xRadius: 16, yRadius: 16)
                 ip.lineWidth = 1
                 ip.stroke()
                 let ch: CGFloat = innerH
                 // centre title + note together (the note used to push the block below the card)
                 let cy: CGFloat = y + 16 + (ch - (17 + th + (tn > 0 ? 6 + tn : 0))) / 2
-                caps((nc.0 == "doing" ? "IN PROGRESS" : "NEXT STEP") + (nc.4.isEmpty ? "" : " \u{00B7} " + nc.4), pad + 18, cy, 10.5, 0.1, 1, true, c: nextCap())
-                _ = wrapped(nc.1, pad + 18, cy + 17, tw, 14, 1, true, bold: true)
-                if tn > 0 { _ = wrapped(nc.2, pad + 18, cy + 17 + th + 6, tw, 12, 0.7, true) }
+                // icon tile (CardKinds): play for in progress, arrow for next step
+                let tile = NSRect(x: pad + 16, y: y + (nh - 28) / 2, width: 28, height: 28)
+                kc.withAlphaComponent(0.28).setFill()
+                NSBezierPath(roundedRect: tile, xRadius: 8, yRadius: 8).fill()
+                text(nc.0 == "doing" ? "\u{25B6}" : "\u{2192}", tile.minX + (nc.0 == "doing" ? 9 : 8), tile.minY + 6, 13, true, 1, true, c: kc)
+                caps((nc.0 == "doing" ? "IN PROGRESS" : "NEXT STEP") + (nc.4.isEmpty ? "" : " \u{00B7} " + nc.4), pad + 58, cy, 10.5, 0.1, 1, true, c: kc)
+                _ = wrapped(nc.1, pad + 58, cy + 17, tw, 14, 1, true, bold: true)
+                if tn > 0 { _ = wrapped(nc.2, pad + 58, cy + 17 + th + 6, tw, 12, 0.7, true) }
                 if showBtn {
-                    chip(nlabel, 0, y + (nh - 32) / 2, filled: true, h: 32, right: w - pad - 18, true) {
+                    chip(nc.0 == "cpd" ? nlabel : (copied == nkey ? "Copied \u{2713}" : "Start it"), 0, y + (nh - 32) / 2, tint: kc, filled: true, h: 32, right: w - pad - 18, true) {
                         if nkind == "cpd" { self.runCpd() } else { self.copyText(nprompt, nkey) }
                     }
                 }
