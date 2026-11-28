@@ -9,7 +9,7 @@ func revOf(_ src: String) -> Int {
 }
 
 struct Item { let id: String; let text: String; let status: String; let why: String; let evidence: String; let stage: String; let stale: Bool; var about = ""; var from = ""; var cid = ""; var na = false }
-struct Card { let task: String; let pct: Int; let done: Int; let total: Int; let eta: String; let now: String; let items: [Item]; let at: Double; let source: String; let branch: String; var title = ""; var blurb = ""; var nextKind = ""; var nextLabel = ""; var nextPrompt = ""; var nextNote = "" }
+struct Card { let task: String; let pct: Int; let done: Int; let total: Int; let eta: String; let now: String; let items: [Item]; let at: Double; let source: String; let branch: String; var title = ""; var blurb = ""; var nextKind = ""; var nextLabel = ""; var nextPrompt = ""; var nextNote = ""; var doingList: [(String, String)] = [] }
 struct Branch { let name: String; let kind: String; let ahead: Int; let subject: String; let date: String; var blurb = "" }
 struct Stage { let stage: String; let state: String; let detail: String; let url: String }
 struct Prompt { let label: String; let text: String }
@@ -230,7 +230,7 @@ func loadSnapshot() -> Snapshot {
             }
             snap.cards.append(Card(task: str(t["task"]), pct: num(t["pct"]), done: num(t["done"]), total: num(t["total"]),
                                    eta: str(t["eta"]), now: str(t["now"]), items: items, at: at, source: src, branch: str(t["branch"]), title: str(t["title"]), blurb: str(t["summary"]),
-                                   nextKind: str((t["next"] as? [String: Any])?["kind"]), nextLabel: str((t["next"] as? [String: Any])?["label"]), nextPrompt: str((t["next"] as? [String: Any])?["prompt"]), nextNote: str((t["next"] as? [String: Any])?["note"])))
+                                   nextKind: str((t["next"] as? [String: Any])?["kind"]), nextLabel: str((t["next"] as? [String: Any])?["label"]), nextPrompt: str((t["next"] as? [String: Any])?["prompt"]), nextNote: str((t["next"] as? [String: Any])?["note"]), doingList: ((t["doing"] as? [[String: Any]]) ?? []).map { (str($0["label"]), str($0["note"])) }))
         }
         for b in (o["branches"] as? [[String: Any]]) ?? [] {
             let br = Branch(name: str(b["name"]), kind: str(b["kind"]), ahead: num(b["ahead"]), subject: str(b["subject"]), date: str(b["date"]), blurb: str(b["summary"]))
@@ -1357,19 +1357,23 @@ final class WidgetView: NSView {
         y += cardH + 16
 
         // Next step card: purple (night) or amber (day) with the one filled button.
-        if !c.nextLabel.isEmpty {
-            let nkey = "next:" + c.task
+        // one card per step in progress (each with its live note); with none in progress, the next step
+        let cardsToDraw: [(String, String, String, String)] = c.doingList.isEmpty
+            ? (c.nextLabel.isEmpty ? [] : [(c.nextKind, c.nextLabel, c.nextNote, c.nextPrompt)])
+            : c.doingList.map { ("doing", $0.0, $0.1, "") }
+        for (cidx, nc) in cardsToDraw.enumerated() {
+            let nkey = "next:" + c.task + ":\(cidx)"
             var nlabel = "Copy prompt"
-            if c.nextKind == "cpd" { nlabel = "Run cpd" } else if copied == nkey { nlabel = "Copied \u{2713}" }
-            let nkind = c.nextKind
-            let nprompt = c.nextPrompt
+            if nc.0 == "cpd" { nlabel = "Run cpd" } else if copied == nkey { nlabel = "Copied \u{2713}" }
+            let nkind = nc.0
+            let nprompt = nc.3
             // something is already in progress: no button, the card only says what is being done
-            let showBtn = c.nextKind != "doing"
+            let showBtn = nc.0 != "doing"
             let bw: CGFloat = showBtn ? chipWidth(nlabel, "", 12) : 0
             let tw = w - 2 * pad - 36 - bw - (showBtn ? 14 : 0)
-            let th = wrapped(c.nextLabel, 0, 0, tw, 14, 1, false, bold: true)
+            let th = wrapped(nc.1, 0, 0, tw, 14, 1, false, bold: true)
             // live one-line note: what the chat is doing inside this step right now
-            let tn: CGFloat = c.nextNote.isEmpty ? 0 : wrapped(c.nextNote, 0, 0, tw, 12, 0.7, false)
+            let tn: CGFloat = nc.2.isEmpty ? 0 : wrapped(nc.2, 0, 0, tw, 12, 0.7, false)
             let innerH: CGFloat = max(13 + 4 + th + (tn > 0 ? 6 + tn : 0), 32)
             let nh: CGFloat = 32 + innerH
             if draw {
@@ -1383,9 +1387,9 @@ final class WidgetView: NSView {
                 let ch: CGFloat = innerH
                 // centre title + note together (the note used to push the block below the card)
                 let cy: CGFloat = y + 16 + (ch - (17 + th + (tn > 0 ? 6 + tn : 0))) / 2
-                caps(c.nextKind == "doing" ? "IN PROGRESS" : "NEXT STEP", pad + 18, cy, 10.5, 0.1, 1, true, c: nextCap())
-                _ = wrapped(c.nextLabel, pad + 18, cy + 17, tw, 14, 1, true, bold: true)
-                if tn > 0 { _ = wrapped(c.nextNote, pad + 18, cy + 17 + th + 6, tw, 12, 0.7, true) }
+                caps(nc.0 == "doing" ? "IN PROGRESS" : "NEXT STEP", pad + 18, cy, 10.5, 0.1, 1, true, c: nextCap())
+                _ = wrapped(nc.1, pad + 18, cy + 17, tw, 14, 1, true, bold: true)
+                if tn > 0 { _ = wrapped(nc.2, pad + 18, cy + 17 + th + 6, tw, 12, 0.7, true) }
                 if showBtn {
                     chip(nlabel, 0, y + (nh - 32) / 2, filled: true, h: 32, right: w - pad - 18, true) {
                         if nkind == "cpd" { self.runCpd() } else { self.copyText(nprompt, nkey) }
