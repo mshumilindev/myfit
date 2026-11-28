@@ -2,7 +2,7 @@ import Cocoa
 
 // devflow-widget-rev: 92
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 76
+let widgetRev = 77
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -1657,7 +1657,9 @@ final class WidgetView: NSView {
             let ix: CGFloat = pad + 16
             let tw = w - 2 * pad - 32
             let th = wrapped(nc.1, 0, 0, tw, 14, 1, false, bold: true)
-            let tn: CGFloat = nc.2.isEmpty ? 0 : wrapped(nc.2, 0, 0, tw, 12, 0.7, false)
+            // the live note is one line (CardKinds), the rest is cut with an ellipsis
+            let noteLine: String = nc.2.isEmpty ? "" : fit(nc.2, 12, false, tw)
+            let tn: CGFloat = noteLine.isEmpty ? 0 : wrapped(noteLine, 0, 0, tw, 12, 0.7, false)
             let stageItems = c.items.filter { ($0.stage.isEmpty ? "Development" : $0.stage) == nc.4 }
             let stageFrac: CGFloat = stageItems.isEmpty ? 0 : CGFloat(stageItems.filter { $0.status == "done" }.count) / CGFloat(stageItems.count)
             let tail: CGFloat = nc.0 == "doing" ? 14 : (showBtn ? 44 : 0)
@@ -1688,7 +1690,7 @@ final class WidgetView: NSView {
                 var ty = y + 14 + 28 + 10
                 _ = wrapped(nc.1, ix, ty, tw, 14, 1, true, bold: true)
                 ty += th
-                if tn > 0 { ty += 4; _ = wrapped(nc.2, ix, ty, tw, 12, 0.7, true); ty += tn }
+                if tn > 0 { ty += 4; _ = wrapped(noteLine, ix, ty, tw, 12, 0.7, true); ty += tn }
                 if nc.0 == "doing" {
                     let track = NSRect(x: ix, y: ty + 8, width: tw, height: 4)
                     NSColor.white.withAlphaComponent(darkTheme ? 0.14 : 0.10).setFill()
@@ -2485,6 +2487,13 @@ final class App: NSObject {
             let keepScroll = v.scrollY
             v.scrollY = 0
             v.cacheDisplay(in: v.bounds, to: rep)
+            v.scrollY = keepScroll
+            // second picture: the end of the scroll (footer with counters, Pin, Day)
+            v.scrollY = max(0, v.contentHeight - v.bounds.height)
+            if let rep2 = v.bitmapImageRepForCachingDisplay(in: v.bounds) {
+                v.cacheDisplay(in: v.bounds, to: rep2)
+                if let d2 = rep2.representation(using: .png, properties: [:]) { try? d2.write(to: URL(fileURLWithPath: NSHomeDirectory() + "/.devflow/shots/widget-bottom.png")) }
+            }
             v.scrollY = keepScroll
             let dir = NSHomeDirectory() + "/.devflow/shots"
             try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
