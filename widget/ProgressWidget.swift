@@ -2,7 +2,7 @@ import Cocoa
 
 // devflow-widget-rev: 92
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 80
+let widgetRev = 81
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -1043,17 +1043,25 @@ final class WidgetView: NSView {
     }
     /// A tiny padlock centered in a square (locked "bud" items).
     func drawPadlock(_ r: NSRect) {
-        let c: NSColor = darkTheme ? NSColor.white.withAlphaComponent(0.85) : ink()
-        let body = NSRect(x: r.midX - 3.5, y: r.midY - 0.5, width: 7, height: 5)
-        c.setFill()
-        NSBezierPath(roundedRect: body, xRadius: 1.2, yRadius: 1.2).fill()
-        let sh = NSBezierPath()
-        sh.move(to: NSPoint(x: r.midX - 2.2, y: r.midY - 0.5))
-        sh.line(to: NSPoint(x: r.midX - 2.2, y: r.midY - 2.2))
-        sh.appendArc(withCenter: NSPoint(x: r.midX, y: r.midY - 2.2), radius: 2.2, startAngle: 180, endAngle: 0, clockwise: true)
-        sh.line(to: NSPoint(x: r.midX + 2.2, y: r.midY - 0.5))
-        sh.lineWidth = 1.2
+        // outlined padlock as in the Locked boards: body outline with the shackle above it (view is flipped: smaller y = higher)
+        let c: NSColor = (darkTheme ? NSColor.white : ink()).withAlphaComponent(0.8)
+        let body = NSRect(x: r.midX - 3.2, y: r.midY - 0.2, width: 6.4, height: 4.8)
+        let bp = NSBezierPath(roundedRect: body.insetBy(dx: 0.4, dy: 0.4), xRadius: 1.2, yRadius: 1.2)
+        bp.lineWidth = 0.9
         c.setStroke()
+        bp.stroke()
+        let sh = NSBezierPath()
+        let rad: CGFloat = 2.0
+        let cy = body.minY - 1.2
+        sh.move(to: NSPoint(x: r.midX - rad, y: body.minY + 0.4))
+        sh.line(to: NSPoint(x: r.midX - rad, y: cy))
+        for i in 0...8 {
+            let a = CGFloat.pi + CGFloat.pi * CGFloat(i) / 8
+            sh.line(to: NSPoint(x: r.midX + rad * cos(a), y: cy + rad * sin(a)))
+        }
+        sh.line(to: NSPoint(x: r.midX + rad, y: body.minY + 0.4))
+        sh.lineWidth = 0.9
+        sh.lineCapStyle = .round
         sh.stroke()
     }
 
@@ -1766,12 +1774,27 @@ final class WidgetView: NSView {
                     } else if it.status == "skipped" && it.na {
                         color("na").withAlphaComponent(0.55).setFill()
                     } else { colorOf(it).setFill() }
-                    NSBezierPath(roundedRect: r, xRadius: 3.5, yRadius: 3.5).fill()
                     if it.locked {
-                        // bud: waits for everything else to be closed; hatched square with a padlock
-                        (darkTheme ? NSColor.white : ink()).withAlphaComponent(0.22).setFill()
-                        NSBezierPath(roundedRect: r, xRadius: 3.5, yRadius: 3.5).fill()
+                        // bud: waits for everything else to be closed; hatched outlined square (no fill) with an outlined padlock
+                        let ink0: NSColor = darkTheme ? NSColor.white : ink()
+                        let lp = NSBezierPath(roundedRect: r.insetBy(dx: 0.5, dy: 0.5), xRadius: 3.5, yRadius: 3.5)
+                        ink0.withAlphaComponent(0.06).setFill()
+                        lp.fill()
+                        NSGraphicsContext.saveGraphicsState()
+                        lp.addClip()
+                        let hatch = NSBezierPath()
+                        var hx = r.minX - r.height
+                        while hx < r.maxX { hatch.move(to: NSPoint(x: hx, y: r.maxY)); hatch.line(to: NSPoint(x: hx + r.height, y: r.minY)); hx += 3.5 }
+                        hatch.lineWidth = 0.6
+                        ink0.withAlphaComponent(0.14).setStroke()
+                        hatch.stroke()
+                        NSGraphicsContext.restoreGraphicsState()
+                        ink0.withAlphaComponent(0.4).setStroke()
+                        lp.lineWidth = 1
+                        lp.stroke()
                         drawPadlock(r)
+                    } else {
+                        NSBezierPath(roundedRect: r, xRadius: 3.5, yRadius: 3.5).fill()
                     }
                     if it.status == "skipped" && it.na {
                         // not needed for this task: crossed out, and counted as done
