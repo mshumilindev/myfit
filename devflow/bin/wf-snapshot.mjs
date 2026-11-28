@@ -104,10 +104,12 @@ export function staleIds(items, events) {
   return out;
 }
 
-function summarize(task, items, active, pace, now, events, title = '') {
+export function summarize(task, items, active, pace, now, events, title = '') {
   const stale = staleIds(items, events);
   const n = (s) => items.filter((i) => i.status === s).length;
-  const done = n('done');
+  // A downstream item (tests, CI, deploy) done before later work was added must be re-run: it is not progress.
+  const rerun = items.filter((i) => i.status === 'done' && stale.has(i.id)).length;
+  const done = n('done') - rerun;
   const cur = items.find((i) => i.status === 'doing');
   const since = cur
     ? ([...events].reverse().find((e) => e.type === 'doing' && e.item === cur.id)?.ts ?? null)
@@ -118,6 +120,7 @@ function summarize(task, items, active, pace, now, events, title = '') {
     active,
     pct: Math.round((done / Math.max(1, items.length)) * 100),
     done,
+    rerun,
     total: items.length,
     doing: n('doing'),
     blocked: n('blocked'),

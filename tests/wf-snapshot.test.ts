@@ -104,3 +104,22 @@ describe('staleIds', () => {
     expect([...staleIds(items, ev)]).toEqual(['T1']);
   });
 });
+
+describe('progress excludes outdated downstream items', () => {
+  it('does not count a stale tests item as done and reports it as re-run', async () => {
+    const { summarize } = await import('../devflow/bin/wf-snapshot.mjs');
+    const items = [
+      { id: 'D1', text: 'build', status: 'done' },
+      { id: 'T1', text: 'tests green', status: 'done' },
+      { id: 'N1', text: 'new work', status: 'todo' },
+    ];
+    const ev = [
+      { type: 'done', item: 'T1', ts: 10 },
+      { type: 'add', item: 'N1', ts: 20 },
+    ];
+    const t = summarize('SPO-1', items, true, null, 100, ev);
+    expect(t.done).toBe(1);
+    expect(t.rerun).toBe(1);
+    expect(t.pct).toBe(33);
+  });
+});
