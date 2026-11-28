@@ -164,3 +164,24 @@ describe('insightsOf (SPO-639 N.3-N.5)', () => {
     );
   });
 });
+
+describe('stageOf is strict (SPO-639 V.62)', () => {
+  it('never moves work into Tests/CI/Deploy because of a keyword in the middle of the text', async () => {
+    const { stageOf } = await import('../devflow/bin/wf-snapshot.mjs');
+    expect(
+      stageOf({ id: 'N.4', text: 'What changed feed: recent wf, branch and CI changes' }),
+    ).toBe('Development');
+    expect(stageOf({ id: 'N.2', text: 'Waiting list incl. cpd branches and deploy prompts' })).toBe(
+      'Development',
+    );
+    expect(stageOf({ id: 'V.3', text: 'Widget: tabs for dev branches and cpd queue' })).toBe(
+      'Development',
+    );
+  });
+  it('still recognises real downstream steps and explicit stages', async () => {
+    const { stageOf } = await import('../devflow/bin/wf-snapshot.mjs');
+    expect(stageOf({ id: 'C.2', text: 'cpd: push to main, CI green' })).toBe('Deploy test');
+    expect(stageOf({ id: 'deploy-prod.1', text: 'anything' })).toBe('Deploy prod');
+    expect(stageOf({ id: 'X.1', text: 'cpd: whatever', stage: 'Development' })).toBe('Development');
+  });
+});
