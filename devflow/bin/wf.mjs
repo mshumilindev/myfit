@@ -52,10 +52,12 @@ import {
   emptyState,
   ID_RE,
   isValidState,
+  nextItem,
   queueRunOrder,
   reduce,
   renderReport,
   renderStatus,
+  stageNameOf,
   toJournalEntry,
 } from '../core/wf-core.mjs';
 import { eventsFromInbox } from '../core/wf-inbox.mjs';
@@ -390,9 +392,43 @@ export function run(argv, { dir = defaultDir(), now = Date.now() } = {}) {
   const event = buildEvent(cmd, args, now);
   if (!event) return { code: 2, out: `wf: невідома команда: ${cmd}` };
   try {
-    return withLock(dir, () => apply(dir, event, args));
+    return withLock(dir, () => {
+      const res = apply(dir, event, args);
+      if (res.code === 0 && AUTO_START_AFTER.has(cmd)) autoStart(dir, now);
+      return res;
+    });
   } catch (e) {
     return { code: 2, out: `wf: ${e.message}` };
+  }
+}
+
+/** Commands after which the chat must never be left with nothing in progress. */
+const AUTO_START_AFTER = new Set(['done', 'skip', 'na', 'block', 'unskip', 'reuse']);
+
+/**
+ * Hard rule (owner, 28.11): there is always one item in progress while work goes on. Cloud sessions run no hooks, so the
+ * CLI itself starts the next item in order the moment the previous one closes, unless a category boundary is waiting
+ * for the owner's review. Never throws: a refusal (order gate, lock) just leaves things as they were.
+ */
+function autoStart(dir, now) {
+  try {
+    const state = load(join(dir, 'wf.json'));
+    if (!state?.task || state.items.some((i) => i.status === 'doing')) return;
+    const next = nextItem(state);
+    if (!next || next.status !== 'todo') return;
+    if (state.boundary && stageNameOf(next) !== state.boundary.stage) return;
+    apply(
+      dir,
+      {
+        type: 'doing',
+        ts: now,
+        item: next.id,
+        note: `starting ${next.id} (auto-started after the previous step closed)`,
+      },
+      { flags: {} },
+    );
+  } catch {
+    /* best effort */
   }
 }
 

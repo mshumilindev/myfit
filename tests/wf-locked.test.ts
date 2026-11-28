@@ -104,3 +104,27 @@ describe('snapshot of locked items', () => {
     expect(open.blocks[1].lockedNow).toBe(false);
   });
 });
+
+describe('there is always something in progress', () => {
+  it('closing a step starts the next one in order; a locked item is never picked early', async () => {
+    const { mkdtempSync, readFileSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const { run } = await import('../devflow/bin/wf.mjs');
+    const dir = mkdtempSync(join(tmpdir(), 'wf-auto-'));
+    run(['start', 'SPO-9', 'auto'], { dir });
+    run(['add', 'D1', '--text', 'first'], { dir });
+    run(['add', 'D2', '--text', 'second'], { dir });
+    run(['add', 'L.1', '--text', 'later', '--locked', '--feature', 'Later'], { dir });
+    run(['doing', 'D1'], { dir });
+    run(['done', 'D1', '--evidence', 'proof'], { dir });
+    const read = () => JSON.parse(readFileSync(join(dir, 'wf.json'), 'utf8'));
+    let doing = read().items.filter((i: any) => i.status === 'doing');
+    expect(doing.map((i: any) => i.id)).toEqual(['D2']);
+    expect(doing[0].note).toMatch(/auto-started/);
+    run(['done', 'D2', '--evidence', 'proof'], { dir });
+    doing = read().items.filter((i: any) => i.status === 'doing');
+    // the category just closed: the pause for the owner's review is respected, and the locked item is not picked
+    expect(doing.map((i: any) => i.id)).not.toContain('L.1');
+  });
+});
