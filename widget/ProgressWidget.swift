@@ -1,6 +1,6 @@
 import Cocoa
 
-// devflow-widget-rev: 82
+// devflow-widget-rev: 83
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
 let widgetRev = 61
 func revOf(_ src: String) -> Int {
@@ -787,6 +787,21 @@ final class WidgetView: NSView {
             ip.stroke()
         }
     }
+    /// Left edge as in the design (`box-shadow: inset 3px 0 0`): the card shape minus the same shape moved 3 px right, so the
+    /// edge follows the rounded corners and tapers to nothing there, instead of a flat strip cut by the corners.
+    func leftEdge(_ r: NSRect, _ radius: CGFloat, _ c: NSColor) {
+        let outer = NSBezierPath(roundedRect: r, xRadius: radius, yRadius: radius)
+        let inner = NSBezierPath(roundedRect: r.offsetBy(dx: 3, dy: 0), xRadius: radius, yRadius: radius)
+        let both = NSBezierPath()
+        both.append(outer)
+        both.append(inner)
+        both.windingRule = .evenOdd
+        NSGraphicsContext.saveGraphicsState()
+        outer.addClip()
+        c.setFill()
+        both.fill()
+        NSGraphicsContext.restoreGraphicsState()
+    }
     func accentBar(_ r: NSRect, _ c: NSColor) {
         c.setFill()
         NSBezierPath(roundedRect: NSRect(x: r.minX + 8, y: r.minY + 14, width: 3, height: max(4, r.height - 28)), xRadius: 1.5, yRadius: 1.5).fill()
@@ -825,11 +840,7 @@ final class WidgetView: NSView {
             let path = NSBezierPath(roundedRect: rect, xRadius: 12, yRadius: 12)
             tint.withAlphaComponent(darkTheme ? 0.14 : 0.12).setFill()
             path.fill()
-            NSGraphicsContext.saveGraphicsState()
-            path.addClip()
-            tint.setFill()
-            NSBezierPath(rect: NSRect(x: rect.minX, y: rect.minY, width: 3, height: rect.height)).fill()
-            NSGraphicsContext.restoreGraphicsState()
+            leftEdge(rect, 12, tint)
             if darkTheme {
                 tint.withAlphaComponent(0.30).setFill()
                 NSBezierPath(ovalIn: NSRect(x: rect.minX + 12, y: y + 14, width: 12, height: 12)).fill()
@@ -1933,11 +1944,7 @@ final class WidgetView: NSView {
                 hits.append(Hit(rect: r, action: target))
                 surface(r, 16, 0.08, 0.03)
                 if st == "blocked" {
-                    NSGraphicsContext.saveGraphicsState()
-                    NSBezierPath(roundedRect: r, xRadius: 16, yRadius: 16).addClip()
-                    color("blocked").setFill()
-                    NSBezierPath(rect: NSRect(x: r.minX, y: r.minY, width: 3, height: r.height)).fill()
-                    NSGraphicsContext.restoreGraphicsState()
+                    leftEdge(r, 16, color("blocked"))
                 }
                 let dot = NSRect(x: pad + 16, y: y + rowH / 2 - 6, width: 12, height: 12)
                 if darkTheme && (st == "doing" || st == "blocked") {
