@@ -11,6 +11,7 @@ import {
   guessStage,
   stageNameOf,
   isLockedNow,
+  IRREVERSIBLE_RE,
 } from './wf-core.mjs';
 
 export const FRESH_MS = 6 * 60 * 60 * 1000;
@@ -44,7 +45,9 @@ export function decideStop({ input = {}, state, mtimeMs, now = Date.now() }) {
   const weak = state.items.filter(
     (i) =>
       i.status === 'blocked' &&
-      (i.needs === 'access' || (i.needs && !String(i.reason ?? '').trim())),
+      (i.needs === 'access' ||
+        (i.needs && !String(i.reason ?? '').trim()) ||
+        (i.needs === 'irreversible' && !IRREVERSIBLE_RE.test(String(i.reason ?? '')))),
   );
   // After a real deploy to prod (cpd finished) everything that was blocked "until cpd" is re-checked: the turn does not end
   // while such an item sits blocked on a wait that no longer exists.

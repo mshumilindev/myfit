@@ -465,3 +465,37 @@ describe('progress ignores waiting locked (bud) items', () => {
     expect(progress(open as never)).toMatchObject({ done: 0, total: 1, pct: 0 });
   });
 });
+
+describe('irreversible blockers must name an irreversible action', () => {
+  it('rejects a pause as an irreversible reason and accepts a deploy', () => {
+    const st = {
+      task: { id: 'T', title: 't', ts: 1 },
+      items: [{ id: 'a', text: 'a', kind: 'step', status: 'todo' }],
+      stall: 0,
+      parked: [],
+    };
+    expect(() =>
+      reduce(
+        st as never,
+        {
+          type: 'block',
+          ts: 2,
+          item: 'a',
+          needs: 'irreversible',
+          reason: 'owner paused tests',
+        } as never,
+      ),
+    ).toThrow(/irreversible is only for/);
+    const ok = reduce(
+      st as never,
+      {
+        type: 'block',
+        ts: 2,
+        item: 'a',
+        needs: 'irreversible',
+        reason: 'needs push to prod',
+      } as never,
+    ) as { items: { status: string }[] };
+    expect(ok.items[0].status).toBe('blocked');
+  });
+});

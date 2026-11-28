@@ -45,6 +45,9 @@ const EVENT_TYPES = [
 /** Ids are identifiers only, so the journal can never hold free text or personal data. */
 export const ID_RE = /^[A-Za-z0-9._-]{1,40}$/;
 export const STALL_AFTER = 5;
+/** The only reasons `irreversible` may name (CLAUDE.md «Без підтверджень»). */
+export const IRREVERSIBLE_RE =
+  /\b(push|deploy|force|delet|drop|prod|production|migrat|release|tag)/i;
 
 export function emptyState() {
   return { task: null, items: [], stall: 0, parked: [] };
@@ -98,6 +101,14 @@ export function validateEvent(event) {
     throw new Error('add needs a valid kind');
   if (event.type === 'block' && !NEEDS.includes(event.needs))
     throw new Error('block needs a valid category');
+  if (
+    event.type === 'block' &&
+    event.needs === 'irreversible' &&
+    !IRREVERSIBLE_RE.test(String(event.reason ?? ''))
+  )
+    throw new Error(
+      'irreversible is only for push, deploy, force, delete or prod data; a pause, a test or a wait is not a blocker (CLAUDE.md: no blocking for reversible steps)',
+    );
   if (
     [
       'add',
