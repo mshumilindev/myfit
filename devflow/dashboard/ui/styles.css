@@ -1611,3 +1611,11 @@ body {
 .load-step[data-state='done'] i::after {
   content: '\2713';
 }
+.load-step[data-state='now'] i {
+  border: 3px solid color-mix(in srgb, var(--lime) 35%, transparent);
+  border-top-color: var(--lime);
+  border-right-color: var(--lime);
+}
+.ld-wrap {
+  gap: 12px;
+}
