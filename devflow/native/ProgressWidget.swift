@@ -2,7 +2,7 @@ import Cocoa
 
 // devflow-widget-rev: 92
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 72
+let widgetRev = 73
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -1480,6 +1480,9 @@ final class WidgetView: NSView {
         if collapsed { return renderCollapsed(w, draw) }
         var y: CGFloat = 20
         y = renderHeader(w, y, draw)
+        // while the first load runs (or failed) there is nothing to switch between: no tabs, no counters, no footer buttons
+        loadLock.lock(); let loadingNow = cur == nil && (!loadFirstDone || !loadFailed.isEmpty); loadLock.unlock()
+        if loadingNow { y = renderLoading(w, y, draw); return y + 20 }
         y = renderSwitcher(w, y, draw)
         y = renderTabs(w, y, draw)
         if snap.stalled && snap.lastMove > 0 {
