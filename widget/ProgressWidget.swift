@@ -1,6 +1,6 @@
 import Cocoa
 
-// devflow-widget-rev: 76
+// devflow-widget-rev: 77
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
 let widgetRev = 61
 func revOf(_ src: String) -> Int {
@@ -1063,6 +1063,9 @@ final class WidgetView: NSView {
         let order = ["Spike", "Design", "Risk", "Plan", "Development", "Tests", "CI", "Deploy test", "Deploy prod", "Legal"]
         let always: Set<String> = ["Spike", "Design", "Risk", "Plan", "Development", "Tests", "CI", "Deploy test", "Deploy prod"]
         var groups = order.filter { g in always.contains(g) || c.items.contains { ($0.stage.isEmpty ? "Development" : $0.stage) == g } }
+        var feats: [String] = []
+        for it in c.items { let g = it.stage.isEmpty ? "Development" : it.stage; if g.hasPrefix("Development") && !feats.contains(g) && g != "Development" { feats.append(g) } }
+        if let at = groups.firstIndex(of: "Development") { groups.insert(contentsOf: feats, at: at + 1) }
         for it in c.items { let g = it.stage.isEmpty ? "Development" : it.stage; if !groups.contains(g) { groups.append(g) } }
         for g in groups {
             let its = c.items.filter { ($0.stage.isEmpty ? "Development" : $0.stage) == g }
@@ -1239,6 +1242,12 @@ final class WidgetView: NSView {
         // Same stage order as the squares: Spike, Design, Risk, Plan, Development, Tests, CI, Deploy test, Deploy prod, then the rest.
         let canon = ["Spike", "Design", "Risk", "Plan", "Development", "Tests", "CI", "Deploy test", "Deploy prod", "Legal"]
         var order: [String] = canon.filter { g in c0.items.contains { ($0.stage.isEmpty ? "Development" : $0.stage) == g } }
+        var feats: [String] = []
+        for it in c0.items {
+            let g = it.stage.isEmpty ? "Development" : it.stage
+            if g.hasPrefix("Development") && g != "Development" && !feats.contains(g) { feats.append(g) }
+        }
+        if let at = order.firstIndex(of: "Development") { order.insert(contentsOf: feats, at: at + 1) } else { order.insert(contentsOf: feats, at: min(4, order.count)) }
         for it in c0.items {
             let g = it.stage.isEmpty ? "Development" : it.stage
             if !order.contains(g) { order.append(g) }
