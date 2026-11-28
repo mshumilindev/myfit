@@ -35,42 +35,57 @@ const card = (title, meta, ...body) =>
 
 const note = (text) => h('p', { class: 'empty-note' }, text);
 
+/** Idle (board LoadDashboard): no active task; says how to start one. */
 export function emptyState(snap) {
+  const cmd = 'wf start SPO-N "title"';
   return h(
     'div',
-    {
-      class: 'card',
-      style:
-        'margin-top:40px;padding:56px 40px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:14px',
-    },
-    h('h1', { style: 'margin:0;font-size:28px;font-weight:600' }, 'Ready · no active task'),
+    { class: 'card ld-card ld-idle' },
+    h('span', { class: 'ld-cap ld-ok' }, 'Ready \u00B7 no active task'),
+    h('div', { class: 'ld-title' }, 'Start one from the chat'),
     h(
       'p',
-      { class: 't-m', style: 'margin:0;max-width:460px;font-size:14px' },
-      'Say what you want in the chat and the task appears here. No branch is waiting for cpd.',
+      { class: 't-m ld-text' },
+      'Say what you want in the chat and the task appears here. Or run ',
+      h('code', null, cmd),
+      '.',
     ),
-    snap ? h('span', { class: 'chip' }, 'read-only · localhost') : null,
+    h(
+      'div',
+      { class: 'chips' },
+      h(
+        'button',
+        { class: 'q-ghost', on: { click: (e) => copyText(cmd, e.currentTarget, 'Copy command') } },
+        'Copy command',
+      ),
+      snap ? h('span', { class: 'chip' }, 'read-only \u00B7 localhost') : null,
+    ),
   );
 }
 
-/** Start-up milestones (design: LoadDashboard): what the console is doing while data arrives, or which step failed. */
+/** Start-up milestones (board LoadDashboard): what the console is doing while data arrives, or which step failed. */
 export function loadingState(failed) {
   const steps = [
-    ['Connecting to the local collector', 'localhost · read-only'],
-    ['Reading task state', 'tasks and progress'],
+    ['Finding Claude', 'the Claude app is running'],
+    ['Reading local task state', '.claude/state/wf.json'],
+    ['Fetching the wf-state branch', 'git fetch origin \u00B7 other chats'],
+    ['Checking branches and CI', ''],
     ['Ready', ''],
   ];
   const at = 0; // no data yet: the first step is the one running (or failing)
-  return h(
+  const list = h(
     'div',
-    {
-      class: 'card',
-      style: 'margin-top:24px;max-width:520px;display:flex;flex-direction:column;gap:10px',
-    },
+    { class: 'card ld-card' },
     h(
-      'span',
-      { class: failed ? 't-m cs-blocked-text' : 't-m' },
-      failed ? 'Offline' : 'Starting up',
+      'div',
+      { class: 'ch' },
+      h('span', { class: 'ld-cap' }, 'Starting up'),
+      h('span', { class: 't-m' }, `step ${at + 1} of ${steps.length}`),
+    ),
+    h(
+      'div',
+      { class: 'ld-bar' },
+      h('i', { style: `width:${Math.round(((at + 0.5) / steps.length) * 100)}%` }),
     ),
     ...steps.map(([title, sub], i) =>
       h(
@@ -80,17 +95,32 @@ export function loadingState(failed) {
           'data-state': i < at ? 'done' : i === at ? (failed ? 'failed' : 'now') : 'todo',
         },
         h('i', { class: i < at ? 'cs-done' : i === at && failed ? 'cs-blocked' : 'cs-todo' }),
-        h('b', null, title),
-        i <= at && sub
-          ? h('span', { class: 't-m' }, failed && i === at ? 'not reachable, trying again' : sub)
-          : null,
+        h(
+          'div',
+          null,
+          h('b', null, title),
+          i <= at && sub
+            ? h('small', { class: 't-m' }, failed && i === at ? 'not reachable, trying again' : sub)
+            : null,
+        ),
       ),
     ),
+  );
+  return h(
+    'div',
+    { class: 'ld-wrap' },
+    list,
     failed
       ? h(
-          'span',
-          { class: 't-m' },
-          'The last data stays on screen; adding to the queue still works.',
+          'div',
+          { class: 'card ld-card ld-off' },
+          h('span', { class: 'ld-cap ld-bad' }, 'Offline'),
+          h(
+            'div',
+            { class: 'sub' },
+            h('span', { class: 't-m' }, 'Showing the last snapshot.'),
+            h('button', { class: 'q-ghost', on: { click: () => location.reload() } }, 'Retry'),
+          ),
         )
       : null,
   );

@@ -1475,3 +1475,78 @@ body {
 .q-block > .t-m {
   margin-top: -8px;
 }
+
+/* Loading and idle (board LoadDashboard) */
+.ld-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: flex-start;
+  margin-top: 24px;
+}
+.ld-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 372px;
+  max-width: 100%;
+  padding: 14px 16px;
+  box-sizing: border-box;
+}
+.ld-idle {
+  margin-top: 24px;
+}
+.ld-cap {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--lime);
+}
+.ld-ok {
+  color: var(--grn);
+}
+.ld-bad {
+  color: var(--cor);
+}
+.ld-off {
+  border-color: var(--cor);
+}
+.ld-title {
+  font-size: 15px;
+  font-weight: 700;
+}
+.ld-text {
+  margin: 0;
+  font-size: 12.5px;
+}
+.ld-bar {
+  height: 5px;
+  border-radius: 3px;
+  background: var(--line);
+  overflow: hidden;
+}
+.ld-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--lime);
+}
+.load-step {
+  min-height: 34px;
+  gap: 12px;
+}
+.load-step b {
+  font-size: 13px;
+}
+.load-step small {
+  display: block;
+  font-size: 11.5px;
+  margin-top: 1px;
+}
+.ld-off .sub {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
+}
