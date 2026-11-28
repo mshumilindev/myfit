@@ -1468,3 +1468,10 @@ body {
   border-color: color-mix(in srgb, var(--line) 60%, transparent);
   background: var(--bg);
 }
+.q-card {
+  gap: 8px;
+  padding: 13px 18px;
+}
+.q-block > .t-m {
+  margin-top: -8px;
+}
