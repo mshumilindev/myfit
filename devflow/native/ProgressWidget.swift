@@ -2,7 +2,7 @@ import Cocoa
 
 // devflow-widget-rev: 92
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 74
+let widgetRev = 75
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -1652,35 +1652,51 @@ final class WidgetView: NSView {
             let nprompt = nc.3
             // something is already in progress: no button, the card only says what is being done
             let showBtn = nc.0 != "doing"
-            let bw: CGFloat = showBtn ? chipWidth(nlabel, "", 12) : 0
             let kc = kindColor(nc.0 == "doing" ? "doing" : "next")
-            let tw = w - 2 * pad - 36 - 40 - bw - (showBtn ? 14 : 0)
+            // CardKinds layout: header row (28 px tile + caps), title, one-line note, then the thin progress bar (in progress) or the Start it chip (next step)
+            let ix: CGFloat = pad + 16
+            let tw = w - 2 * pad - 32
             let th = wrapped(nc.1, 0, 0, tw, 14, 1, false, bold: true)
-            // live one-line note: what the chat is doing inside this step right now
             let tn: CGFloat = nc.2.isEmpty ? 0 : wrapped(nc.2, 0, 0, tw, 12, 0.7, false)
-            let innerH: CGFloat = max(13 + 4 + th + (tn > 0 ? 6 + tn : 0), 32)
-            let nh: CGFloat = 32 + innerH
+            let stageItems = c.items.filter { ($0.stage.isEmpty ? "Development" : $0.stage) == nc.4 }
+            let stageFrac: CGFloat = stageItems.isEmpty ? 0 : CGFloat(stageItems.filter { $0.status == "done" }.count) / CGFloat(stageItems.count)
+            let tail: CGFloat = nc.0 == "doing" ? 14 : (showBtn ? 44 : 0)
+            let nh: CGFloat = 14 + 28 + 10 + th + (tn > 0 ? 4 + tn : 0) + tail + 14
             if draw {
                 let r = NSRect(x: pad, y: y, width: w - 2 * pad, height: nh)
-                kc.withAlphaComponent(darkTheme ? 0.16 : 0.12).setFill()
+                kc.withAlphaComponent(darkTheme ? 0.14 : 0.10).setFill()
                 NSBezierPath(roundedRect: r, xRadius: 16, yRadius: 16).fill()
-                kc.withAlphaComponent(0.55).setStroke()
+                kc.withAlphaComponent(0.45).setStroke()
                 let ip = NSBezierPath(roundedRect: r.insetBy(dx: 0.5, dy: 0.5), xRadius: 16, yRadius: 16)
                 ip.lineWidth = 1
                 ip.stroke()
-                let ch: CGFloat = innerH
-                // centre title + note together (the note used to push the block below the card)
-                let cy: CGFloat = y + 16 + (ch - (17 + th + (tn > 0 ? 6 + tn : 0))) / 2
-                // icon tile (CardKinds): play for in progress, arrow for next step
-                let tile = NSRect(x: pad + 16, y: y + (nh - 28) / 2, width: 28, height: 28)
-                kc.withAlphaComponent(0.28).setFill()
+                let tile = NSRect(x: ix, y: y + 14, width: 28, height: 28)
+                kc.withAlphaComponent(0.20).setFill()
                 NSBezierPath(roundedRect: tile, xRadius: 8, yRadius: 8).fill()
-                text(nc.0 == "doing" ? "\u{25B6}" : "\u{2192}", tile.minX + (nc.0 == "doing" ? 9 : 8), tile.minY + 6, 13, true, 1, true, c: kc)
-                caps((nc.0 == "doing" ? "IN PROGRESS" : "NEXT STEP") + (nc.4.isEmpty ? "" : " \u{00B7} " + nc.4), pad + 58, cy, 10.5, 0.1, 1, true, c: kc)
-                _ = wrapped(nc.1, pad + 58, cy + 17, tw, 14, 1, true, bold: true)
-                if tn > 0 { _ = wrapped(nc.2, pad + 58, cy + 17 + th + 6, tw, 12, 0.7, true) }
-                if showBtn {
-                    chip(nc.0 == "cpd" ? nlabel : (copied == nkey ? sentMark() : "Start it"), 0, y + (nh - 32) / 2, tint: kc, filled: true, h: 32, right: w - pad - 18, true) {
+                // outlined glyphs, as in the board: a play triangle and an arrow
+                kc.setStroke()
+                let g = NSBezierPath()
+                g.lineWidth = 1.6; g.lineCapStyle = .round; g.lineJoinStyle = .round
+                if nc.0 == "doing" {
+                    g.move(to: NSPoint(x: tile.midX - 3.5, y: tile.midY - 5)); g.line(to: NSPoint(x: tile.midX + 5, y: tile.midY)); g.line(to: NSPoint(x: tile.midX - 3.5, y: tile.midY + 5)); g.close()
+                } else {
+                    g.move(to: NSPoint(x: tile.midX - 6, y: tile.midY)); g.line(to: NSPoint(x: tile.midX + 6, y: tile.midY))
+                    g.move(to: NSPoint(x: tile.midX + 1.5, y: tile.midY - 4.5)); g.line(to: NSPoint(x: tile.midX + 6, y: tile.midY)); g.line(to: NSPoint(x: tile.midX + 1.5, y: tile.midY + 4.5))
+                }
+                g.stroke()
+                caps((nc.0 == "doing" ? "IN PROGRESS" : "NEXT STEP") + (nc.4.isEmpty ? "" : " \u{00B7} " + nc.4), ix + 38, y + 14 + 8, 10.5, 0.1, 1, true, c: kc)
+                var ty = y + 14 + 28 + 10
+                _ = wrapped(nc.1, ix, ty, tw, 14, 1, true, bold: true)
+                ty += th
+                if tn > 0 { ty += 4; _ = wrapped(nc.2, ix, ty, tw, 12, 0.7, true); ty += tn }
+                if nc.0 == "doing" {
+                    let track = NSRect(x: ix, y: ty + 8, width: tw, height: 4)
+                    NSColor.white.withAlphaComponent(darkTheme ? 0.14 : 0.10).setFill()
+                    NSBezierPath(roundedRect: track, xRadius: 2, yRadius: 2).fill()
+                    kc.setFill()
+                    NSBezierPath(roundedRect: NSRect(x: track.minX, y: track.minY, width: max(4, track.width * stageFrac), height: 4), xRadius: 2, yRadius: 2).fill()
+                } else if showBtn {
+                    chip(nc.0 == "cpd" ? nlabel : (copied == nkey ? sentMark() : "Start it"), ix, ty + 10, tint: kc, filled: true, h: 32, true) {
                         if nkind == "cpd" { self.runCpd() } else { self.sendToClaude(nprompt, nkey) }
                     }
                 }
