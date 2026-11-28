@@ -2,7 +2,7 @@ import Cocoa
 
 // devflow-widget-rev: 92
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 78
+let widgetRev = 79
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -1660,9 +1660,7 @@ final class WidgetView: NSView {
             // the live note is one line (CardKinds), the rest is cut with an ellipsis
             let noteLine: String = nc.2.isEmpty ? "" : fit(nc.2, 12, false, tw)
             let tn: CGFloat = noteLine.isEmpty ? 0 : wrapped(noteLine, 0, 0, tw, 12, 0.7, false)
-            let stageItems = c.items.filter { ($0.stage.isEmpty ? "Development" : $0.stage) == nc.4 }
-            let stageFrac: CGFloat = stageItems.isEmpty ? 0 : CGFloat(stageItems.filter { $0.status == "done" }.count) / CGFloat(stageItems.count)
-            let tail: CGFloat = nc.0 == "doing" ? 14 : (showBtn ? 44 : 0)
+            let tail: CGFloat = nc.0 == "doing" ? 30 : (showBtn ? 44 : 0)
             let nh: CGFloat = 14 + 28 + 10 + th + (tn > 0 ? 4 + tn : 0) + tail + 14
             if draw {
                 let r = NSRect(x: pad, y: y, width: w - 2 * pad, height: nh)
@@ -1695,20 +1693,13 @@ final class WidgetView: NSView {
                     let track = NSRect(x: ix, y: ty + 8, width: tw, height: 4)
                     NSColor.white.withAlphaComponent(darkTheme ? 0.14 : 0.10).setFill()
                     NSBezierPath(roundedRect: track, xRadius: 2, yRadius: 2).fill()
-                    // live bar: the step's own progress when the chat reports it (wf note <id> "…" --pct N), else the stage's share; a light sweep keeps it visibly alive
+                    // the bar is the step's own progress, reported by the chat (wf note <id> "..." --pct N); nothing reported = empty track, never a guess
                     let own: Int = cidx < c.doingPct.count ? c.doingPct[cidx] : -1
-                    let frac: CGFloat = own >= 0 ? CGFloat(own) / 100 : stageFrac
-                    let fw = max(4, track.width * frac)
-                    kc.setFill()
-                    NSBezierPath(roundedRect: NSRect(x: track.minX, y: track.minY, width: fw, height: 4), xRadius: 2, yRadius: 2).fill()
-                    let sweepW: CGFloat = min(48, fw)
-                    let phase = CGFloat((Date().timeIntervalSinceReferenceDate * 0.6).truncatingRemainder(dividingBy: 1))
-                    let sx = track.minX + (fw - sweepW) * phase
-                    NSGraphicsContext.saveGraphicsState()
-                    NSBezierPath(roundedRect: NSRect(x: track.minX, y: track.minY, width: fw, height: 4), xRadius: 2, yRadius: 2).addClip()
-                    NSColor.white.withAlphaComponent(0.38).setFill()
-                    NSBezierPath(roundedRect: NSRect(x: sx, y: track.minY, width: sweepW, height: 4), xRadius: 2, yRadius: 2).fill()
-                    NSGraphicsContext.restoreGraphicsState()
+                    if own > 0 {
+                        kc.setFill()
+                        NSBezierPath(roundedRect: NSRect(x: track.minX, y: track.minY, width: max(4, track.width * CGFloat(own) / 100), height: 4), xRadius: 2, yRadius: 2).fill()
+                    }
+                    text(own >= 0 ? "\(own)%" : "no progress reported", 0, track.maxY + 4, 10.5, false, 0.5, true, right: w - pad - 16)
                 } else if showBtn {
                     chip(nc.0 == "cpd" ? nlabel : (copied == nkey ? sentMark() : "Start it"), ix, ty + 10, tint: kc, filled: true, h: 32, true) {
                         if nkind == "cpd" { self.runCpd() } else { self.sendToClaude(nprompt, nkey) }
