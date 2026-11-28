@@ -425,7 +425,19 @@ export function run(argv, { dir = defaultDir(), now = Date.now() } = {}) {
 }
 
 /** Commands after which the chat must never be left with nothing in progress. */
-const AUTO_START_AFTER = new Set(['done', 'skip', 'na', 'block', 'unskip', 'reuse']);
+const AUTO_START_AFTER = new Set([
+  'done',
+  'skip',
+  'na',
+  'block',
+  'unskip',
+  'reuse',
+  'add',
+  'unblock',
+  'unlock',
+  'need',
+  'status',
+]);
 
 /**
  * Hard rule (owner, 28.11): there is always one item in progress while work goes on. Cloud sessions run no hooks, so the
