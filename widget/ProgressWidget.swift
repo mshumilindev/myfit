@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 52
+// devflow-widget-rev: 53
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 52
+let widgetRev = 53
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -162,6 +162,21 @@ var runningVersion = ""
 var lastUpdateCheck = Date.distantPast
 
 var lastToolError = ""
+// A new build must keep the SAME code identity, otherwise macOS forgets the folder permission the owner already gave.
+// Signs the whole app with the "Devflow Widget" certificate when the installer created it, else ad-hoc with a fixed identifier.
+func ensureSigningIdentity() {
+    if runTool("/usr/bin/security", ["find-certificate", "-c", "Devflow Widget"]) == 0 { return }
+    let script = "T=$(mktemp -d) && printf '[req]\\ndistinguished_name=dn\\nx509_extensions=ext\\nprompt=no\\n[dn]\\nCN=Devflow Widget\\n[ext]\\nkeyUsage=critical,digitalSignature\\nextendedKeyUsage=critical,codeSigning\\nbasicConstraints=critical,CA:false\\n' > $T/o.cnf && openssl req -x509 -newkey rsa:2048 -nodes -keyout $T/k.pem -out $T/c.pem -days 3650 -config $T/o.cnf && openssl pkcs12 -export -inkey $T/k.pem -in $T/c.pem -out $T/i.p12 -passout pass:devflow && security import $T/i.p12 -k $HOME/Library/Keychains/login.keychain-db -P devflow -A; rm -rf $T"
+    _ = runTool("/bin/bash", ["-c", script])
+}
+
+func signApp(_ exe: String) {
+    ensureSigningIdentity()
+    let app = URL(fileURLWithPath: exe).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().path
+    let ident = runTool("/usr/bin/security", ["find-certificate", "-c", "Devflow Widget"]) == 0 ? "Devflow Widget" : "-"
+    _ = runTool("/usr/bin/codesign", ["-f", "-s", ident, "-i", "dev.devflow.progresswidget", app])
+}
+
 func runTool(_ path: String, _ args: [String]) -> Int32 {
     let p = Process()
     p.executableURL = URL(fileURLWithPath: path)
@@ -203,6 +218,7 @@ func checkForUpdate() {
           let exe = Bundle.main.executablePath else { failedVersion = latest; updateStatus = "update \(latest.prefix(7)) failed: " + lastToolError; return }
     try? FileManager.default.removeItem(atPath: exe)
     do { try FileManager.default.moveItem(atPath: binNew, toPath: exe) } catch { failedVersion = latest; updateStatus = "update \(latest.prefix(7)) failed: could not replace the app"; return }
+    signApp(exe)
     try? (latest + "\n").write(toFile: widgetDir + "/installed-version", atomically: true, encoding: .utf8)
     exit(0) // launchd (KeepAlive) starts the new build
 }
@@ -246,7 +262,8 @@ func dashboardProjectDirs() -> [String] {
     // Search nested folders of the usual project roots (depth <= 6), skipping dependencies and VCS data.
     let roots = ["Desktop", "Documents", "Developer", "Projects", "Work", "dev", "code", "src", "repos", "GitHub", "git"].map { home + "/" + $0 }
     let skip: Set<String> = ["node_modules", ".git", "Library", ".Trash", "dist", "build", ".next", "venv"]
-    for root in roots where fm.fileExists(atPath: root) {
+    // Only search when the saved project folder is gone: scanning Desktop/Documents is what makes macOS ask for access.
+    for root in roots where found.isEmpty && fm.fileExists(atPath: root) {
         guard let en = fm.enumerator(at: URL(fileURLWithPath: root), includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsPackageDescendants]) else { continue }
         for case let url as URL in en {
             if skip.contains(url.lastPathComponent) || en.level > 6 { en.skipDescendants(); continue }
