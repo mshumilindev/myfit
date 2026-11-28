@@ -1,6 +1,6 @@
 import Cocoa
 
-// devflow-widget-rev: 74
+// devflow-widget-rev: 75
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
 let widgetRev = 61
 func revOf(_ src: String) -> Int {
@@ -919,16 +919,8 @@ final class WidgetView: NSView {
         let cpdN = snap.branches.filter { $0.kind == "cpd" }.count
         let oldN = snap.branches.filter { $0.kind == "stale" }.count
         let waitN = snap.cards.reduce(0) { $0 + $1.items.filter { $0.status == "blocked" }.count } + cpdN
-        let specs: [(String, String, Int)] = [("Tasks", "", 0), ("In dev", "\(devN)", 1), ("cpd", "\(cpdN)", 2), ("Waiting", "\(waitN)", 5), ("Activity", "", 6)]
-        let moreLabel = "More \u{2304}"
-        let avail = w - 2 * pad
-        var size: CGFloat = 12
-        for s in [CGFloat(12), 11.5, 11, 10.5] {
-            size = s
-            var total: CGFloat = chipWidth(moreLabel, "", s)
-            for sp in specs { total += chipWidth(sp.0, sp.1, s) + 8 }
-            if total <= avail + 0.5 { break }
-        }
+        let specs: [(String, String, Int)] = [("Tasks", "", 0), ("In dev", "\(devN)", 1), ("cpd", "\(cpdN)", 2), ("Waiting", "\(waitN)", 5), ("Activity", "", 6), ("Pipeline", "", 3), ("Old", "\(oldN)", 4)]
+        let size: CGFloat = 12
         var x = pad
         for sp in specs {
             let cw = chipWidth(sp.0, sp.1, size)
@@ -938,18 +930,7 @@ final class WidgetView: NSView {
             chip(sp.0, x, y, on: tab == id, count: sp.1, tint: tint, size: size, draw) { self.tab = id; self.moreOpen = false; self.onChange() }
             x += cw + 8
         }
-        let moreOn = moreOpen || tab == 3 || tab == 4
-        let mw = chipWidth(moreLabel, "", size)
-        if x + mw > w - pad + 0.5 && x > pad { x = pad; y += 36 }
-        chip(moreLabel, x, y, on: moreOn, size: size, draw) { self.moreOpen.toggle(); self.onChange() }
         y += 28 + 16
-        if moreOn {
-            var mx = pad
-            let pwid = chip("Pipeline", mx, y, on: tab == 3, draw) { self.tab = 3; self.onChange() }
-            mx += pwid + 8
-            chip("Old", mx, y, on: tab == 4, count: "\(oldN)", draw) { self.tab = 4; self.onChange() }
-            y += 28 + 16
-        }
         return y
     }
 
