@@ -10,9 +10,9 @@ func revOf(_ src: String) -> Int {
 
 struct Item { let id: String; let text: String; let status: String; let why: String; let evidence: String; let stage: String; let stale: Bool; var about = ""; var from = ""; var cid = ""; var na = false; var locked = false }
 struct Card { let task: String; let pct: Int; let done: Int; let total: Int; let eta: String; let now: String; let items: [Item]; let at: Double; let source: String; let branch: String; var title = ""; var blurb = ""; var nextKind = ""; var nextLabel = ""; var nextPrompt = ""; var nextNote = ""; var nextStage = ""; var doingList: [(String, String, String)] = []; var questions: [Question] = [] }
-struct Question { let id: String; let text: String; let status: String; var options: [String] = []; var answer = "" }
+struct Question { let id: String; let text: String; let status: String; var options: [String] = []; var answer = ""; var item = ""; var askedAt = 0.0 }
 func parseQuestions(_ v: Any?) -> [Question] {
-    ((v as? [[String: Any]]) ?? []).map { Question(id: str($0["id"]), text: str($0["text"]), status: str($0["status"]), options: ((($0["options"]) as? [String]) ?? []), answer: str($0["answer"])) }
+    ((v as? [[String: Any]]) ?? []).map { Question(id: str($0["id"]), text: str($0["text"]), status: str($0["status"]), options: ((($0["options"]) as? [String]) ?? []), answer: str($0["answer"]), item: str($0["item"]), askedAt: (($0["askedAt"] as? NSNumber)?.doubleValue ?? 0)) }
 }
 struct Branch { let name: String; let kind: String; let ahead: Int; let subject: String; let date: String; var blurb = "" }
 struct Stage { let stage: String; let state: String; let detail: String; let url: String }
@@ -1218,32 +1218,42 @@ final class WidgetView: NSView {
         if open.isEmpty && settled.isEmpty { return 0 }
         var y = y0
         if !open.isEmpty {
-            _ = caps("OPEN QUESTIONS \u{00B7} \(open.count)", pad, y, 11, 0.08, 1, draw, c: nextCap())
+            _ = caps("OPEN QUESTIONS \u{00B7} \(open.count)", pad, y, 11, 0.08, 1, draw, c: kindColor("ask"))
+            text("tap a question to answer", 0, y, 10.5, false, 0.5, draw, right: w - pad)
             y += 20
         }
         let inner = w - 2 * pad - 36
-        for q in open {
+        for (qi, q) in open.enumerated() {
+            let first = qi == 0
+            let qstage = c.items.first { $0.id == q.item }?.stage ?? ""
             let sent = outbox.contains { $0.task == c.task && $0.item == q.id && ($0.op == "answer" || $0.op == "dismiss") }
-            let th = wrapped(q.text, 0, 0, inner, 13, 1, false, bold: true)
+            let th = wrapped(q.text, 0, 0, inner, 13, 1, false, bold: true) + 17
             // option chips wrap over rows
             var rows = 0
             var cx: CGFloat = 0
-            for o in q.options {
+            for o in (first ? q.options : []) {
                 let cw = chipWidth(o, "", 12)
                 if rows == 0 || cx + cw > inner { rows += 1; cx = 0 }
                 cx += cw + 8
             }
             let optH: CGFloat = rows == 0 ? 0 : CGFloat(rows) * 28 + CGFloat(rows - 1) * 8 + 10
-            let h: CGFloat = 14 + th + 10 + optH + 28 + 14
+            let h: CGFloat = 14 + th + 10 + optH + (first ? 28 + 14 : 4)
             if draw {
                 let r = NSRect(x: pad, y: y, width: w - 2 * pad, height: h)
-                surface(r, 16, 0.10, 0.04)
-                accentBar(r, nextCap())
-                _ = wrapped(q.text, pad + 20, y + 14, inner, 13, 1, true, bold: true)
+                surface(r, 16, first ? 0.16 : 0.10, 0.04)
+                accentBar(r, kindColor("ask"))
+                let meta = q.id + (qstage.isEmpty ? "" : " \u{00B7} " + qstage.uppercased())
+                caps(meta, pad + 20, y + 12, 10, 0.1, 1, true, c: kindColor("ask"))
+                if q.askedAt > 0 {
+                    let d = Date(timeIntervalSince1970: q.askedAt > 1e11 ? q.askedAt / 1000 : q.askedAt)
+                    let f = DateFormatter(); f.dateFormat = "HH:mm"
+                    text("asked " + f.string(from: d), 0, y + 12, 10.5, false, 0.5, true, right: w - pad - 18)
+                }
+                _ = wrapped(q.text, pad + 20, y + 29, inner, 13, 1, true, bold: true)
                 var oy = y + 14 + th + 10
                 var ox = pad + 20
                 if !sent {
-                    for o in q.options {
+                    for o in (first ? q.options : []) {
                         let cw = chipWidth(o, "", 12)
                         if ox + cw > pad + 20 + inner && ox > pad + 20 { ox = pad + 20; oy += 36 }
                         let qid = q.id
@@ -1254,7 +1264,9 @@ final class WidgetView: NSView {
                     }
                 }
                 let ay = y + h - 14 - 28
-                if sent {
+                if !first {
+                    hits.append(Hit(rect: r) { self.openAnswer(q) })
+                } else if sent {
                     text(outboxError.isEmpty ? "Sent \u{00B7} waiting for the chat\u{2026}" : outboxError, pad + 20, ay + 7, 11.5, false, 0.7, true, c: tcolor("skipped"))
                 } else {
                     var bx = pad + 20
@@ -1273,7 +1285,7 @@ final class WidgetView: NSView {
             y += h + 10
         }
         if !settled.isEmpty {
-            let line = "Answered: " + settled.map { $0.id + ($0.status == "answered" ? " \u{2192} " + $0.answer : " (dismissed)") }.joined(separator: " \u{00B7} ")
+            let line = "\u{25B8} ANSWERED \u{00B7} \(settled.count)  " + settled.map { $0.id + ($0.status == "answered" ? " \u{2192} " + $0.answer : " (dismissed)") }.joined(separator: " \u{00B7} ")
             y += wrapped(line, pad, y, w - 2 * pad, 11.5, 0.5, draw) + 6
         }
         return y - y0 + 10
