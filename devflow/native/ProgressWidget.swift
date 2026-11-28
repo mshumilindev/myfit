@@ -1,6 +1,6 @@
 import Cocoa
 
-// devflow-widget-rev: 88
+// devflow-widget-rev: 89
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
 let widgetRev = 61
 func revOf(_ src: String) -> Int {
@@ -8,7 +8,7 @@ func revOf(_ src: String) -> Int {
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
 }
 
-struct Item { let id: String; let text: String; let status: String; let why: String; let evidence: String; let stage: String; let stale: Bool; var about = ""; var from = ""; var cid = ""; var na = false }
+struct Item { let id: String; let text: String; let status: String; let why: String; let evidence: String; let stage: String; let stale: Bool; var about = ""; var from = ""; var cid = ""; var na = false; var locked = false }
 struct Card { let task: String; let pct: Int; let done: Int; let total: Int; let eta: String; let now: String; let items: [Item]; let at: Double; let source: String; let branch: String; var title = ""; var blurb = ""; var nextKind = ""; var nextLabel = ""; var nextPrompt = ""; var nextNote = ""; var doingList: [(String, String)] = [] }
 struct Branch { let name: String; let kind: String; let ahead: Int; let subject: String; let date: String; var blurb = "" }
 struct Stage { let stage: String; let state: String; let detail: String; let url: String }
@@ -226,7 +226,7 @@ func loadSnapshot() -> Snapshot {
         let src = str(o["source"])
         for t in (o["tasks"] as? [[String: Any]]) ?? [] {
             let items = ((t["blocks"] as? [[String: Any]]) ?? []).map {
-                Item(id: str($0["id"]), text: str($0["text"]), status: str($0["status"]), why: str($0["why"]), evidence: str($0["evidence"]), stage: str($0["stage"]), stale: ($0["stale"] as? Bool) ?? false, about: str($0["about"]), from: str($0["from"]), cid: str($0["cid"]), na: ($0["na"] as? Bool) ?? false)
+                Item(id: str($0["id"]), text: str($0["text"]), status: str($0["status"]), why: str($0["why"]), evidence: str($0["evidence"]), stage: str($0["stage"]), stale: ($0["stale"] as? Bool) ?? false, about: str($0["about"]), from: str($0["from"]), cid: str($0["cid"]), na: ($0["na"] as? Bool) ?? false, locked: ($0["lockedNow"] as? Bool) ?? false)
             }
             snap.cards.append(Card(task: str(t["task"]), pct: num(t["pct"]), done: num(t["done"]), total: num(t["total"]),
                                    eta: str(t["eta"]), now: str(t["now"]), items: items, at: at, source: src, branch: str(t["branch"]), title: str(t["title"]), blurb: str(t["summary"]),
@@ -588,7 +588,7 @@ func statusName(_ s: String) -> String {
     }
 }
 func colorOf(_ i: Item) -> NSColor { i.stale ? NSColor(calibratedRed: 0.50, green: 0.64, blue: 0.56, alpha: 0.75) : color(i.status) }
-func statusLabel(_ i: Item) -> String { i.stale ? "Done \u{00B7} outdated" : statusName(i.status) }
+func statusLabel(_ i: Item) -> String { i.locked ? "Locked" : i.stale ? "Done \u{00B7} outdated" : statusName(i.status) }
 
 func explain(_ i: Item) -> String {
     if !i.about.isEmpty { return i.about }
@@ -961,6 +961,22 @@ final class WidgetView: NSView {
     func pendingOps(_ c: Card) -> [QueueOp] {
         outbox.filter { (o: QueueOp) -> Bool in o.op == "enqueue" && o.task == c.task && !c.items.contains { (it: Item) -> Bool in it.cid == o.id } }
     }
+    /// A tiny padlock centered in a square (locked "bud" items).
+    func drawPadlock(_ r: NSRect) {
+        let c: NSColor = darkTheme ? NSColor.white.withAlphaComponent(0.85) : ink()
+        let body = NSRect(x: r.midX - 3.5, y: r.midY - 0.5, width: 7, height: 5)
+        c.setFill()
+        NSBezierPath(roundedRect: body, xRadius: 1.2, yRadius: 1.2).fill()
+        let sh = NSBezierPath()
+        sh.move(to: NSPoint(x: r.midX - 2.2, y: r.midY - 0.5))
+        sh.line(to: NSPoint(x: r.midX - 2.2, y: r.midY - 2.2))
+        sh.appendArc(withCenter: NSPoint(x: r.midX, y: r.midY - 2.2), radius: 2.2, startAngle: 180, endAngle: 0, clockwise: true)
+        sh.line(to: NSPoint(x: r.midX + 2.2, y: r.midY - 0.5))
+        sh.lineWidth = 1.2
+        c.setStroke()
+        sh.stroke()
+    }
+
     func queueCount(_ c: Card) -> Int { queuedItems(c).count + pendingOps(c).count }
 
     func queueSend(_ op: String, task: String, text: String, stage: String, item: String) {
@@ -1157,6 +1173,8 @@ final class WidgetView: NSView {
         let left = text(fit(c.task, 14, true, 150), 0, 0, 14, true, 1, false) + 6 + text("\(c.pct)%", 0, 0, 14, false, 1, false)
         var rs = blocked > 0 ? "\(c.done)/\(c.total) \u{00B7} \(blocked) blocked" : "\(c.done)/\(c.total)"
         if queueCount(c) > 0 { rs += " \u{00B7} \(queueCount(c)) queued" }
+        let lockedN = c.items.filter { $0.locked }.count
+        if lockedN > 0 { rs += " \u{00B7} \(lockedN) locked" }
         let right = text(rs, 0, 0, 11.5, true, 1, false)
         return min(max(250, 36 + left + 16 + right), 400)
     }
@@ -1172,6 +1190,8 @@ final class WidgetView: NSView {
         text("\(c.pct)%", p + tw0 + 6, 14, 14, false, 0.75, draw)
         var rs = blocked > 0 ? "\(c.done)/\(c.total) \u{00B7} \(blocked) blocked" : "\(c.done)/\(c.total)"
         if queueCount(c) > 0 { rs += " \u{00B7} \(queueCount(c)) queued" }
+        let lockedN = c.items.filter { $0.locked }.count
+        if lockedN > 0 { rs += " \u{00B7} \(lockedN) locked" }
         text(rs, 0, 16, 11.5, true, blocked > 0 ? 1 : 0.8, draw, right: w - p, c: blocked > 0 ? tcolor("blocked") : nil)
         if draw {
             let r = NSRect(x: p, y: 41, width: w - 2 * p, height: 6)
@@ -1454,6 +1474,12 @@ final class WidgetView: NSView {
                         color("done").withAlphaComponent(0.35).setFill()
                     } else { colorOf(it).setFill() }
                     NSBezierPath(roundedRect: r, xRadius: 3.5, yRadius: 3.5).fill()
+                    if it.locked {
+                        // bud: waits for everything else to be closed; hatched square with a padlock
+                        (darkTheme ? NSColor.white : ink()).withAlphaComponent(0.22).setFill()
+                        NSBezierPath(roundedRect: r, xRadius: 3.5, yRadius: 3.5).fill()
+                        drawPadlock(r)
+                    }
                     if it.status == "skipped" && it.na {
                         // not needed for this task: crossed out, and counted as done
                         let cross = NSBezierPath()

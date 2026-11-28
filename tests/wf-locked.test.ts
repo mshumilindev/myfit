@@ -87,3 +87,20 @@ describe('bud command', () => {
     expect(budLabelOf('x')).toBe('Later: x');
   });
 });
+
+describe('snapshot of locked items', () => {
+  it('counts them apart, flags them, and never offers one as the next step', async () => {
+    const { summarize } = await import('../devflow/bin/wf-snapshot.mjs');
+    const items: any[] = [item('a', 'todo'), item('L.1', 'todo', { locked: true })];
+    const s: any = summarize('T', items, true, null, Date.now(), []);
+    expect(s.locked).toBe(1);
+    expect(s.blocks.find((b: any) => b.id === 'L.1')).toMatchObject({
+      locked: true,
+      lockedNow: true,
+    });
+    expect(JSON.stringify(s.next)).not.toContain('L.1');
+    const open: any = summarize('T', [item('a', 'done'), items[1]], true, null, Date.now(), []);
+    expect(open.locked).toBe(0);
+    expect(open.blocks[1].lockedNow).toBe(false);
+  });
+});

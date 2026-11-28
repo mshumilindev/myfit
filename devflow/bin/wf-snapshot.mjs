@@ -9,7 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import process from 'node:process';
-import { cleanSummary, stageList, stageBaseOf, guessStage } from '../core/wf-core.mjs';
+import { cleanSummary, stageList, stageBaseOf, guessStage, isLockedNow } from '../core/wf-core.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CONFIG = JSON.parse(readFileSync(join(HERE, '..', 'devflow.config.json'), 'utf8'));
@@ -110,6 +110,8 @@ export function aboutOf(i, stale) {
       ? `Done earlier, but later work was added after it, so it must be run again before it counts.${proof}`
       : `Finished${i.reused ? ` (earlier run reused: ${i.reused})` : ''}.${proof}`;
   else if (i.status === 'doing') state = 'In progress now.';
+  else if (i.status === 'todo' && i.locked && i.lockedNow)
+    state = 'Locked (bud): starts only when all other work is closed. It is counted in the total, not as done.';
   else if (i.status === 'blocked')
     state = `Blocked: needs ${i.needs ?? 'a decision'}${i.reason ? ` (${i.reason})` : ''}. Only the owner can unblock it.`;
   else if (i.status === 'skipped')
@@ -219,6 +221,8 @@ export function summarize(task, allItems, active, pace, now, events, title = '',
   // conditional steps (e.g. a functions deploy) stay hidden and uncounted until `wf need <id>` makes them part of the task
   const items = allItems.filter((i) => !(i.optional && i.status === 'todo'));
   const stale = staleIds(items, events);
+  // "bud" items wait for 100% of the rest: they are never the next step and are counted apart
+  const waiting = new Set(items.filter((i) => isLockedNow(items, i)).map((i) => i.id));
   const n = (s) => items.filter((i) => i.status === s).length;
   // A downstream item (tests, CI, deploy) done before later work was added must be re-run: it is not progress.
   const rerun = items.filter((i) => i.status === 'done' && stale.has(i.id)).length;
@@ -243,8 +247,13 @@ export function summarize(task, allItems, active, pace, now, events, title = '',
     todo: n('todo'),
     now: cur ? `${cur.id} ${cur.text ?? ''}`.trim() : null,
     nowSince: since,
+    locked: waiting.size,
     queued: items.filter((i) => i.from === 'owner' && i.status === 'todo').length,
-    next: nextStepOf(task, items, stale),
+    next: nextStepOf(
+      task,
+      items.filter((i) => !waiting.has(i.id)),
+      stale,
+    ),
     // every step in progress gets its own card with its live note
     doingCards: items
       .filter((i) => i.status === 'doing')
@@ -268,9 +277,10 @@ export function summarize(task, allItems, active, pace, now, events, title = '',
       stale: stale.has(i.id),
       ...(i.from === 'owner' ? { from: 'owner' } : {}),
       ...(i.na ? { na: true } : {}),
+      ...(i.locked ? { locked: true, lockedNow: waiting.has(i.id) } : {}),
       ...(i.note ? { note: clip(i.note, 160) } : {}),
       ...(i.clientId ? { cid: String(i.clientId).slice(0, 40) } : {}),
-      about: aboutOf(i, stale.has(i.id)),
+      about: aboutOf({ ...i, lockedNow: waiting.has(i.id) }, stale.has(i.id)),
     })),
   };
 }

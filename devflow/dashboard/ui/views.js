@@ -169,8 +169,11 @@ function chapters(t) {
             ['skipped', items.filter((i) => i.status === 'skipped').length],
             [
               'todo',
-              items.filter((i) => i.status === 'todo' || (i.status === 'done' && i.stale)).length,
+              items.filter(
+                (i) => (i.status === 'todo' && !i.lockedNow) || (i.status === 'done' && i.stale),
+              ).length,
             ],
+            ['locked', items.filter((i) => i.lockedNow).length],
           ]
             .filter(([, n]) => n > 0)
             .map(([k, n]) => h('i', { class: `cs-${k}`, style: `flex:${n} 1 0` })),
@@ -188,6 +191,7 @@ function chapters(t) {
       ['blocked', 'Blocked'],
       ['skipped', 'Skipped'],
       ['todo', 'To do / re-run'],
+      ['locked', 'Locked until the rest is done'],
     ].map(([k, label]) => h('span', null, h('i', { class: `cs-${k}` }), label)),
   );
   return h(
@@ -232,8 +236,9 @@ function stageStrip(t) {
     order.map((g) => {
       const its = t.items.filter((i) => (i.stage || 'Development') === g);
       const count = (k) => its.filter((i) => i.status === k && !(k === 'done' && i.stale)).length;
+      const lockedN = its.filter((i) => i.lockedNow).length;
       const todo =
-        its.length - count('done') - count('doing') - count('blocked') - count('skipped');
+        its.length - count('done') - count('doing') - count('blocked') - count('skipped') - lockedN;
       return h(
         'div',
         { class: 'row', style: 'grid-template-columns:110px minmax(0,1fr) 70px' },
@@ -248,6 +253,7 @@ function stageStrip(t) {
                 ['blocked', count('blocked')],
                 ['skipped', count('skipped')],
                 ['todo', todo],
+                ['locked', lockedN],
               ]
                 .filter(([, n]) => n > 0)
                 .map(([k, n]) => h('i', { class: `cs-${k}`, style: `flex:${n} 1 0` })),
