@@ -359,6 +359,15 @@ jobs:
         env:
           E2E_COACH_URL: http://127.0.0.1:4174
 
+  # SPO-639 G.1: a widget that does not compile must fail CI before it is ever published to wf-state.
+  widget-compile:
+    name: Widget compiles (macOS swiftc)
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: swiftc -O devflow/native/ProgressWidget.swift -o "$RUNNER_TEMP/widget"
+
   duplication:
     name: Copy-paste detector (jscpd, threshold 1 %)
     # Baseline 2026-10-27: 0.5 % duplicated lines, 63 clones (production code only: tests, stories, fixtures, i18n and
@@ -397,7 +406,19 @@ jobs:
   quality:
     name: Lint · types · tests · build
     if: always()
-    needs: [static, types, tests, client-tests, patch-coverage, build, security, secrets, rules]
+    needs:
+      [
+        static,
+        types,
+        tests,
+        client-tests,
+        patch-coverage,
+        build,
+        security,
+        secrets,
+        rules,
+        widget-compile,
+      ]
     runs-on: ubuntu-latest
     steps:
       - name: Every quality job must have succeeded (a skipped or cancelled one counts as a failure)
