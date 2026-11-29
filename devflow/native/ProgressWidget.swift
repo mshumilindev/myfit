@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 121
+// devflow-widget-rev: 122
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 121
+let widgetRev = 122
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -1863,19 +1863,27 @@ final class WidgetView: NSView {
                         let tr = NSRect(x: pad + t0.minX, y: y + t0.minY, width: max(0, t0.width - 3), height: max(0, t0.height - 3))
                         if !draw { continue }
                         let dn = list.filter { ($0.status == "done" && !$0.stale) || ($0.status == "skipped" && $0.na) }.count
-                        let live = list.contains { $0.status == "doing" }
+                        let live = list.contains { $0.status == "doing" || $0.rechecking }
                         let bad = list.contains { $0.status == "blocked" || ($0.status == "skipped" && !$0.na) }
                         let box = NSBezierPath(roundedRect: tr, xRadius: 6, yRadius: 6)
-                        if live {
-                            // glow around the tile, as in the board (0 0 18px 2px, up to 45%)
+                        let still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+                        if live && !still {
+                            // glow around the tile as in the board (0 0 18px 2px, up to 45%): an opaque shape casts the shadow from far left, clipped to the outside of the tile
                             NSGraphicsContext.saveGraphicsState()
+                            let outside = NSBezierPath(rect: NSRect(x: tr.minX - 60, y: tr.minY - 60, width: tr.width + 120, height: tr.height + 120))
+                            outside.append(NSBezierPath(roundedRect: tr, xRadius: 6, yRadius: 6))
+                            outside.windingRule = .evenOdd
+                            outside.addClip()
                             let sh = NSShadow()
                             sh.shadowBlurRadius = 18
-                            sh.shadowOffset = .zero
+                            sh.shadowOffset = NSSize(width: 10000, height: 0)
                             sh.shadowColor = (bad ? color("blocked") : color("doing")).withAlphaComponent(0.45 * pulse)
                             sh.set()
-                            (darkTheme ? NSColor.white : ink()).withAlphaComponent(0.05).setFill()
-                            box.fill()
+                            NSColor.black.setFill()
+                            let away = AffineTransform(translationByX: -10000, byY: 0)
+                            let src = NSBezierPath(roundedRect: tr.insetBy(dx: -2, dy: -2), xRadius: 8, yRadius: 8)
+                            src.transform(using: away)
+                            src.fill()
                             NSGraphicsContext.restoreGraphicsState()
                         }
                         (darkTheme ? NSColor.white : ink()).withAlphaComponent(0.05).setFill()
@@ -1887,10 +1895,10 @@ final class WidgetView: NSView {
                         else if live { color("doing").setStroke(); box.lineWidth = 1 }
                         else { ink().withAlphaComponent(0.2).setStroke(); box.lineWidth = 1 }
                         box.stroke()
-                        if live {
+                        if live && !still {
                             // inner ring that pulses 55% to 95%, as the board's inset shadow
-                            let ring = NSBezierPath(roundedRect: tr.insetBy(dx: 1, dy: 1), xRadius: 5, yRadius: 5)
-                            (bad ? color("blocked") : color("doing")).withAlphaComponent(0.55 + 0.4 * pulse).setStroke()
+                            let ring = NSBezierPath(roundedRect: tr.insetBy(dx: 1.5, dy: 1.5), xRadius: 4.5, yRadius: 4.5)
+                            (bad ? color("blocked") : color("doing")).blended(withFraction: 0.3, of: NSColor.white)!.withAlphaComponent(0.55 + 0.4 * pulse).setStroke()
                             ring.lineWidth = 1
                             ring.stroke()
                         }
