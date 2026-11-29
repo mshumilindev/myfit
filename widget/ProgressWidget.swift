@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 115
+// devflow-widget-rev: 116
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 115
+let widgetRev = 116
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -1859,7 +1859,8 @@ final class WidgetView: NSView {
             let canFinish = it.status != "done"
             var ch: CGFloat = 16 + 24 + 8
             ch += h1 + 8 + h2
-            if canFinish { ch += 8 + 32 }
+            let hasLink: Bool = self.firstURL(it.canvas) != nil
+            if canFinish || hasLink { ch += 8 + 32 }
             ch += 16
             if draw {
                 surface(NSRect(x: pad, y: y, width: w - 2 * pad, height: ch), 16, 0.12, 0.05)
@@ -1914,6 +1915,10 @@ final class WidgetView: NSView {
                             chip("Not needed", pad + 18 + fw + 8, py + 8, h: 32, true) { self.queueSend("na", task: nsel, text: "", stage: "", item: nid); self.onChange() }
                         }
                     }
+                } else if let dl = self.firstURL(it.canvas) {
+                    // a finished design keeps its link button (owner 29.11): done items open the canvas too
+                    let did = "dl:" + it.id
+                    chip(copied == did ? sentMark() : "Copy design link", pad + 18, py + 8, filled: true, h: 32, true) { self.copyLink(dl, did) }
                 }
             }
             y += ch + 16
