@@ -16,7 +16,7 @@
   --cor: #d98282;
   --gry: #6b7586;
   --onacc: #0c0f13;
-  --tm-live: #4f8cff;
+  --tm-live: #4d94f2;
   --tm-block: #e5534b;
   --acc-h: #86d9ce;
   --shadow: rgba(0, 0, 0, 0.5);
@@ -25,6 +25,7 @@
 }
 .app.light {
   color-scheme: light;
+  --tm-block: #d63c34;
   --bg: #f3f5f8;
   --bar: #ffffff;
   --panel: #ffffff;
@@ -1836,7 +1837,7 @@ body {
 .tm-tile.s-blocked {
   border-color: var(--tm-block);
 }
-.tm-tile::after {
+.tm-tile::before {
   content: '';
   position: absolute;
   inset: 0;
@@ -1845,24 +1846,27 @@ body {
   opacity: 0;
   pointer-events: none;
 }
+.tm-tile > * {
+  position: relative;
+}
 .tm-tile.is-live {
   border-color: var(--tm-live);
   animation: tm-live 2.2s cubic-bezier(0.45, 0, 0.55, 1) infinite;
 }
-.tm-tile.is-live::after {
+.tm-tile.is-live::before {
   animation: tm-wash 2.2s cubic-bezier(0.45, 0, 0.55, 1) infinite;
 }
 .tm-tile.is-bad {
   border-color: var(--tm-block);
 }
-.tm-tile.is-bad::after {
+.tm-tile.is-bad::before {
   background: var(--tm-block);
   opacity: 0.14;
 }
 .tm-tile.is-bad.is-live {
   animation-name: tm-live-bad;
 }
-.tm-tile.is-bad.is-live::after {
+.tm-tile.is-bad.is-live::before {
   animation-name: tm-wash-bad;
 }
 .tm-top {
@@ -1917,19 +1921,27 @@ body {
 @keyframes tm-live {
   0%,
   100% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--tm-live) 0%, transparent);
+    box-shadow:
+      0 0 0 0 color-mix(in srgb, var(--tm-live) 0%, transparent),
+      0 0 0 1px color-mix(in srgb, var(--tm-live) 55%, transparent) inset;
   }
   50% {
-    box-shadow: 0 0 18px 2px color-mix(in srgb, var(--tm-live) 45%, transparent);
+    box-shadow:
+      0 0 18px 2px color-mix(in srgb, var(--tm-live) 45%, transparent),
+      0 0 0 1px color-mix(in srgb, var(--tm-live) 95%, transparent) inset;
   }
 }
 @keyframes tm-live-bad {
   0%,
   100% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--tm-block) 0%, transparent);
+    box-shadow:
+      0 0 0 0 color-mix(in srgb, var(--tm-block) 0%, transparent),
+      0 0 0 1px color-mix(in srgb, var(--tm-block) 55%, transparent) inset;
   }
   50% {
-    box-shadow: 0 0 18px 2px color-mix(in srgb, var(--tm-block) 45%, transparent);
+    box-shadow:
+      0 0 18px 2px color-mix(in srgb, var(--tm-block) 45%, transparent),
+      0 0 0 1px color-mix(in srgb, var(--tm-block) 95%, transparent) inset;
   }
 }
 @keyframes tm-wash {
@@ -1952,8 +1964,16 @@ body {
 }
 @media (prefers-reduced-motion: reduce) {
   .tm-tile.is-live,
-  .tm-tile.is-live::after {
+  .tm-tile.is-bad.is-live,
+  .tm-tile.is-live::before,
+  .tm-tile.is-bad.is-live::before {
     animation: none;
+  }
+  .tm-tile.is-live::before {
+    opacity: 0.18;
+  }
+  .tm-tile.is-bad.is-live::before {
+    opacity: 0.2;
   }
 }
 

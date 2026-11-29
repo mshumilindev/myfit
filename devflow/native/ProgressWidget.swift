@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 120
+// devflow-widget-rev: 121
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 120
+let widgetRev = 121
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -1866,15 +1866,34 @@ final class WidgetView: NSView {
                         let live = list.contains { $0.status == "doing" }
                         let bad = list.contains { $0.status == "blocked" || ($0.status == "skipped" && !$0.na) }
                         let box = NSBezierPath(roundedRect: tr, xRadius: 6, yRadius: 6)
+                        if live {
+                            // glow around the tile, as in the board (0 0 18px 2px, up to 45%)
+                            NSGraphicsContext.saveGraphicsState()
+                            let sh = NSShadow()
+                            sh.shadowBlurRadius = 18
+                            sh.shadowOffset = .zero
+                            sh.shadowColor = (bad ? color("blocked") : color("doing")).withAlphaComponent(0.45 * pulse)
+                            sh.set()
+                            (darkTheme ? NSColor.white : ink()).withAlphaComponent(0.05).setFill()
+                            box.fill()
+                            NSGraphicsContext.restoreGraphicsState()
+                        }
                         (darkTheme ? NSColor.white : ink()).withAlphaComponent(0.05).setFill()
                         box.fill()
                         // almost transparent wash: blue while working, red when the cluster holds blocked or skipped items
                         if bad { color("blocked").withAlphaComponent(live ? 0.14 + 0.12 * pulse : 0.14).setFill(); box.fill() }
                         else if live { color("doing").withAlphaComponent(0.12 + 0.12 * pulse).setFill(); box.fill() }
-                        if bad { color("blocked").withAlphaComponent(live ? 0.5 + 0.5 * pulse : 1).setStroke(); box.lineWidth = 1 }
-                        else if live { color("doing").withAlphaComponent(0.5 + 0.5 * pulse).setStroke(); box.lineWidth = 1 }
+                        if bad { color("blocked").setStroke(); box.lineWidth = 1 }
+                        else if live { color("doing").setStroke(); box.lineWidth = 1 }
                         else { ink().withAlphaComponent(0.2).setStroke(); box.lineWidth = 1 }
                         box.stroke()
+                        if live {
+                            // inner ring that pulses 55% to 95%, as the board's inset shadow
+                            let ring = NSBezierPath(roundedRect: tr.insetBy(dx: 1, dy: 1), xRadius: 5, yRadius: 5)
+                            (bad ? color("blocked") : color("doing")).withAlphaComponent(0.55 + 0.4 * pulse).setStroke()
+                            ring.lineWidth = 1
+                            ring.stroke()
+                        }
                         NSGraphicsContext.saveGraphicsState()
                         NSBezierPath(roundedRect: tr, xRadius: 6, yRadius: 6).addClip()
                         let narrow = tr.width < 110
