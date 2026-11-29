@@ -499,3 +499,39 @@ describe('irreversible blockers must name an irreversible action', () => {
     expect(ok.items[0].status).toBe('blocked');
   });
 });
+
+describe('reopen sends a finished step whose proof no longer covers the code back to cpd', () => {
+  it('blocks it on cpd, keeps the old proof as was, needs a reason', () => {
+    const st = {
+      task: { id: 'T', title: 't', ts: 1 },
+      items: [
+        { id: 'a', text: 'a', kind: 'step', status: 'done', evidence: 'CI run 1', doneAt: 5 },
+      ],
+      stall: 0,
+      parked: [],
+    };
+    expect(() => reduce(st as never, { type: 'reopen', ts: 9, item: 'a' } as never)).toThrow(
+      /reason/,
+    );
+    const out = reduce(
+      st as never,
+      { type: 'reopen', ts: 9, item: 'a', reason: 'HEAD not pushed' } as never,
+    ) as {
+      items: { status: string; needs: string; was: string; evidence?: string }[];
+    };
+    expect(out.items[0]).toMatchObject({ status: 'blocked', needs: 'cpd', was: 'CI run 1' });
+    expect(out.items[0].evidence).toBeUndefined();
+  });
+});
+
+describe('wf recheck only re-proves what a local command can prove', () => {
+  it('maps local gates and never CI or deploy steps', async () => {
+    // @ts-expect-error plain mjs module
+    const { LOCAL_GATES } = await import('../devflow/bin/wf-recheck.mjs');
+    expect(Object.keys(LOCAL_GATES)).toEqual(
+      expect.arrayContaining(['gate.1', 'gate.2', 'gate.3', 'gate.11', 'gate.12']),
+    );
+    for (const ci of ['gate.5', 'gate.7', 'gate.13', 'gate.18', 'ci.1', 'deploy-prod.1'])
+      expect(LOCAL_GATES[ci]).toBeUndefined();
+  });
+});

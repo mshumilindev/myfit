@@ -206,6 +206,7 @@ export function buildEvent(cmd, { positional, flags }, now = Date.now()) {
         ...(flags.live ? { live: true } : {}),
         ...(typeof flags.note === 'string' ? { note: flags.note } : {}),
       };
+    case 'reopen':
     case 'reuse':
       return {
         type: cmd,
@@ -402,6 +403,16 @@ export function run(argv, { dir = defaultDir(), now = Date.now() } = {}) {
     }
     return { code: 0, out: `wf runq: started ${pick.id} (${pick.stage ?? ''}) ${pick.text}` };
   }
+  if (cmd === 'recheck') {
+    const here = dirname(fileURLToPath(import.meta.url));
+    const r = spawnSync(process.execPath, [join(here, 'wf-recheck.mjs'), ...restArgs], {
+      encoding: 'utf8',
+    });
+    return {
+      code: r.status ?? 1,
+      out: (r.stdout || r.stderr || 'wf recheck: nothing outdated').trim(),
+    };
+  }
   if (cmd === 'inbox') {
     const state = load(join(dir, 'wf.json'));
     if (!state?.task) return { code: 0, out: 'wf inbox: no active task' };
@@ -442,6 +453,7 @@ const AUTO_START_AFTER = new Set([
   'block',
   'unskip',
   'reuse',
+  'reopen',
   'add',
   'unblock',
   'unlock',

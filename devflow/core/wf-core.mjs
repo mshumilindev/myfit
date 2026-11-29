@@ -24,6 +24,7 @@ const EVENT_TYPES = [
   'unlock',
   'note',
   'reuse',
+  'reopen',
   'na',
   'retext',
   'drop',
@@ -122,6 +123,7 @@ export function validateEvent(event) {
       'unlock',
       'note',
       'reuse',
+      'reopen',
       'na',
       'retext',
       'drop',
@@ -572,6 +574,21 @@ export function reduce(state, event) {
       if (event.na === true) item.na = true;
       else delete item.na;
       delete item.needs;
+      return next;
+    }
+    case 'reopen': {
+      // a finished downstream step whose proof does not cover the current code (e.g. CI or deploy of an older commit):
+      // it goes back to waiting for the owner's cpd, the old proof stays as `was`
+      const item = findItem(next, event.item);
+      assertFrom(item, ['done'], event.type);
+      if (!String(event.reason ?? '').trim()) throw new Error('reopen needs a reason');
+      item.was = String(item.evidence ?? '').slice(0, 200);
+      item.status = 'blocked';
+      item.needs = 'cpd';
+      item.reason = String(event.reason).trim().slice(0, 200);
+      delete item.evidence;
+      delete item.doneAt;
+      delete item.reused;
       return next;
     }
     case 'unblock': {
