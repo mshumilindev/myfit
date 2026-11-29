@@ -339,7 +339,7 @@ function treemapOf(category, groups, width, cls, sq, rank, onOpen) {
     const live = list.some((i) => ['doing', 'rechecking'].includes(cls(i)));
     const narrow = t.w < 110;
     const { size, gap, fits } = squareSize(list.length, t.w, t.h, narrow ? 44 : 30);
-    const solo = narrow && t.h < 44;
+    const solo = narrow && t.h < 50;
     const sorted = [...list].sort((a, b) => rank[cls(a)] - rank[cls(b)]);
     const tile = h(
       'div',
