@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 144
+// devflow-widget-rev: 145
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 144
+let widgetRev = 145
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -482,7 +482,7 @@ func tcolor(_ s: String) -> NSColor {
         case "blocked": return NSColor(srgbRed: 1.0, green: 0.478, blue: 0.451, alpha: 1)
         case "skipped": return NSColor(srgbRed: 0.949, green: 0.722, blue: 0.294, alpha: 1)
         case "rerun": return NSColor(srgbRed: 0.604, green: 0.639, blue: 0.678, alpha: 1)
-        case "reverify": return NSColor(srgbRed: 0.30, green: 0.84, blue: 0.88, alpha: 1)
+        case "reverify": return NSColor(srgbRed: 0.95, green: 0.55, blue: 0.88, alpha: 1)
         case "na": return NSColor(srgbRed: 0.714, green: 0.694, blue: 0.929, alpha: 1)
         default: return NSColor(white: 0.7, alpha: 1)
         }
@@ -493,7 +493,7 @@ func tcolor(_ s: String) -> NSColor {
     case "blocked": return NSColor(srgbRed: 0.769, green: 0.208, blue: 0.18, alpha: 1)
     case "skipped": return NSColor(srgbRed: 0.659, green: 0.4, blue: 0.0, alpha: 1)
     case "rerun": return NSColor(srgbRed: 0.42, green: 0.447, blue: 0.502, alpha: 1)
-    case "reverify": return NSColor(srgbRed: 0.04, green: 0.46, blue: 0.52, alpha: 1)
+    case "reverify": return NSColor(srgbRed: 0.62, green: 0.14, blue: 0.55, alpha: 1)
     case "na": return NSColor(srgbRed: 0.349, green: 0.302, blue: 0.659, alpha: 1)
     default: return NSColor(white: 0.4, alpha: 1)
     }
@@ -507,6 +507,8 @@ func kindColor(_ kind: String) -> NSColor {
     default: return darkTheme ? NSColor(srgbRed: 0.133, green: 0.722, blue: 0.651, alpha: 1) : NSColor(srgbRed: 0.059, green: 0.514, blue: 0.455, alpha: 1)
     }
 }
+/// Re-verifying: its own fuchsia, apart from done green, in-progress blue and next-step teal (owner 29.11)
+func rvColor() -> NSColor { NSColor(srgbRed: 0.86, green: 0.36, blue: 0.78, alpha: 1) }
 func nextCap() -> NSColor { darkTheme ? NSColor(srgbRed: 0.725, green: 0.635, blue: 1.0, alpha: 1) : NSColor(srgbRed: 0.659, green: 0.4, blue: 0.0, alpha: 1) }
 // Dashboard: start the local server first when it is not running, then open it.
 func dashboardPort(_ u: URL) -> String { String(u.port ?? 5174) }
@@ -655,7 +657,7 @@ func statusName(_ s: String) -> String {
 }
 /// Display key of an item: a skipped step that is not needed for the task is its own status, "na".
 func statusKey(_ i: Item) -> String { i.reverify ? "reverify" : i.status == "skipped" && i.na ? "na" : i.stale ? "rerun" : i.status }
-func colorOf(_ i: Item) -> NSColor { i.reverify ? NSColor(srgbRed: 0.10, green: 0.66, blue: 0.72, alpha: 1) : i.status == "skipped" && i.na ? color("na") : i.stale ? NSColor(srgbRed: 0.50, green: 0.64, blue: 0.56, alpha: 0.75) : color(i.status) }
+func colorOf(_ i: Item) -> NSColor { i.reverify ? rvColor() : i.status == "skipped" && i.na ? color("na") : i.stale ? NSColor(srgbRed: 0.50, green: 0.64, blue: 0.56, alpha: 0.75) : color(i.status) }
 func statusLabel(_ i: Item) -> String { i.reverify ? "Re-verifying" : i.rechecking ? "Re-checking now" : i.locked ? "Locked" : i.status == "skipped" && i.na ? "Not needed" : i.stale ? (i.status == "done" ? "Done \u{00B7} outdated" : "Outdated \u{00B7} waits for cpd") : statusName(i.status) }
 
 func explain(_ i: Item) -> String {
@@ -1761,6 +1763,53 @@ final class WidgetView: NSView {
             y += nh + 16
         }
 
+        // Re-verifying card (owner 29.11): like In progress, with its own colour; lists the steps being proven again
+        let rvItems = c.items.filter { $0.reverify }
+        if !rvItems.isEmpty {
+            let rk = rvColor()
+            let rtw = w - 2 * pad - 32
+            let rtitle: String = fit(rvItems.map { $0.id }.joined(separator: " \u{00B7} "), 14, true, rtw)
+            let rth = wrapped(rtitle, 0, 0, rtw, 14, 1, false, bold: true)
+            let rnote: String = fit("\(rvItems.count) step\(rvItems.count == 1 ? "" : "s") proven again: development, live QA, Design QA", 12, false, rtw)
+            let rtn = wrapped(rnote, 0, 0, rtw, 12, 0.7, false)
+            let rnh: CGFloat = 14 + 28 + 10 + rth + 4 + rtn + 14 + 14 + 14
+            if draw {
+                let r = NSRect(x: pad, y: y, width: w - 2 * pad, height: rnh)
+                rk.withAlphaComponent(darkTheme ? 0.14 : 0.10).setFill()
+                NSBezierPath(roundedRect: r, xRadius: 16, yRadius: 16).fill()
+                rk.withAlphaComponent(0.45).setStroke()
+                let rp = NSBezierPath(roundedRect: r.insetBy(dx: 0.5, dy: 0.5), xRadius: 16, yRadius: 16)
+                rp.lineWidth = 1
+                rp.stroke()
+                let rix = pad + 16
+                let tile = NSRect(x: rix, y: y + 14, width: 28, height: 28)
+                rk.withAlphaComponent(0.20).setFill()
+                NSBezierPath(roundedRect: tile, xRadius: 8, yRadius: 8).fill()
+                let kv = CGFloat(0.5 + 0.5 * sin(Date().timeIntervalSinceReferenceDate * 2 * Double.pi / 2.4))
+                let ang = CGFloat(Date().timeIntervalSinceReferenceDate * 2.2).truncatingRemainder(dividingBy: 2 * .pi) * 180 / .pi
+                let arc = NSBezierPath()
+                arc.appendArc(withCenter: NSPoint(x: tile.midX, y: tile.midY), radius: 6.5, startAngle: ang, endAngle: ang + 270)
+                arc.lineWidth = 1.8; arc.lineCapStyle = .round
+                rk.withAlphaComponent(0.7 + 0.3 * kv).setStroke()
+                arc.stroke()
+                caps("RE-VERIFYING", rix + 38, y + 14 + 8, 10.5, 0.1, 1, true, c: rk)
+                var ty = y + 14 + 28 + 10
+                if rtitle != rvItems.map({ $0.id }).joined(separator: " \u{00B7} ") { cutTips.append((NSRect(x: rix, y: ty, width: rtw, height: rth), rvItems.map { $0.id }.joined(separator: " \u{00B7} "))) }
+                _ = wrapped(rtitle, rix, ty, rtw, 14, 1, true, bold: true)
+                ty += rth + 4
+                _ = wrapped(rnote, rix, ty, rtw, 12, 0.7, true)
+                ty += rtn + 10
+                var bx = rix
+                for it in rvItems.prefix(24) {
+                    rk.withAlphaComponent(0.55 + 0.45 * kv).setFill()
+                    NSBezierPath(roundedRect: NSRect(x: bx, y: ty, width: 10, height: 10), xRadius: 3, yRadius: 3).fill()
+                    _ = it
+                    bx += 14
+                }
+            }
+            y += rnh + 16
+        }
+
         y += questionsBlock(c, w, y, draw)
 
         // Queue: the owner's own to-do list for this task, reachable only from here and from the footer button.
@@ -1946,14 +1995,14 @@ final class WidgetView: NSView {
                     NSColor(srgbRed: 0.36 + 0.16 * k, green: 0.66 + 0.14 * k, blue: 1, alpha: 0.75 + 0.25 * k).setFill()
                     NSBezierPath(roundedRect: r, xRadius: 3.5, yRadius: 3.5).fill()
                 }
-                // re-verifying: teal, a slower breathing halo and a turning circular arrow (owner 29.11)
+                // re-verifying: fuchsia, a slower breathing halo and a turning circular arrow (owner 29.11)
                 let t = Date().timeIntervalSinceReferenceDate
                 let kv = CGFloat(0.5 + 0.5 * sin(t * 2 * Double.pi / 2.4))
                 for r in pulsingRV {
-                    let tc = NSColor(srgbRed: 0.10, green: 0.66, blue: 0.72, alpha: 1)
+                    let tc = rvColor()
                     tc.withAlphaComponent(0.30 * (1 - kv)).setFill()
                     NSBezierPath(roundedRect: r.insetBy(dx: -3.5 * kv - 1, dy: -3.5 * kv - 1), xRadius: 5, yRadius: 5).fill()
-                    NSColor(srgbRed: 0.10 + 0.10 * kv, green: 0.66 + 0.14 * kv, blue: 0.72 + 0.12 * kv, alpha: 0.8 + 0.2 * kv).setFill()
+                    rvColor().withAlphaComponent(0.8 + 0.2 * kv).setFill()
                     NSBezierPath(roundedRect: r, xRadius: 3.5, yRadius: 3.5).fill()
                     let c = NSPoint(x: r.midX, y: r.midY)
                     let rad = r.width * 0.26

@@ -1827,3 +1827,11 @@ body {
   border-radius: 14px;
   background: rgba(158, 128, 242, 0.09);
 }
+
+.card.rv {
+  background: color-mix(in srgb, #dc5cc7 12%, transparent);
+  border-color: color-mix(in srgb, #dc5cc7 45%, transparent);
+}
+.card.rv .ch h2 {
+  color: #dc5cc7;
+}

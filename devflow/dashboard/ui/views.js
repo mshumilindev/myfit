@@ -1575,6 +1575,24 @@ export function nextCard(task, feed) {
   );
 }
 
+/** Re-verifying (owner 29.11): steps being proven again, like In progress but with its own colour. */
+export function reverifyCard(t) {
+  const items = (t.items ?? []).filter((i) => i.reverify);
+  if (!items.length) return null;
+  const c = card(
+    'Re-verifying',
+    `${items.length} step${items.length === 1 ? '' : 's'}`,
+    h('p', null, items.map((i) => i.id).join(' \u00b7 ')),
+    h(
+      'p',
+      { class: 't-m' },
+      'Development, live QA and Design QA are proven again, one after the other.',
+    ),
+  );
+  c.classList.add('rv');
+  return c;
+}
+
 const nextOfBranch = (name, feed) => {
   const id = Object.keys(feed?.next ?? {}).find((t) =>
     name.toLowerCase().includes(t.toLowerCase()),
@@ -1975,6 +1993,7 @@ export function taskView(t, tab, selectTab, snap, feed) {
       ),
     ),
     tab === 'overview' ? nextCard(t.id, feed) : null,
+    tab === 'overview' ? reverifyCard(t) : null,
     ...body,
   ];
 }
