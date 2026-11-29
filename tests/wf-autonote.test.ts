@@ -19,7 +19,7 @@ describe('automatic live note', () => {
   it('fills a stale note from the journal, keeps the chat text and does not touch noteAt or pct', () => {
     let s: any = doing({ note: 'mine', noteAt: 1, pct: 40 });
     const live = autoNoteText(s, journal, 1_700_000_300_000) as any;
-    expect(live.text).toMatch(/^mine · auto: last wf activity done x at /);
+    expect(live.text).toMatch(/^auto: last wf activity done x at .* UTC · mine$/);
     s = reduce(s, { type: 'note', ts: 5, item: 'a', text: live.text, auto: true } as never);
     expect(s.items[0]).toMatchObject({ noteAt: 1, pct: 40, autoNote: true });
     expect(autoNoteText(s, journal, 1_700_000_400_000)).toBeNull();

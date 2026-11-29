@@ -56,11 +56,13 @@ export function autoNoteText(state, journalLines, now) {
   if (!last) return null;
   const hhmm = new Date(last.ts).toISOString().slice(11, 16);
   const base = String(it.note ?? '')
-    .replace(/(^| \u00b7 )auto: last wf activity.*$/, '')
+    .replace(/^auto: last wf activity .*? UTC(?: \u00b7 |$)/, '')
+    .replace(/ \u00b7 auto: last wf activity .*? UTC$/, '')
     .trim();
   const live = `auto: last wf activity ${last.type}${last.item ? ' ' + last.item : ''} at ${hhmm} UTC`;
-  const text = (base ? `${base} \u00b7 ` : '') + live;
-  const clipped = text.length > 160 ? live : text;
+  // the live part goes first: the card cuts the line at its end, and the freshest fact must be what the owner sees
+  const text = base ? `${live} \u00b7 ${base}` : live;
+  const clipped = text.length > 160 ? text.slice(0, 159) + '\u2026' : text;
   return clipped === it.note ? null : { item: it.id, text: clipped };
 }
 
