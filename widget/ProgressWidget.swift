@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 146
+// devflow-widget-rev: 147
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 146
+let widgetRev = 147
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -502,7 +502,7 @@ func nextBorder() -> NSColor { darkTheme ? NSColor(srgbRed: 0.627, green: 0.51, 
 // CardKinds board: In progress = blue, Next step = teal, Open questions = amber (day variants darker)
 func kindColor(_ kind: String) -> NSColor {
     switch kind {
-    case "doing": return darkTheme ? NSColor(srgbRed: 0.298, green: 0.553, blue: 1.0, alpha: 1) : NSColor(srgbRed: 0.145, green: 0.388, blue: 0.922, alpha: 1)
+    case "doing": return color("doing")  // the same blue as the in-progress squares (owner 29.11)
     case "ask": return darkTheme ? NSColor(srgbRed: 0.941, green: 0.651, blue: 0.302, alpha: 1) : NSColor(srgbRed: 0.706, green: 0.376, blue: 0.0, alpha: 1)
     default: return darkTheme ? NSColor(srgbRed: 0.133, green: 0.722, blue: 0.651, alpha: 1) : NSColor(srgbRed: 0.059, green: 0.514, blue: 0.455, alpha: 1)
     }
