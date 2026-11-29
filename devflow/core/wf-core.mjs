@@ -769,6 +769,11 @@ function reduceCore(state, event) {
       const item = findItem(next, event.item);
       if (item.status !== 'done') throw new Error(`${item.id}: only a finished step can be reused`);
       if (!String(event.reason ?? '').trim()) throw new Error('reuse needs a reason');
+      // a CI or deploy proof of an older commit says nothing about newer code (owner 29.11): only a real cpd re-proves it
+      if (CPD_BASES.has(stageBaseOf(guessStage(item))))
+        throw new Error(
+          `${item.id}: CI and deploy steps are never reused; wf reopen it and let a real cpd prove it`,
+        );
       item.doneAt = event.ts;
       item.reused = String(event.reason).trim().slice(0, 200);
       return next;

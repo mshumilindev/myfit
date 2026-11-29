@@ -413,6 +413,17 @@ describe('reuse keeps an outdated step current with a reason (SPO-639)', () => {
   });
 });
 
+describe('CI and deploy steps are never reused (owner 29.11)', () => {
+  it('refuses reuse of a finished CI step: only a real cpd proves it again', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'wf-reuse-ci-'));
+    run(['start', 'SPO-7', 'reuse ci'], { dir });
+    run(['add', 'C1', '--stage', 'CI', '--text', 'ci green'], { dir });
+    run(['done', 'C1', '--evidence', 'green'], { dir });
+    run(['add', 'D1', '--text', 'later work'], { dir });
+    expect(run(['reuse', 'C1', '--reason', 'old run'], { dir }).code).not.toBe(0);
+  });
+});
+
 describe('several steps in progress each get a card (SPO-639)', () => {
   it('the snapshot lists every step in progress with its live note', async () => {
     // @ts-expect-error plain mjs module

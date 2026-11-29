@@ -21,6 +21,7 @@ import { fileURLToPath } from 'node:url';
 import process from 'node:process';
 import {
   STAGE_CANON,
+  guessStage,
   openDevelopment,
   stageBaseOf,
   stageNameOf,
@@ -127,7 +128,11 @@ export const GROUPS = [
 ];
 
 /** Facts about an earlier CI run, deploy or review document: still true, never re-run. */
-export const HISTORIC = ['F', 'D2', 'F2', 'G5', 'W1', 'W5', 'C.1', 'C.2', 'C.3', 'CPD.1', 'G.1'];
+// CI and deploy steps are never historic (owner 29.11): a green deploy of an older commit says nothing about the code
+// written since, so they are reopened to wait for a real cpd instead of being carried over as done.
+export const HISTORIC = ['F', 'F2', 'W1', 'G.1'];
+/** Stage names a pushed commit alone can prove. */
+export const CPD_STAGES = ['CI', 'Deploy test', 'Deploy prod'];
 /** Local gates that exist only in CI and need a pushed commit. */
 export const CI_ONLY = [
   'gate.5',
@@ -346,6 +351,18 @@ async function recheckRun(argv) {
     ]);
     log(`${id}: carried over (historic)`);
     closed += 1;
+  }
+
+  for (const it of state.items) {
+    if (!stale.has(it.id) || (only && !only.includes(it.id))) continue;
+    if (!CPD_STAGES.includes(stageBaseOf(guessStage(it)))) continue;
+    wf([
+      'reopen',
+      it.id,
+      '--reason',
+      'code changed since this CI/deploy ran: proven again only by a real cpd run',
+    ]);
+    log(`${it.id}: reopened, waits for cpd (code changed since it was proven)`);
   }
 
   // Proofs finish in any order (parallel groups), but wf accepts a step only after every earlier category is closed:
