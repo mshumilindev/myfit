@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 113
+// devflow-widget-rev: 114
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 113
+let widgetRev = 114
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -2449,7 +2449,7 @@ final class WidgetView: NSView {
             switch c {
             case "tab": tab = Int(arg) ?? 0; moreOpen = false; scrollY = 0; hover = nil; hoverHit = .zero; log.append("tab \(tab)")
             case "scroll": scrollY = arg == "bottom" ? maxScroll : min(maxScroll, CGFloat(Double(arg) ?? 0)); log.append("scroll \(Int(scrollY))")
-            case "loadpreview": loadPreview = arg == "off" ? -1 : (Int(arg) ?? 0); log.append("loadpreview \(loadPreview)")
+            case "loadpreview": loadPreview = arg == "off" ? -1 : (Int(arg) ?? 0); onChange(); log.append("loadpreview \(loadPreview)")
             case "unhover": hover = nil; hoverHit = .zero; hoverRect = .zero; log.append("unhover")
             case "hover", "click":
                 if let sq = squares.first(where: { $0.1.id == arg }) {
@@ -2637,6 +2637,10 @@ final class App: NSObject {
             self.pulseTick += 1
             let calm = self.view.snap.cards.contains { $0.items.contains { $0.rechecking } }
             if calm && self.pulseTick % 2 != 0 { return }
+            // the loading plaque grows and shrinks with its milestones: re-place the panel every tick while it shows (and once when it ends), otherwise it stays at a stale, cropped size
+            let loadingNow = self.view.loadingNow
+            if loadingNow || self.wasLoading { self.place() }
+            self.wasLoading = loadingNow
             if (self.view.hasDoing || !loadFirstDone || !loadFailed.isEmpty) && self.panel.isVisible { self.view.needsDisplay = true }
         }
     }
@@ -2710,6 +2714,7 @@ final class App: NSObject {
     var lastShot = Date.distantPast
     var napBlock: NSObjectProtocol? = nil
     var pulseTick = 0
+    var wasLoading = false
     func refresh() {
         if refreshing { return }
         refreshing = true
