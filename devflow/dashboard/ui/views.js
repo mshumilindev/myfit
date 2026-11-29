@@ -338,7 +338,8 @@ function treemapOf(category, groups, width, cls, sq, rank, onOpen) {
       .sort((a, b) => rank[a] - rank[b])[0];
     const live = list.some((i) => ['doing', 'rechecking'].includes(cls(i)));
     const narrow = t.w < 110;
-    const { size, gap } = squareSize(list.length, t.w, t.h, narrow ? 44 : 30);
+    const { size, gap, fits } = squareSize(list.length, t.w, t.h, narrow ? 44 : 30);
+    const solo = narrow && t.h < 44;
     const sorted = [...list].sort((a, b) => rank[cls(a)] - rank[cls(b)]);
     const tile = h(
       'div',
@@ -351,20 +352,22 @@ function treemapOf(category, groups, width, cls, sq, rank, onOpen) {
       },
       h(
         'div',
-        { class: `tm-top${narrow ? ' tm-top-col' : ''}` },
-        h('span', { class: 'tm-n', title: t.key }, t.key),
-        h('span', { class: 't-m' }, `${d}/${list.length}`),
+        { class: `tm-top${narrow ? ' tm-top-col' : ''}${solo ? ' tm-top-solo' : ''}` },
+        h('span', { class: 'tm-n', title: `${t.key} ${d}/${list.length}` }, t.key),
+        solo ? null : h('span', { class: 't-m' }, `${d}/${list.length}`),
       ),
-      h(
-        'div',
-        { class: 'tm-sq', style: `gap:${gap}px` },
-        sorted.map((i) =>
-          h('i', {
-            class: `sq s-${cls(i)}${i.amends ? ' amends' : ''}`,
-            style: `width:${size}px;height:${size}px`,
-          }),
-        ),
-      ),
+      fits && !solo
+        ? h(
+            'div',
+            { class: 'tm-sq', style: `gap:${gap}px` },
+            sorted.map((i) =>
+              h('i', {
+                class: `sq s-${cls(i)}${i.amends ? ' amends' : ''}`,
+                style: `width:${size}px;height:${size}px`,
+              }),
+            ),
+          )
+        : null,
     );
     tile.addEventListener('click', () => onOpen(t.key));
     tile.addEventListener('keydown', (e) => {
@@ -406,7 +409,7 @@ function squareGrid(t) {
       const done = its.filter((i) => cls(i) === 'done' || cls(i) === 'na').length;
       const sq = (i) =>
         h('i', {
-          class: `sq s-${cls(i)}${i.amends ? ' amends' : ''}`,
+          class: `sq sq-hv s-${cls(i)}${i.amends ? ' amends' : ''}`,
           tabindex: '0',
           title: [
             `${i.id} \u00b7 ${i.rechecking ? 'recheck running' : i.stale ? 're-run needed' : i.lockedNow ? 'locked (bud): starts when all other work is closed' : i.status}`,

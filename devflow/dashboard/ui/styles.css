@@ -16,6 +16,8 @@
   --cor: #d98282;
   --gry: #6b7586;
   --onacc: #0c0f13;
+  --tm-live: #4f8cff;
+  --tm-block: #e5534b;
   --acc-h: #86d9ce;
   --shadow: rgba(0, 0, 0, 0.5);
   --stripe-s: #4a3036;
@@ -1832,10 +1834,10 @@ body {
   outline: none;
 }
 .tm-tile.s-blocked {
-  border-color: #e5534b;
+  border-color: var(--tm-block);
 }
 .tm-tile.is-live {
-  border-color: #4f8cff;
+  border-color: var(--tm-live);
   animation: tm-live 1.4s ease-in-out infinite;
 }
 .tm-top {
@@ -1889,11 +1891,29 @@ body {
 }
 @keyframes tm-live {
   50% {
-    box-shadow: 0 0 0 2px rgba(79, 140, 255, 0.35);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--tm-live) 55%, transparent);
   }
 }
 @media (prefers-reduced-motion: reduce) {
   .tm-tile.is-live {
     animation: none;
   }
+}
+
+.tm-sq .sq,
+.tm-sq-open .sq {
+  transition:
+    transform 0.12s,
+    box-shadow 0.12s;
+}
+.sq-hv:hover,
+.sq-hv:focus-visible {
+  transform: scale(1.35);
+  box-shadow: 0 0 0 1px var(--tx);
+  outline: none;
+  position: relative;
+  z-index: 1;
+}
+.tm-top-solo {
+  margin-bottom: 0;
 }
