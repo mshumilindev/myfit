@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 155
+// devflow-widget-rev: 156
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 155
+let widgetRev = 156
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -2102,15 +2102,12 @@ final class WidgetView: NSView {
                         cross.stroke()
                     }
                     if it.rechecking {
-                        // re-check running: a travelling shimmer over the square (phase shifted per square) and a marching dashed ring
-                        spot(r, 2)
-                        let t = Date().timeIntervalSinceReferenceDate
-                        let ph = CGFloat(0.5 + 0.5 * sin(t * 2 * Double.pi / 0.9 - Double(r.minX + r.minY * 3) / 28))
-                        NSColor(srgbRed: 0.62, green: 0.86, blue: 1, alpha: 0.18 + 0.52 * ph).setFill()
+                        // re-check running: a STATIC marker (owner 29.11, R.147: the animated shimmer repainted the whole panel for every square while a recheck ran and the widget lagged); no spot(), so nothing repaints
+                        NSColor(srgbRed: 0.62, green: 0.86, blue: 1, alpha: 0.42).setFill()
                         NSBezierPath(roundedRect: r, xRadius: 3.5, yRadius: 3.5).fill()
                         let rp = NSBezierPath(roundedRect: r.insetBy(dx: 0.5, dy: 0.5), xRadius: 3.5, yRadius: 3.5)
                         rp.lineWidth = 1.3
-                        rp.setLineDash([3, 2.5], count: 2, phase: CGFloat(t * 9))
+                        rp.setLineDash([3, 2.5], count: 2, phase: 0)
                         NSColor(srgbRed: 0.45, green: 0.78, blue: 1, alpha: 0.95).setStroke()
                         rp.stroke()
                     }
