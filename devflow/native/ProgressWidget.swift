@@ -8,7 +8,7 @@ func revOf(_ src: String) -> Int {
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
 }
 
-struct Item { let id: String; let text: String; let status: String; let why: String; let evidence: String; let stage: String; let stale: Bool; var about = ""; var from = ""; var cid = ""; var na = false; var locked = false; var rechecking = false; var canvas = "" }
+struct Item { let id: String; let text: String; let status: String; let why: String; let evidence: String; let stage: String; let stale: Bool; var about = ""; var from = ""; var cid = ""; var na = false; var locked = false; var rechecking = false; var canvas = ""; var amends = "" }
 struct Card { let task: String; let pct: Int; let done: Int; let total: Int; let eta: String; let now: String; let items: [Item]; let at: Double; let source: String; let branch: String; var title = ""; var blurb = ""; var nextKind = ""; var nextLabel = ""; var nextPrompt = ""; var nextNote = ""; var nextStage = ""; var doingList: [(String, String, String)] = []; var questions: [Question] = []; var chat = ""; var doingPct: [Int] = [] }
 struct Question { let id: String; let text: String; let status: String; var options: [String] = []; var answer = ""; var item = ""; var askedAt = 0.0 }
 func parseQuestions(_ v: Any?) -> [Question] {
@@ -262,7 +262,7 @@ func loadSnapshot(fast: Bool = false) -> Snapshot {
         let src = str(o["source"])
         for t in (o["tasks"] as? [[String: Any]]) ?? [] {
             let items = ((t["blocks"] as? [[String: Any]]) ?? []).map {
-                Item(id: str($0["id"]), text: str($0["text"]), status: str($0["status"]), why: str($0["why"]), evidence: str($0["evidence"]), stage: str($0["stage"]), stale: ($0["stale"] as? Bool) ?? false, about: str($0["about"]), from: str($0["from"]), cid: str($0["cid"]), na: ($0["na"] as? Bool) ?? false, locked: ($0["lockedNow"] as? Bool) ?? false, rechecking: ($0["rechecking"] as? Bool) ?? false, canvas: str($0["canvas"]))
+                Item(id: str($0["id"]), text: str($0["text"]), status: str($0["status"]), why: str($0["why"]), evidence: str($0["evidence"]), stage: str($0["stage"]), stale: ($0["stale"] as? Bool) ?? false, about: str($0["about"]), from: str($0["from"]), cid: str($0["cid"]), na: ($0["na"] as? Bool) ?? false, locked: ($0["lockedNow"] as? Bool) ?? false, rechecking: ($0["rechecking"] as? Bool) ?? false, canvas: str($0["canvas"]), amends: str($0["amends"]))
             }
             snap.cards.append(Card(task: str(t["task"]), pct: num(t["pct"]), done: num(t["done"]), total: num(t["total"]),
                                    eta: str(t["eta"]), now: str(t["now"]), items: items, at: at, source: src, branch: str(t["branch"]), title: str(t["title"]), blurb: str(t["summary"]),
@@ -648,6 +648,11 @@ func statusLabel(_ i: Item) -> String { i.rechecking ? "Re-checking now" : i.loc
 
 func explain(_ i: Item) -> String {
     if i.rechecking { return "Re-check is running right now: this step is being proven again by its real command. " + (i.evidence.isEmpty ? "" : "Last proof: " + i.evidence) }
+    if !i.amends.isEmpty { return "Amends " + i.amends + " (extends that request, not new work). " + (i.about.isEmpty ? defaultExplain(i) : i.about) }
+    return defaultExplain(i)
+}
+
+func defaultExplain(_ i: Item) -> String {
     if !i.about.isEmpty { return i.about }
     switch i.status {
     case "done":
@@ -1813,6 +1818,12 @@ final class WidgetView: NSView {
                         rp.setLineDash([3, 2.5], count: 2, phase: CGFloat(t * 9))
                         NSColor(srgbRed: 0.45, green: 0.78, blue: 1, alpha: 0.95).setStroke()
                         rp.stroke()
+                    }
+                    if !it.amends.isEmpty {
+                        // an amendment of an earlier request: a white tab on the square's left edge
+                        let tab = NSBezierPath(roundedRect: NSRect(x: r.minX, y: r.minY + 2, width: 3, height: r.height - 4), xRadius: 1.5, yRadius: 1.5)
+                        (darkTheme ? NSColor.white.withAlphaComponent(0.9) : ink()).setFill()
+                        tab.fill()
                     }
                     if it.status == "skipped" && !it.na && pendingNA(c.task, it.id) {
                         // "Not needed" sent, waiting for the snapshot to confirm: dashed outline

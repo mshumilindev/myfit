@@ -359,6 +359,7 @@ export function summarize(
       ...(i.note ? { note: clip(i.note, 160) } : {}),
       // a Design QA square opens the canvas of its own design square (owner 29.11), never a search in the chat
       ...(canvasOf(items, i) ? { canvas: clip(canvasOf(items, i), 300) } : {}),
+      ...(i.amends ? { amends: clip(String(i.amends), 20) } : {}),
       ...(i.clientId ? { cid: String(i.clientId).slice(0, 40) } : {}),
       about: aboutOf({ ...i, lockedNow: waiting.has(i.id) }, stale.has(i.id)),
     })),
