@@ -12,3 +12,5 @@ Commands: `tab N`, `scroll N|bottom`, `hover ID`, `click ID`, `tap X Y` (viewpor
 | S4 cold start plaque (LP.4) | restart widget | `shot` at each phase | plaque sits where the widget will appear, then swaps to the widget |
 
 After the last check send `off`: it deletes `~/.devflow/shot-on`, collapses the panel and clears the selection (owner 29.11: always restore the minimized view).
+
+Cold start (LP.4, R.55, R.65): `quit; frames 12 500` restarts the widget and photographs the loading screen every 0.5 s into `~/.devflow/shots/frames/`.
