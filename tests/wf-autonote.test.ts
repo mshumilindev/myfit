@@ -228,3 +228,14 @@ describe('design items link to the canvas', () => {
     );
   });
 });
+
+describe('canvas link in the item description', () => {
+  it('aboutOf puts the canvas link first so clipping never hides it', async () => {
+    const { aboutOf } = await import('../devflow/bin/wf-snapshot.mjs');
+    const t = aboutOf(
+      { id: 'D.1', stage: 'Design', status: 'todo', canvas: 'Dev Console boards 3-5' },
+      false,
+    );
+    expect(t.startsWith('Canvas: Dev Console boards 3-5. ')).toBe(true);
+  });
+});

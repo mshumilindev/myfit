@@ -133,7 +133,9 @@ export function aboutOf(i, stale) {
   else
     state =
       'Not started. It is part of the plan, so it has to be done (or skipped with a reason) before the task is complete.';
-  return `${purpose} ${state}`.trim().slice(0, 420);
+  // the canvas link goes first: the tooltip and the click card clip the end, and the exact screens must stay visible
+  const canvas = i.canvas ? `Canvas: ${i.canvas}. ` : '';
+  return `${canvas}${purpose} ${state}`.trim().slice(0, 420);
 }
 
 /** Stages that only prove older work: anything done there before a later `add` no longer covers the whole task. */
