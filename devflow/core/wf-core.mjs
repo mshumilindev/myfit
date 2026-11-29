@@ -398,7 +398,7 @@ export function qaHoldingLine(state) {
       q.qaKind !== 'design' &&
       (q.status === 'todo' ||
         q.status === 'doing' ||
-        (q.status === 'blocked' && !(q.needs === 'cpd' && /\b(cpd|deploy(ed|ment)?|push(ed)?|release|prod(uction)?|ci)\b/i.test(q.reason ?? '')))) &&
+        (q.status === 'blocked' && !(q.needs === 'cpd' && /\b(cpd|deploy(ed|ment)?)\b/i.test(q.reason ?? '')))) &&
       state.items.find((d) => d.id === q.qaOf)?.status === 'done',
   );
 }
@@ -967,6 +967,15 @@ export function reduce(state, event) {
       if (item.status === 'done' && !event.force)
         throw new Error(
           `${item.id} is done with proof; it cannot be dropped (owner may pass --force for an abandoned idea)`,
+        );
+      // an open QA item is never dropped to free the line: only with the owner's own words (verifier finding, owner 29.11)
+      if (
+        isQaItem(item) &&
+        item.status !== 'done' &&
+        !(typeof event.ownerWord === 'string' && event.ownerWord.trim().length >= 5)
+      )
+        throw new Error(
+          `${item.id}: open QA is never dropped (owner 29.11): run it and close it with evidence, or pass --owner "<owner's words>"`,
         );
       next.items = next.items.filter((i) => i !== item);
       return next;
