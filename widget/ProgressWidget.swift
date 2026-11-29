@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 130
+// devflow-widget-rev: 131
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 130
+let widgetRev = 131
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -2009,12 +2009,12 @@ final class WidgetView: NSView {
             if recN > 0 { counters.append(("\(recN) re-checking", "doing")) }
             if n("blocked") > 0 { counters.append(("\(n("blocked")) blocked", "blocked")) }
             if n("skipped") > 0 { counters.append(("\(n("skipped")) skipped", "skipped")) }
-            // the watchdog republishes its heartbeat every 10 min; 25 min of silence with open work = it is down
+            // the watchdog publishes its heartbeat every minute; over 2 min of silence with open work = it is down
             let openN = c0.items.filter { ($0.status == "todo" && !$0.locked) || $0.status == "doing" }.count
             let wdAge = (Date().timeIntervalSince1970 * 1000 - snap.wdTs) / 60000
             // always visible: the watchdog is ok (age of its last heartbeat) or down
             if snap.wdTs > 0 && openN > 0 {
-                counters.append(wdAge > 25 ? ("watchdog down \(Int(wdAge)) min", "blocked") : ("watchdog ok \u{00B7} \(Int(max(0, wdAge))) min", "done"))
+                counters.append(wdAge > 2 ? ("watchdog down \(Int(wdAge)) min", "blocked") : ("watchdog ok \u{00B7} \(Int(max(0, wdAge))) min", "done"))
             }
         }
         let avail = w - 2 * pad
