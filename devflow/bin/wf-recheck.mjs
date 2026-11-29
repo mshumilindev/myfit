@@ -225,6 +225,35 @@ function setMarker(ids) {
     /* best-effort */
   }
 }
+const LOCK = join(STATE_DIR, 'recheck.lock');
+
+/** One recheck at a time: two runs would race on the cache, the proofs and the widget marker. */
+function takeLock() {
+  try {
+    const pid = Number(readFileSync(LOCK, 'utf8'));
+    if (pid && pid !== process.pid) {
+      process.kill(pid, 0);
+      return false;
+    }
+  } catch {
+    /* no lock, or its process is gone: take it */
+  }
+  try {
+    mkdirSync(STATE_DIR, { recursive: true });
+    writeFileSync(LOCK, String(process.pid));
+  } catch {
+    /* best-effort */
+  }
+  return true;
+}
+function releaseLock() {
+  try {
+    writeFileSync(LOCK, '0');
+  } catch {
+    /* best-effort */
+  }
+}
+
 function clearMarker() {
   try {
     writeFileSync(MARKER, JSON.stringify({ pid: 0, at: 0, ids: [] }));
@@ -262,6 +291,19 @@ async function pool(tasks, size) {
 }
 
 export async function recheck(argv = process.argv) {
+  if (!takeLock()) {
+    process.stdout.write('wf recheck: another recheck is already running\n');
+    return;
+  }
+  try {
+    await recheckRun(argv);
+  } finally {
+    clearMarker();
+    releaseLock();
+  }
+}
+
+async function recheckRun(argv) {
   const argOnly = argv.indexOf('--only');
   const only = argOnly > 0 ? String(argv[argOnly + 1]).split(',') : null;
   const forceFull = argv.includes('--full');
@@ -367,7 +409,6 @@ export async function recheck(argv = process.argv) {
   const heavy = work.filter((w) => w.g.heavy).map((w) => () => runOne(w));
   await pool(light, 2);
   await pool(heavy, 1);
-  clearMarker();
 
   saveCache(cache);
   for (const r of refused) log(`refused: ${r}`);
