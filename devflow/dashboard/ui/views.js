@@ -331,6 +331,7 @@ function squareGrid(t) {
             i.text,
             i.note,
             i.why,
+            i.canvas ? `Canvas: ${i.canvas}` : '',
           ]
             .filter(Boolean)
             .join('\n'),

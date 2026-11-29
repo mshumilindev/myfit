@@ -315,6 +315,8 @@ export function buildEvent(cmd, { positional, flags }, now = Date.now()) {
       return { type: cmd, ts: now, hours: Number(flags.hours ?? 4) };
     case 'unstart':
       return { type: cmd, ts: now, item: first };
+    case 'canvas':
+      return { type: cmd, ts: now, item: first, link: rest.join(' ') };
     case 'na':
       return {
         type: cmd,

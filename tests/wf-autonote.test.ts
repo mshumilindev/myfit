@@ -207,3 +207,24 @@ describe('blockers first', () => {
     expect(r.items[0]).toMatchObject({ status: 'blocked', needs: 'cpd' });
   });
 });
+
+describe('design items link to the canvas', () => {
+  it('canvas sets the link on any item and rejects an empty one', () => {
+    const s: any = {
+      task: { id: 'T', title: 't', ts: 1 },
+      items: [{ id: 'D.1', text: 'd', kind: 'step', status: 'done', stage: 'Design' }],
+      stall: 0,
+      parked: [],
+    };
+    const r: any = reduce(s, {
+      type: 'canvas',
+      ts: 2,
+      item: 'D.1',
+      link: 'Dev Console: boards 3-5',
+    } as never);
+    expect(r.items[0].canvas).toBe('Dev Console: boards 3-5');
+    expect(() => reduce(s, { type: 'canvas', ts: 2, item: 'D.1', link: ' ' } as never)).toThrow(
+      /canvas needs/,
+    );
+  });
+});

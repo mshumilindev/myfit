@@ -28,6 +28,7 @@ const EVENT_TYPES = [
   'na',
   'unstart',
   'dropqa',
+  'canvas',
   'retext',
   'drop',
   'restage',
@@ -596,6 +597,16 @@ export function reduce(state, event) {
         )
           next.items.push(qaItemOf(d));
       }
+      return next;
+    }
+    case 'canvas': {
+      // design items link to their canvas boards (owner 29.11): any status, nothing else changes
+      const item = findItem(next, event.item);
+      const link = String(event.link ?? '')
+        .trim()
+        .slice(0, 300);
+      if (!link) throw new Error('canvas needs a link or board ids');
+      item.canvas = link;
       return next;
     }
     case 'unstart': {

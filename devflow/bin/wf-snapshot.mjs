@@ -320,6 +320,7 @@ export function summarize(
       ...(i.na ? { na: true } : {}),
       ...(i.locked ? { locked: true, lockedNow: waiting.has(i.id) } : {}),
       ...(i.note ? { note: clip(i.note, 160) } : {}),
+      ...(i.canvas ? { canvas: clip(i.canvas, 300) } : {}),
       ...(i.clientId ? { cid: String(i.clientId).slice(0, 40) } : {}),
       about: aboutOf({ ...i, lockedNow: waiting.has(i.id) }, stale.has(i.id)),
     })),
