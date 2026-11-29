@@ -355,6 +355,7 @@ export function publishedTasks(git) {
           ...(b.note ? { note: String(b.note).slice(0, 80) } : {}),
           ...(b.na ? { na: true } : {}),
           ...(b.lockedNow ? { lockedNow: true } : {}),
+          ...(b.canvas ? { canvas: String(b.canvas).slice(0, 300) } : {}),
         }));
         const prev = out.get(t.task);
         if (!prev || items.length >= prev.items.length)
@@ -573,6 +574,7 @@ export function collect({ root, stateDir, git, gh, linear = {}, now = Date.now()
           ...(i.rechecking ? { rechecking: true } : {}),
           ...(i.na ? { na: true } : {}),
           ...(i.lockedNow ? { lockedNow: true } : {}),
+          ...(i.canvas ? { canvas: String(i.canvas).slice(0, 300) } : {}),
           ...(i.note ? { note: String(i.note).slice(0, 80) } : {}),
           stage: String(i.stage ?? '').slice(0, 40),
           ...(i.from === 'owner' ? { from: 'owner' } : {}),
@@ -645,12 +647,18 @@ export function validateSnapshot(snapshot) {
       // `summary` is the one-line widget description (≤120, see cleanSummary); every other string stays ≤80.
       const max = path.endsWith('.summary')
         ? 120
-        : /\.questions\[\d+\]\.(text|answer)$/.test(path)
-          ? 400
-          : 80;
+        : /\.items\[\d+\]\.canvas$/.test(path)
+          ? 300
+          : /\.questions\[\d+\]\.(text|answer)$/.test(path)
+            ? 400
+            : 80;
       if (v.length > max) problems.push(`${path}: longer than ${max} chars`);
       if (EMAIL_LIKE.test(v)) problems.push(`${path}: looks like an email`);
-      if (SECRET_LIKE.test(v)) problems.push(`${path}: looks like a token`);
+      // a claude.ai artifact id in a design canvas link is a public page id, not a secret
+      const probe = /\.items\[\d+\]\.canvas$/.test(path)
+        ? v.replace(/https:\/\/claude\.ai\/artifact\/[A-Za-z0-9]+/g, 'https://claude.ai/artifact/')
+        : v;
+      if (SECRET_LIKE.test(probe)) problems.push(`${path}: looks like a token`);
     } else if (Array.isArray(v)) v.forEach((x, i) => walk(x, `${path}[${i}]`));
     else if (v && typeof v === 'object')
       for (const [k, x] of Object.entries(v)) walk(x, `${path}.${k}`);

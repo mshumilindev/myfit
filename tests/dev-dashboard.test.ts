@@ -196,6 +196,18 @@ describe('collector', () => {
   });
   it('rejects tokens, emails and long text; accepts clean data', () => {
     const base = { v: 1, tasks: [] };
+    // a design canvas link may be long (link plus board names); other strings stay short
+    const long =
+      'https://claude.ai/artifact/abc (boards: ' + 'Main, Light, Dark, '.repeat(8) + 'Mobile)';
+    expect(
+      validateSnapshot({ ...base, tasks: [{ id: 'SPO-1', items: [{ canvas: long }] }] }),
+    ).toEqual([]);
+    expect(
+      validateSnapshot({ ...base, tasks: [{ id: 'SPO-1', items: [{ text: long }] }] }).length,
+    ).toBeGreaterThan(0);
+    // a real artifact id would otherwise trip the token detector
+    const withId = { canvas: 'https://claude.ai/artifact/LJWtme8Yh9MMa6hHDAnjaE (boards: Main)' };
+    expect(validateSnapshot({ ...base, tasks: [{ id: 'SPO-1', items: [withId] }] })).toEqual([]);
     expect(validateSnapshot({ ...base, x: 'ghp_' + 'a'.repeat(30) }).length).toBeGreaterThan(0);
     expect(validateSnapshot({ ...base, x: 'a'.repeat(40) }).length).toBeGreaterThan(0);
     expect(validateSnapshot({ ...base, x: 'me@example.com' }).length).toBeGreaterThan(0);
@@ -580,7 +592,7 @@ describe('published tasks from other sessions', () => {
           task: 'SPO-639',
           branch: 'work/SPO-639-x',
           blocks: [
-            { id: 'A', status: 'done', text: 'one' },
+            { id: 'A', status: 'done', text: 'one', canvas: 'https://claude.ai/artifact/abc' },
             { id: 'B', status: 'todo', text: 'two' },
           ],
         },
@@ -595,6 +607,10 @@ describe('published tasks from other sessions', () => {
     const t = out.tasks.find((x: { id: string }) => x.id === 'SPO-639');
     expect(t.plan).toMatchObject({ total: 2, done: 1, pct: 50 });
     expect(t.branch).toBe('work/SPO-639-x');
+    // owner 29.11: the design canvas link must reach the dashboard (it was dropped here before)
+    expect(t.items.find((i: { id: string }) => i.id === 'A').canvas).toBe(
+      'https://claude.ai/artifact/abc',
+    );
   });
 });
 
