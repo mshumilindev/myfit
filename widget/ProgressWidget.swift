@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 149
+// devflow-widget-rev: 150
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 149
+let widgetRev = 150
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -1814,6 +1814,7 @@ final class WidgetView: NSView {
                     _ = it
                     bx += 14
                 }
+                spot(NSRect(x: rix, y: ty, width: max(10, bx - rix), height: 10), 2)
             }
             y += rnh + 16
         }
@@ -2927,7 +2928,7 @@ final class App: NSObject {
             // only the animated squares are repainted (R.142); a full repaint stays for the loading plaque, the start-up and a view that has not drawn yet
             if !self.view.animRects.isEmpty && loadFirstDone && loadFailed.isEmpty && !loadingNow {
                 for r in self.view.animRects { self.view.setNeedsDisplay(r) }
-            } else if self.view.hasDoing || !loadFirstDone || !loadFailed.isEmpty {
+            } else if !loadFirstDone || !loadFailed.isEmpty {
                 self.view.needsDisplay = true
             }
         }
