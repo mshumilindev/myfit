@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 125
+// devflow-widget-rev: 126
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 125
+let widgetRev = 126
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -647,6 +647,11 @@ func colorOf(_ i: Item) -> NSColor { i.status == "skipped" && i.na ? color("na")
 func statusLabel(_ i: Item) -> String { i.rechecking ? "Re-checking now" : i.locked ? "Locked" : i.status == "skipped" && i.na ? "Not needed" : i.stale ? "Done \u{00B7} outdated" : statusName(i.status) }
 
 func explain(_ i: Item) -> String {
+    if i.stage == "Later" && !i.lane.isEmpty { return "Category: " + i.lane + ". " + explainBase(i) }
+    return explainBase(i)
+}
+
+func explainBase(_ i: Item) -> String {
     if i.rechecking { return "Re-check is running right now: this step is being proven again by its real command. " + (i.evidence.isEmpty ? "" : "Last proof: " + i.evidence) }
     if !i.amends.isEmpty { return "Amends " + i.amends + " (extends that request, not new work). " + (i.about.isEmpty ? defaultExplain(i) : i.about) }
     return defaultExplain(i)
@@ -1767,22 +1772,7 @@ final class WidgetView: NSView {
             let gx: CGFloat = gap  // Main board: fixed 4 pt gap, left aligned (flex-wrap)
             var bx = pad
             var pulsing: [NSRect] = []
-            var lastLane = ""
             for it in (g == "Later" ? its.sorted { $0.lane < $1.lane } : its) {
-                if g == "Later" && it.lane != lastLane {
-                    // every bud square is tagged with the category it moves into
-                    lastLane = it.lane
-                    let tagText = it.lane.isEmpty ? "Development" : it.lane
-                    let tw = text(fit(tagText, 10, true, 120), 0, y - 1000, 10, true, 0.6, false)
-                    if bx + tw + 16 + sq > w - pad + 0.5 { bx = pad; y += sq + gx }
-                    if draw {
-                        let pill = NSRect(x: bx, y: y - 1, width: tw + 12, height: sq + 2)
-                        let pp = NSBezierPath(roundedRect: pill, xRadius: (sq + 2) / 2, yRadius: (sq + 2) / 2)
-                        ink().withAlphaComponent(0.35).setStroke(); pp.lineWidth = 1; pp.stroke()
-                        text(fit(tagText, 10, true, 120), pill.minX + 6, y + 0.5, 10, true, 0.6, true)
-                    }
-                    bx += tw + 16
-                }
                 if bx + sq > w - pad + 0.5 { bx = pad; y += sq + gx }
                 let r = NSRect(x: bx, y: y, width: sq, height: sq)
                 if draw {
