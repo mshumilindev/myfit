@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 102
+// devflow-widget-rev: 103
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 102
+let widgetRev = 103
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -2428,6 +2428,35 @@ final class WidgetView: NSView {
         addTrackingArea(NSTrackingArea(rect: bounds, options: [.activeAlways, .mouseMoved, .mouseEnteredAndExited, .inVisibleRect], owner: self, userInfo: nil))
     }
 
+    // QA channel (owner 29.11: every check has a screenshot): ~/.devflow/cmd holds "tab 2; hover R.53; shot" style commands.
+    func runCommands(_ line: String) -> String {
+        var log: [String] = []
+        for raw in line.split(separator: ";") {
+            let parts = raw.split(separator: " ").map(String.init)
+            guard let c = parts.first else { continue }
+            let arg = parts.count > 1 ? parts[1] : ""
+            display()
+            let maxScroll = max(0, contentHeight - bounds.height)
+            switch c {
+            case "tab": tab = Int(arg) ?? 0; moreOpen = false; scrollY = 0; hover = nil; hoverHit = .zero; log.append("tab \(tab)")
+            case "scroll": scrollY = arg == "bottom" ? maxScroll : min(maxScroll, CGFloat(Double(arg) ?? 0)); log.append("scroll \(Int(scrollY))")
+            case "unhover": hover = nil; hoverHit = .zero; hoverRect = .zero; log.append("unhover")
+            case "hover", "click":
+                if let sq = squares.first(where: { $0.1.id == arg }) {
+                    scrollY = min(maxScroll, max(0, sq.0.midY - bounds.height / 2))
+                    if c == "hover" { hover = sq.1; hoverRect = sq.0; hoverHit = sq.0; log.append("hover \(arg)") }
+                    else if let h = hits.last(where: { $0.rect.contains(NSPoint(x: sq.0.midX, y: sq.0.midY)) }) { h.action(); log.append("click \(arg)") }
+                    else { log.append("no hit \(arg)") }
+                } else { log.append("no square \(arg) on tab \(tab)") }
+            case "shot": log.append("shot")
+            default: log.append("unknown \(c)")
+            }
+            needsDisplay = true
+        }
+        display()
+        return log.joined(separator: " | ")
+    }
+
     override func mouseMoved(with event: NSEvent) {
         var p = convert(event.locationInWindow, from: nil)
         p.y += scrollY
@@ -2513,6 +2542,22 @@ final class App: NSObject {
             let dir = NSHomeDirectory() + "/.devflow/shots"
             try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
             if let d = rep.representation(using: .png, properties: [:]) { try? d.write(to: URL(fileURLWithPath: dir + "/widget.png")) }
+        }
+        // QA channel: a command file is consumed once a second and answered with a picture of the panel in its new state
+        Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            guard let me = self else { return }
+            let path = NSHomeDirectory() + "/.devflow/cmd"
+            guard let raw = try? String(contentsOfFile: path, encoding: .utf8) else { return }
+            try? FileManager.default.removeItem(atPath: path)
+            let v = me.view
+            let res = v.runCommands(raw.trimmingCharacters(in: .whitespacesAndNewlines))
+            let dir = NSHomeDirectory() + "/.devflow/shots"
+            try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+            if let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) {
+                v.cacheDisplay(in: v.bounds, to: rep)
+                if let d = rep.representation(using: .png, properties: [:]) { try? d.write(to: URL(fileURLWithPath: dir + "/cmd.png")) }
+            }
+            try? "\(Int(Date().timeIntervalSince1970)) \(res)".write(toFile: dir + "/cmd.txt", atomically: true, encoding: .utf8)
         }
         for name in [NSWorkspace.didActivateApplicationNotification, NSWorkspace.activeSpaceDidChangeNotification] {
             NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(frontChanged), name: name, object: nil)
