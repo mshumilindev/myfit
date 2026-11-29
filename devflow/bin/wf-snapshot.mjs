@@ -119,7 +119,9 @@ export function aboutOf(i, stale) {
   const purpose = STAGE_PURPOSE[stage] ?? '';
   const proof = i.evidence ? ` Proof: ${noCanvasUrl(i.evidence)}` : '';
   let state;
-  if (i.status === 'done')
+  if (i.status === 'done' && i.reverify === true)
+    state = `Being verified again (owner request): Design QA and Development QA run once more with their tools, and this step is done again only when each gives a new proof.${proof}`;
+  else if (i.status === 'done')
     state = stale
       ? `Done earlier, but later work was added after it, so it must be run again before it counts.${proof}`
       : `Finished${i.reused ? ` (earlier run reused: ${i.reused})` : ''}.${proof}`;
@@ -225,7 +227,9 @@ export function nextStepOf(task, items, stale, pick = null) {
     };
   }
   const open = (i) =>
-    i.status === 'todo' || i.status === 'doing' || (i.status === 'done' && stale.has(i.id));
+    i.status === 'todo' ||
+    i.status === 'doing' ||
+    (i.status === 'done' && (stale.has(i.id) || i.reverify === true));
   const stages = stageList(items.map((i) => ({ ...i, stage: stageOf(i) })));
   for (const st of stages) {
     const its = items.filter((i) => stageOf(i) === st);
@@ -296,10 +300,15 @@ export function summarize(
     (i) =>
       (i.status === 'done' && stale.has(i.id)) || (i.status === 'blocked' && i.needs === 'cpd'),
   ).length;
+  // a finished step the owner asked to verify again is not progress until its new proof lands
+  const reverifying = items.filter(
+    (i) => i.status === 'done' && i.reverify === true && !stale.has(i.id),
+  ).length;
   // a skipped step is not needed for this task: it counts as finished
   // a waiting locked (bud) item is not part of the progress until it unlocks (owner 29.11)
   const counted = items.length - waiting.size;
-  const done = n('done') - rerun + items.filter((i) => i.status === 'skipped' && i.na).length;
+  const done =
+    n('done') - rerun - reverifying + items.filter((i) => i.status === 'skipped' && i.na).length;
   const cur = items.find((i) => i.status === 'doing');
   const since = cur
     ? ([...events].reverse().find((e) => e.type === 'doing' && e.item === cur.id)?.ts ?? null)
@@ -313,6 +322,7 @@ export function summarize(
     pct: Math.round((done / Math.max(1, counted)) * 100),
     done,
     rerun,
+    reverifying,
     total: counted,
     doing: n('doing'),
     blocked: n('blocked'),
@@ -368,6 +378,7 @@ export function summarize(
         : {}),
       // a step waiting for the owner's cpd is outdated too: it is run again by cpd (owner 29.11)
       stale: stale.has(i.id) || (i.status === 'blocked' && i.needs === 'cpd'),
+      ...(i.status === 'done' && i.reverify === true ? { reverify: true } : {}),
       // what the Re-run button does: a local command can prove it again (recheck), or only a real cpd run can
       ...(stale.has(i.id) || i.status === 'blocked'
         ? { rerun: LOCAL_PROOF.has(i.id) ? 'recheck' : 'cpd' }

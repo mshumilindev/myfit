@@ -539,6 +539,87 @@ describe('reopen marks a finished step whose proof no longer covers the code as 
   });
 });
 
+describe('reverify flags a finished dev item, its live QA and Design QA at once (owner 29.11)', () => {
+  const base = () => ({
+    task: { id: 'T', title: 't', ts: 1 },
+    items: [
+      {
+        id: 'D.1',
+        text: 'dev',
+        kind: 'step',
+        status: 'done',
+        stage: 'Development',
+        evidence: 'e1',
+        doneAt: 5,
+      },
+      {
+        id: 'qa.D.1',
+        text: 'qa',
+        kind: 'step',
+        status: 'done',
+        stage: 'Development QA',
+        qaOf: 'D.1',
+        evidence: 'screenshots',
+        doneAt: 6,
+      },
+      {
+        id: 'design-qa.1',
+        text: 'dq',
+        kind: 'step',
+        status: 'done',
+        stage: 'Design QA',
+        evidence: 'pixel diff',
+        doneAt: 4,
+      },
+      {
+        id: 'D.2',
+        text: 'other',
+        kind: 'step',
+        status: 'done',
+        stage: 'Development',
+        evidence: 'e2',
+        doneAt: 7,
+      },
+    ],
+    stall: 0,
+    parked: [],
+    lastAdd: 7,
+  });
+  it('flags the group, leaves unrelated dev items alone, and refuses what is not done', () => {
+    const out = reduce(base() as never, { type: 'reverify', ts: 20, item: 'D.1' } as never) as {
+      items: { id: string; status: string; reverify?: boolean }[];
+    };
+    const flagged = out.items.filter((i) => i.reverify).map((i) => i.id);
+    expect(flagged.sort()).toEqual(['D.1', 'design-qa.1', 'qa.D.1']);
+    expect(out.items.every((i) => i.status === 'done')).toBe(true);
+    const todo = base();
+    todo.items[0].status = 'todo';
+    expect(() =>
+      reduce(todo as never, { type: 'reverify', ts: 20, item: 'D.1' } as never),
+    ).toThrow();
+  });
+  it('done clears the flag and a re-verified dev item does not make downstream proofs outdated', () => {
+    let st = reduce(base() as never, { type: 'reverify', ts: 20, item: 'D.1' } as never) as never;
+    st = reduce(st, {
+      type: 'done',
+      ts: 30,
+      item: 'D.1',
+      evidence: 'verified again',
+    } as never) as never;
+    const out = st as { lastAdd: number; items: { id: string; reverify?: boolean }[] };
+    expect(out.items.find((i) => i.id === 'D.1')?.reverify).toBeUndefined();
+    expect(out.items.find((i) => i.id === 'qa.D.1')?.reverify).toBe(true);
+    expect(out.lastAdd).toBe(7);
+  });
+  it('the snapshot counts a re-verifying step as not done and marks it', async () => {
+    // @ts-expect-error plain mjs module
+    const { aboutOf } = await import('../devflow/bin/wf-snapshot.mjs');
+    expect(
+      aboutOf({ stage: 'Development', status: 'done', reverify: true, evidence: 'x' }, false),
+    ).toMatch(/verified again/);
+  });
+});
+
 describe('wf recheck only re-proves what a local command can prove', () => {
   it('maps local gates and never CI or deploy steps', async () => {
     // @ts-expect-error plain mjs module

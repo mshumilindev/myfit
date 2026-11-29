@@ -232,6 +232,8 @@ export function buildEvent(cmd, { positional, flags }, now = Date.now()) {
         ...(typeof flags.owner === 'string' ? { ownerWord: flags.owner } : {}),
         ...(typeof flags.note === 'string' ? { note: flags.note } : {}),
       };
+    case 'reverify':
+      return { type: 'reverify', ts: now, item: first };
     case 'reopen':
     case 'reuse':
       return {

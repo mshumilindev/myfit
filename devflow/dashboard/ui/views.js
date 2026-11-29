@@ -235,7 +235,7 @@ function chapters(t) {
           'div',
           { class: 'chap-stack' },
           [
-            ['done', items.filter((i) => i.status === 'done' && !i.stale).length],
+            ['done', items.filter((i) => i.status === 'done' && !i.stale && !i.reverify).length],
             ['doing', items.filter((i) => i.status === 'doing').length],
             ['blocked', items.filter((i) => i.status === 'blocked').length],
             ['skipped', items.filter((i) => i.status === 'skipped' && !i.na).length],
@@ -243,7 +243,9 @@ function chapters(t) {
             [
               'todo',
               items.filter(
-                (i) => (i.status === 'todo' && !i.lockedNow) || (i.status === 'done' && i.stale),
+                (i) =>
+                  (i.status === 'todo' && !i.lockedNow) ||
+                  (i.status === 'done' && (i.stale || i.reverify)),
               ).length,
             ],
             ['locked', items.filter((i) => i.lockedNow).length],
@@ -342,7 +344,7 @@ function squareGrid(t) {
           class: `sq s-${cls(i)}${i.amends ? ' amends' : ''}`,
           tabindex: '0',
           title: [
-            `${i.id} \u00b7 ${i.rechecking ? 'recheck running' : i.stale ? 're-run needed' : i.lockedNow ? 'locked (bud): starts when all other work is closed' : i.status}`,
+            `${i.id} \u00b7 ${i.rechecking ? 'recheck running' : i.reverify ? 're-verifying' : i.stale ? 're-run needed' : i.lockedNow ? 'locked (bud): starts when all other work is closed' : i.status}`,
             i.lane ? `Category: ${i.lane}` : '',
             i.text,
             i.note,
@@ -453,7 +455,7 @@ function stageStrip(t) {
     { class: 'tbl' },
     order.map((g) => {
       const its = t.items.filter((i) => (i.stage || 'Development') === g);
-      const count = (k) => its.filter((i) => i.status === k && !i.stale).length;
+      const count = (k) => its.filter((i) => i.status === k && !i.stale && !i.reverify).length;
       const outdatedN = its.filter((i) => i.stale).length;
       const lockedN = its.filter((i) => i.lockedNow).length;
       const todo =

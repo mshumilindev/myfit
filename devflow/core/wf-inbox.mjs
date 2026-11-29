@@ -20,6 +20,7 @@ const OPS = {
   answer: 'answer',
   dismiss: 'dismissq',
   rerun: 'rerunreq',
+  reverify: 'reverify',
 };
 
 /** @param {{path:string, body:string}[]} files @param {any} state @param {number} now */

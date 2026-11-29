@@ -10,6 +10,7 @@ export const KINDS = ['ac', 'step', 'extra'];
 export const CHAT_RE = /^https:\/\/claude\.ai\/(code\/session_|chat\/)[A-Za-z0-9_-]{6,80}$/;
 export const NEEDS = ['design', 'cpd', 'access', 'legal', 'irreversible'];
 const EVENT_TYPES = [
+  'reverify',
   'rerunreq',
   'start',
   'summary',
@@ -132,6 +133,7 @@ export function validateEvent(event) {
       'note',
       'reuse',
       'reopen',
+      'reverify',
       'rerunreq',
       'na',
       'retext',
@@ -448,7 +450,10 @@ export function nextItem(state) {
   // (CI and deploys are proven by `cpd`, the owner's word, so only tests are re-run by the chat itself)
   // an outdated generic Development QA step (dev-qa.1-3) is real live work for the chat, never left unattended (owner 29.11)
   const outdated = staleItems(state);
+  // a re-verification the owner asked for is live work too: development first, then its QA, then Design QA
+  const reverifying = state.items.filter((i) => i.status === 'done' && i.reverify === true);
   return (
+    reverifying[0] ??
     outdated.find((i) => stageBaseOf(guessStage(i)) === 'Tests') ??
     outdated.find((i) => stageBaseOf(guessStage(i)) === 'Development QA') ??
     null
@@ -880,12 +885,16 @@ function reduceCore(state, event) {
       item.doneAt = event.ts;
       item.evidence = event.evidence;
       delete item.outdated;
+      // a re-verification closes with its own fresh proof; it never counts as new code under the downstream proofs
+      const wasReverify = item.reverify === true;
+      delete item.reverify;
+      delete item.reverifyAt;
       next.stall = 0;
       // the live QA of a finished item is armed for good: nothing done to the item afterwards (drop, reopen, unblock, skip) frees the line
       for (const q of next.items) if (q.qaOf === item.id && q.qaKind !== 'design') q.armed = true;
       // Finished development changes the code under every proof downstream of it (tests, gates, CI, deploys):
       // those must be proven again, so a closed feature step makes them outdated just as a new step does.
-      if (!item.locked && !DOWNSTREAM_BASES.has(stageBaseOf(guessStage(item)))) {
+      if (!item.locked && !wasReverify && !DOWNSTREAM_BASES.has(stageBaseOf(guessStage(item)))) {
         next.lastAdd = Math.max(next.lastAdd ?? 0, event.ts);
         // owner rule 29.11: every finished development item goes through Development QA before the next one starts
         if (!next.qaPerItem) next.qaPending = true;
@@ -987,6 +996,31 @@ function reduceCore(state, event) {
         askedAt: event.ts,
       });
       return { ...next, questions: list };
+    }
+    case 'reverify': {
+      // owner 29.11: a finished Development, Design QA or Development QA item is verified again with the QA tools.
+      // The dev item, its live-QA item and the Design QA items are flagged at once; each goes back to done by its own proof.
+      const target = findItem(next, event.item);
+      assertFrom(target, ['done'], event.type);
+      const base = stageBaseOf(guessStage(target));
+      if (!['Development', 'Design QA', 'Development QA'].includes(base))
+        throw new Error(
+          `${target.id}: only Development, Design QA and Development QA items are re-verified`,
+        );
+      const group = new Set([target.id]);
+      if (isQaItem(target)) group.add(target.qaOf);
+      else if (base === 'Development') {
+        const qa = next.items.find((q) => q.qaOf === target.id && q.qaKind !== 'design');
+        if (qa) group.add(qa.id);
+      }
+      for (const i of next.items) if (stageBaseOf(guessStage(i)) === 'Design QA') group.add(i.id);
+      for (const i of next.items) {
+        if (!group.has(i.id) || i.status !== 'done') continue;
+        i.was = String(i.evidence ?? i.was ?? '').slice(0, 200);
+        i.reverify = true;
+        i.reverifyAt = event.ts;
+      }
+      return next;
     }
     case 'rerunreq': {
       // the owner pressed Re-run on an outdated or blocked step: the journal keeps the request, wf inbox starts the re-proof
