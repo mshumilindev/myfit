@@ -543,6 +543,13 @@ describe('wf recheck only re-proves what a local command can prove', () => {
     expect(CI_ONLY).toContain('gate.5');
   });
 
+  it('never runs the full suite for CI or deploy steps that only a real cpd proves', async () => {
+    // @ts-expect-error plain mjs module
+    const { GROUPS } = await import('../devflow/bin/wf-recheck.mjs');
+    const proved = new Set((GROUPS as { ids: string[] }[]).flatMap((g) => g.ids));
+    for (const id of ['W2', 'W3', 'W10']) expect(proved.has(id)).toBe(false);
+  });
+
   it('keys the cache on file content, so only a real change invalidates it', async () => {
     // @ts-expect-error plain mjs module
     const { manifestHash, changedPaths } = await import('../devflow/bin/wf-recheck.mjs');

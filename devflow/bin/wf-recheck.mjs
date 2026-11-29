@@ -19,7 +19,13 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import process from 'node:process';
-import { openDevelopment, staleItems } from '../core/wf-core.mjs';
+import {
+  STAGE_CANON,
+  openDevelopment,
+  stageBaseOf,
+  stageNameOf,
+  staleItems,
+} from '../core/wf-core.mjs';
 
 const ROOT = process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
 const STATE_DIR = join(ROOT, '.claude', 'state');
@@ -32,7 +38,8 @@ const ESLINT_CACHE = join('.claude', 'state', '.eslintcache');
 const PRETTIER_CACHE = join('.claude', 'state', '.prettiercache');
 
 /** Test ids one full vitest run proves (each is "the suite passes" for its own stage). */
-const TEST_IDS = ['A.1', 'W13', 'W25', 'tests.1', 'W2', 'W3', 'W10', 'D', 'gate.4', 'gate.10'];
+// W2/W3/W10 (CI and deploy steps) are proven only by a real cpd run, so one vitest run never covers them
+const TEST_IDS = ['A.1', 'W13', 'W25', 'tests.1', 'D', 'gate.4', 'gate.10'];
 
 /**
  * Checks, the steps each proves, the files it reads (git pathspecs; empty = every tracked file) and how heavy it is.
@@ -341,8 +348,21 @@ async function recheckRun(argv) {
     closed += 1;
   }
 
+  // Proofs finish in any order (parallel groups), but wf accepts a step only after every earlier category is closed:
+  // collect them and close them in category order once all checks are done (otherwise gates are refused and lost).
+  const pending = [];
   const close = (ids, evidence) => {
-    for (const id of ids) {
+    for (const id of ids) pending.push({ id, evidence });
+  };
+  const rankOf = (id) => {
+    const it = state.items.find((i) => i.id === id);
+    const at = STAGE_CANON.indexOf(stageBaseOf(it ? stageNameOf(it) : 'Development'));
+    return at < 0 ? STAGE_CANON.indexOf('Development') : at;
+  };
+  const flush = () => {
+    const order = new Map(state.items.map((i, at) => [i.id, at]));
+    pending.sort((a, b) => rankOf(a.id) - rankOf(b.id) || order.get(a.id) - order.get(b.id));
+    for (const { id, evidence } of pending) {
       const r = wf(['done', id, '--evidence', evidence]);
       if (r.code === 0) closed += 1;
       else refused.push(`${id}: ${r.out.split('\n')[0]}`);
@@ -411,6 +431,7 @@ async function recheckRun(argv) {
   await pool(heavy, 1);
 
   saveCache(cache);
+  flush();
   for (const r of refused) log(`refused: ${r}`);
   for (const id of CI_ONLY) if (stale.has(id)) log(`${id}: needs a pushed commit (cpd)`);
   if (closed) {
