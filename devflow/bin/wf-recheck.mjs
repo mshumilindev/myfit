@@ -1,38 +1,90 @@
 #!/usr/bin/env node
 /**
- * wf recheck: keeps every outdated step current by running its real command and closing it with the command and its
- * result as evidence. One command proves every step that names it, and runs once. Steps that only a pushed commit can
- * prove (CI, deploys, CI-only gates) are never closed here: they stay waiting for the owner's cpd. Historic facts
- * (an earlier CI run, a review document) are carried over with a stated reason, never re-run.
- * Usage: node devflow/bin/wf-recheck.mjs [--only gate.1,gate.2]
+ * wf recheck: keeps every outdated step current by proving it with its real command, in seconds.
+ *
+ * How it stays fast:
+ *  - every check has an input scope (git pathspecs); the content hash of those files is the cache key. Same hash as the
+ *    last passing run means the proof still holds, and the step closes at once with that run as its evidence;
+ *  - a check that must run runs only where it can be incremental (eslint/prettier caches, vitest on the files that
+ *    changed since the last pass, plus the repository-scanning guard tests);
+ *  - independent checks run in parallel (light ones together, the two heavy ones — typecheck, vitest — one at a time);
+ *  - steps close in-process (no process per step), and the result is published once at the end.
+ * Steps that only a pushed commit can prove (CI, deploys, CI-only gates) are never closed here: they wait for cpd.
+ * Historic facts (an earlier CI run, a review document) are carried over with a stated reason, never re-run.
+ * Usage: node devflow/bin/wf-recheck.mjs [--only gate.1,gate.2] [--full] [--no-cache]
  */
-import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import process from 'node:process';
 import { staleItems } from '../core/wf-core.mjs';
 
 const ROOT = process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
+const STATE_DIR = join(ROOT, '.claude', 'state');
+const CACHE_FILE = join(STATE_DIR, 'recheck-cache.json');
 const HEAP = { ...process.env, NODE_OPTIONS: '--max-old-space-size=6000' };
+const SRC = ['*.ts', '*.tsx', '*.js', '*.mjs', '*.cjs', '*.json'];
+const TOOLING = ['package.json', 'package-lock.json', 'tsconfig*.json', '*.config.*'];
 
-const WF_TESTS = [
-  'npx',
-  'vitest',
-  'run',
-  'tests/wf*.test.ts',
-  'tests/devflow*.test.ts',
-  'tests/dev-dashboard*.test.ts',
-  '--reporter=dot',
-];
+const ESLINT_CACHE = '.claude/state/.eslintcache';
+const PRETTIER_CACHE = '.claude/state/.prettiercache';
 
-/** Commands and the steps each one proves on the current working tree. */
+/** Test ids one full vitest run proves (each is "the suite passes" for its own stage). */
+const TEST_IDS = ['A.1', 'W13', 'W25', 'tests.1', 'W2', 'W3', 'W10', 'D', 'gate.4', 'gate.10'];
+
+/**
+ * Checks, the steps each proves, the files it reads (git pathspecs; empty = every tracked file) and how heavy it is.
+ * `heavy` checks never run next to each other (memory), `light` ones run in parallel.
+ */
 export const GROUPS = [
-  { ids: ['gate.1'], cmd: ['npx', 'eslint', '.'] },
-  { ids: ['gate.2'], cmd: ['npx', 'prettier', '--check', '.'] },
-  { ids: ['gate.3'], cmd: ['npm', 'run', 'typecheck'] },
-  { ids: ['gate.6'], cmd: ['npm', 'run', 'coverage:guard'] },
-  { ids: ['gate.8'], cmd: ['node', 'scripts/stylelint-ratchet.mjs'] },
   {
+    key: 'eslint',
+    ids: ['gate.1'],
+    cmd: ['npx', 'eslint', '--cache', '--cache-location', ESLINT_CACHE, '.'],
+    paths: [...SRC, ...TOOLING, '.eslintrc*', '.eslintignore'],
+  },
+  {
+    key: 'prettier',
+    ids: ['gate.2'],
+    cmd: ['npx', 'prettier', '--check', '--cache', '--cache-location', PRETTIER_CACHE, '.'],
+    paths: [],
+  },
+  {
+    key: 'typecheck',
+    ids: ['gate.3'],
+    cmd: ['npm', 'run', 'typecheck'],
+    paths: [
+      'client',
+      'desktop',
+      'devflow/dashboard',
+      'tsconfig*.json',
+      'package.json',
+      'package-lock.json',
+    ],
+    heavy: true,
+  },
+  {
+    key: 'coverage-guard',
+    ids: ['gate.6'],
+    cmd: ['npm', 'run', 'coverage:guard'],
+    paths: ['scripts', '*.config.*', 'client/vitest.config.ts', 'package.json'],
+  },
+  {
+    key: 'stylelint',
+    ids: ['gate.8'],
+    cmd: ['node', 'scripts/stylelint-ratchet.mjs'],
+    paths: [
+      '*.css',
+      'scripts/stylelint-ratchet.mjs',
+      '.stylelintrc*',
+      'stylelint*',
+      'package.json',
+    ],
+  },
+  {
+    key: 'depcruise',
     ids: ['gate.9'],
     cmd: [
       'npx',
@@ -43,24 +95,28 @@ export const GROUPS = [
       '--ignore-known',
       '.dependency-cruiser-known-violations.json',
     ],
+    paths: ['client/src', '.dependency-cruiser*'],
   },
-  { ids: ['gate.11'], cmd: ['npm', 'run', 'i18n:check'] },
-  { ids: ['gate.12'], cmd: ['npm', 'run', 'deadcode'] },
-  { ids: ['A.1', 'W13', 'W25', 'tests.1'], cmd: WF_TESTS },
   {
-    ids: ['W2', 'W3'],
-    cmd: [
-      'npx',
-      'vitest',
-      'run',
-      'tests/bundle-budget.test.ts',
-      'tests/lighthouse-budget.test.ts',
-      'tests/synthetic-stand.test.ts',
-      '--reporter=dot',
-    ],
+    key: 'i18n',
+    ids: ['gate.11'],
+    cmd: ['npm', 'run', 'i18n:check'],
+    paths: ['client/src/i18n', 'scripts/check-i18n.mjs'],
   },
-  { ids: ['W10'], cmd: ['npx', 'vitest', 'run', 'tests/release-notes.test.ts', '--reporter=dot'] },
-  { ids: ['D', 'gate.4', 'gate.10'], cmd: ['npx', 'vitest', 'run', '--reporter=dot'] },
+  {
+    key: 'deadcode',
+    ids: ['gate.12'],
+    cmd: ['npm', 'run', 'deadcode'],
+    paths: ['client/src', 'scripts/unused-exports.mjs'],
+  },
+  {
+    key: 'vitest',
+    ids: TEST_IDS,
+    cmd: ['npx', 'vitest', 'run', '--reporter=dot'],
+    paths: [':!docs', ':!brand', ':!*.md', ':!*.png', ':!*.webp', ':!*.svg', ':!*.woff2'],
+    heavy: true,
+    incremental: true,
+  },
 ];
 
 /** Facts about an earlier CI run, deploy or review document: still true, never re-run. */
@@ -78,14 +134,119 @@ export const CI_ONLY = [
   'gate.19',
 ];
 
-export function recheck(argv = process.argv) {
+/** Files whose change can alter any test: the incremental run falls back to the whole suite. */
+export const FULL_RUN_RE =
+  /(^|\/)(package(-lock)?\.json|tsconfig[^/]*\.json|vite[^/]*\.config\.[mc]?[jt]s|vitest[^/]*\.config\.[mc]?[jt]s|tests\/setup\.[jt]s)$/;
+/** Tests that scan the repository instead of importing code: they always run in an incremental pass. */
+export const SCANNING_TEST_RE = /guard|contract|ratchet|hygiene|parity|registry|budget|stand/i;
+
+function git(args, input) {
+  return spawnSync('git', args, {
+    cwd: ROOT,
+    encoding: 'utf8',
+    input,
+    maxBuffer: 256 * 1024 * 1024,
+  });
+}
+
+/** `{ path: blobHash }` of every tracked or untracked-not-ignored file in the scope (deleted files left out). */
+export function scopeManifest(paths) {
+  const list = git([
+    'ls-files',
+    '-z',
+    '--cached',
+    '--others',
+    '--exclude-standard',
+    '--',
+    ...(paths.length ? paths : ['.']),
+  ]).stdout.split('\0');
+  const files = [...new Set(list.filter(Boolean))].filter((f) => existsSync(join(ROOT, f)));
+  if (!files.length) return {};
+  const hashes = git(['hash-object', '--stdin-paths'], `${files.join('\n')}\n`)
+    .stdout.trim()
+    .split('\n');
+  const out = {};
+  files.forEach((f, i) => {
+    out[f] = hashes[i];
+  });
+  return out;
+}
+
+export function manifestHash(manifest) {
+  const h = createHash('sha1');
+  for (const k of Object.keys(manifest).sort()) h.update(`${k}\0${manifest[k]}\n`);
+  return h.digest('hex');
+}
+
+/** Paths whose content differs between two manifests (added, removed or changed). */
+export function changedPaths(before, after) {
+  const out = [];
+  for (const k of Object.keys(after)) if (before[k] !== after[k]) out.push(k);
+  for (const k of Object.keys(before)) if (!(k in after)) out.push(k);
+  return out;
+}
+
+/** The vitest command for a pass: only what changed since the last passing run, or everything when it cannot be told. */
+export function vitestPlan(changed, base = ['npx', 'vitest', 'run', '--reporter=dot']) {
+  if (!changed) return { cmd: base, scope: 'full suite' };
+  const touched = changed.filter((f) => /\.(m?[jt]sx?|cjs|json|css)$/.test(f));
+  if (!touched.length) return { cmd: null, scope: 'no source file changed' };
+  if (touched.some((f) => FULL_RUN_RE.test(f)))
+    return { cmd: base, scope: 'full suite (config changed)' };
+  const own = touched.filter((f) => /^tests\/.+\.test\.[jt]sx?$/.test(f));
+  const rest = touched.filter((f) => !own.includes(f));
+  const cmd = ['npx', 'vitest', 'related', '--run', '--reporter=dot', ...rest, ...own];
+  return { cmd, scope: `${touched.length} changed file(s) + scanning guards`, scanning: true };
+}
+
+function loadCache() {
+  try {
+    return JSON.parse(readFileSync(CACHE_FILE, 'utf8'));
+  } catch {
+    return {};
+  }
+}
+
+function saveCache(cache) {
+  mkdirSync(STATE_DIR, { recursive: true });
+  const tmp = `${CACHE_FILE}.${process.pid}.tmp`;
+  writeFileSync(tmp, JSON.stringify(cache));
+  renameSync(tmp, CACHE_FILE);
+}
+
+function exec(cmd) {
+  return new Promise((resolve) => {
+    const chunks = [];
+    const p = spawn(cmd[0], cmd.slice(1), { cwd: ROOT, env: HEAP });
+    p.stdout.on('data', (d) => chunks.push(d));
+    p.stderr.on('data', (d) => chunks.push(d));
+    p.on('error', () => resolve({ status: 127, out: '' }));
+    p.on('close', (status) => resolve({ status, out: Buffer.concat(chunks).toString('utf8') }));
+  });
+}
+
+async function pool(tasks, size) {
+  const queue = [...tasks];
+  const workers = Array.from({ length: Math.min(size, queue.length) }, async () => {
+    while (queue.length) await queue.shift()();
+  });
+  await Promise.all(workers);
+}
+
+export async function recheck(argv = process.argv) {
   const argOnly = argv.indexOf('--only');
   const only = argOnly > 0 ? String(argv[argOnly + 1]).split(',') : null;
-  const state = JSON.parse(readFileSync(join(ROOT, '.claude', 'state', 'wf.json'), 'utf8'));
+  const forceFull = argv.includes('--full');
+  const noCache = argv.includes('--no-cache');
+  const started = Date.now();
+  const state = JSON.parse(readFileSync(join(STATE_DIR, 'wf.json'), 'utf8'));
   const stale = new Set(staleItems(state).map((i) => i.id));
-  const wf = (args) =>
-    spawnSync('node', ['scripts/wf.mjs', ...args], { cwd: ROOT, encoding: 'utf8' });
+  const { run } = await import('./wf.mjs');
+  const wf = (args) => run(args);
   const stamp = new Date().toISOString().slice(0, 16);
+  const cache = loadCache();
+  const log = (s) => process.stdout.write(`${s}\n`);
+  let closed = 0;
 
   for (const id of HISTORIC) {
     if (!stale.has(id) || (only && !only.includes(id))) continue;
@@ -95,25 +256,88 @@ export function recheck(argv = process.argv) {
       '--reason',
       'historic fact for its own run or document; later changes do not alter it',
     ]);
-    process.stdout.write(`${id}: carried over (historic)\n`);
+    log(`${id}: carried over (historic)`);
+    closed += 1;
   }
+
+  const close = (ids, evidence) => {
+    for (const id of ids) {
+      wf(['done', id, '--evidence', evidence]);
+      closed += 1;
+    }
+  };
+
+  const work = [];
   for (const g of GROUPS) {
     const ids = g.ids.filter((id) => stale.has(id) && (!only || only.includes(id)));
     if (!ids.length) continue;
-    const r = spawnSync(g.cmd[0], g.cmd.slice(1), { cwd: ROOT, encoding: 'utf8', env: HEAP });
-    const line = `${g.cmd.join(' ')} -> exit ${r.status}`;
-    for (const id of ids) {
-      if (r.status === 0) {
-        wf(['done', id, '--evidence', `wf recheck ${stamp}: ${line}`]);
-        process.stdout.write(`${id}: PASS (${line})\n`);
-      } else {
-        process.stdout.write(`${id}: FAIL (${line}), left open\n`);
-        process.exitCode = 1;
+    const manifest = scopeManifest(g.paths);
+    const hash = manifestHash(manifest);
+    const prev = cache[g.key];
+    if (!noCache && prev && prev.hash === hash) {
+      close(
+        ids,
+        `wf recheck ${stamp}: inputs unchanged since ${prev.at} (${hash.slice(0, 8)}); ${prev.line}`,
+      );
+      for (const id of ids) log(`${id}: PASS (cached, ${prev.line})`);
+      continue;
+    }
+    work.push({ g, ids, manifest, hash, prev });
+  }
+
+  const runOne = async ({ g, ids, manifest, hash, prev }) => {
+    let cmd = g.cmd;
+    let scope = '';
+    if (g.incremental && !forceFull && prev?.manifest) {
+      const plan = vitestPlan(changedPaths(prev.manifest, manifest), g.cmd);
+      if (plan.cmd === null) {
+        cache[g.key] = { hash, at: stamp, line: prev.line, manifest };
+        close(
+          ids,
+          `wf recheck ${stamp}: ${plan.scope} since the last passing run (${prev.at}); ${prev.line}`,
+        );
+        for (const id of ids) log(`${id}: PASS (${plan.scope})`);
+        return;
+      }
+      cmd = plan.cmd;
+      scope = plan.scope;
+      if (plan.scanning) {
+        const guards = Object.keys(manifest).filter(
+          (f) => /^tests\/[^/]+\.test\.[jt]sx?$/.test(f) && SCANNING_TEST_RE.test(f),
+        );
+        cmd = [...cmd, ...guards];
       }
     }
+    const t0 = Date.now();
+    const r = await exec(cmd);
+    const line = `${cmd.slice(0, 6).join(' ')}${cmd.length > 6 ? ' …' : ''} -> exit ${r.status}${scope ? ` (${scope})` : ''}, ${((Date.now() - t0) / 1000).toFixed(1)}s`;
+    if (r.status === 0) {
+      cache[g.key] = { hash, at: stamp, line, ...(g.incremental ? { manifest } : {}) };
+      close(ids, `wf recheck ${stamp}: ${line}`);
+      for (const id of ids) log(`${id}: PASS (${line})`);
+    } else {
+      for (const id of ids) log(`${id}: FAIL (${line}), left open`);
+      log(r.out.split('\n').slice(-25).join('\n'));
+      process.exitCode = 1;
+    }
+  };
+
+  const light = work.filter((w) => !w.g.heavy).map((w) => () => runOne(w));
+  const heavy = work.filter((w) => w.g.heavy).map((w) => () => runOne(w));
+  await pool(light, 2);
+  await pool(heavy, 1);
+
+  saveCache(cache);
+  for (const id of CI_ONLY) if (stale.has(id)) log(`${id}: needs a pushed commit (cpd)`);
+  if (closed) {
+    const here = dirname(fileURLToPath(import.meta.url));
+    spawn(process.execPath, [join(here, 'wf-publish.mjs')], {
+      cwd: ROOT,
+      detached: true,
+      stdio: 'ignore',
+    }).unref();
   }
-  for (const id of CI_ONLY)
-    if (stale.has(id)) process.stdout.write(`${id}: needs a pushed commit (cpd)\n`);
+  log(`wf recheck: ${closed} step(s) closed in ${((Date.now() - started) / 1000).toFixed(1)}s`);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) recheck();
+if (import.meta.url === `file://${process.argv[1]}`) await recheck();

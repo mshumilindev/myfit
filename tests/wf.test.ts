@@ -527,11 +527,38 @@ describe('reopen sends a finished step whose proof no longer covers the code bac
 describe('wf recheck only re-proves what a local command can prove', () => {
   it('maps local gates and never CI or deploy steps', async () => {
     // @ts-expect-error plain mjs module
-    const { LOCAL_GATES } = await import('../devflow/bin/wf-recheck.mjs');
-    expect(Object.keys(LOCAL_GATES)).toEqual(
-      expect.arrayContaining(['gate.1', 'gate.2', 'gate.3', 'gate.11', 'gate.12']),
-    );
+    const { GROUPS, CI_ONLY } = await import('../devflow/bin/wf-recheck.mjs');
+    const proved = new Set((GROUPS as { ids: string[] }[]).flatMap((g) => g.ids));
+    for (const id of ['gate.1', 'gate.2', 'gate.3', 'gate.11', 'gate.12', 'D', 'tests.1'])
+      expect(proved.has(id)).toBe(true);
     for (const ci of ['gate.5', 'gate.7', 'gate.13', 'gate.18', 'ci.1', 'deploy-prod.1'])
-      expect(LOCAL_GATES[ci]).toBeUndefined();
+      expect(proved.has(ci)).toBe(false);
+    expect(CI_ONLY).toContain('gate.5');
+  });
+
+  it('keys the cache on file content, so only a real change invalidates it', async () => {
+    // @ts-expect-error plain mjs module
+    const { manifestHash, changedPaths } = await import('../devflow/bin/wf-recheck.mjs');
+    const a = { 'x.ts': '1', 'y.ts': '2' };
+    expect(manifestHash(a)).toBe(manifestHash({ 'y.ts': '2', 'x.ts': '1' }));
+    expect(manifestHash(a)).not.toBe(manifestHash({ ...a, 'y.ts': '3' }));
+    expect(changedPaths(a, { 'x.ts': '1', 'y.ts': '3', 'z.ts': '9' }).sort()).toEqual([
+      'y.ts',
+      'z.ts',
+    ]);
+    expect(changedPaths(a, { 'x.ts': '1' })).toEqual(['y.ts']);
+  });
+
+  it('runs the whole suite when it cannot tell what changed, and only related tests otherwise', async () => {
+    // @ts-expect-error plain mjs module
+    const { vitestPlan } = await import('../devflow/bin/wf-recheck.mjs');
+    expect(vitestPlan(null).cmd).toEqual(['npx', 'vitest', 'run', '--reporter=dot']);
+    expect(vitestPlan(['docs/a.css']).cmd).not.toBeNull();
+    expect(vitestPlan(['README.md']).cmd).toBeNull();
+    expect(vitestPlan(['package.json']).scope).toMatch(/config changed/);
+    const inc = vitestPlan(['devflow/core/wf-core.mjs', 'tests/wf.test.ts']);
+    expect(inc.cmd.slice(0, 4)).toEqual(['npx', 'vitest', 'related', '--run']);
+    expect(inc.cmd).toContain('devflow/core/wf-core.mjs');
+    expect(inc.scanning).toBe(true);
   });
 });
