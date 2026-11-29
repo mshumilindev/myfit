@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 133
+// devflow-widget-rev: 134
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 133
+let widgetRev = 134
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -1434,11 +1434,13 @@ final class WidgetView: NSView {
             text(pname, pad, y + 7, 16, true, 1, draw)
         }
         let dash = snap.dashboard
-        chip("Dashboard \u{2197}", 0, y + 2, right: w - pad, draw) {
+        let dw = chip("Dashboard \u{2197}", 0, y + 2, right: w - pad, draw) {
             if let u = URL(string: dash), !dash.isEmpty {
                 openDashboard(u, { msg in self.showToast(msg) }, { msg, p in self.showProgress(msg, p) })
             }
         }
+        // restart: exits on purpose, launchd (KeepAlive) starts a fresh widget that also picks up any new build (owner 29.11)
+        chip("\u{21BB} Restart", 0, y + 2, right: w - pad - dw - 8, draw) { exit(0) }
         return y + 32 + 16
     }
 
