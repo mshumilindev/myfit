@@ -130,3 +130,27 @@ describe('QA is never skipped or not needed', () => {
     expect(back.items[1].na).toBeUndefined();
   });
 });
+
+describe('drop', () => {
+  it('refuses a finished item without --force and removes it with --force', () => {
+    const s: any = {
+      task: { id: 'T', title: 't', ts: 1 },
+      items: [
+        {
+          id: 'a',
+          text: 'a',
+          kind: 'step',
+          status: 'done',
+          stage: 'Development',
+          doneAt: 1,
+          evidence: 'x',
+        },
+      ],
+      stall: 0,
+      parked: [],
+    };
+    expect(() => reduce(s, { type: 'drop', ts: 2, item: 'a' } as never)).toThrow(/done with proof/);
+    const r: any = reduce(s, { type: 'drop', ts: 2, item: 'a', force: true } as never);
+    expect(r.items).toHaveLength(0);
+  });
+});
