@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 164
+// devflow-widget-rev: 165
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 164
+let widgetRev = 165
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -782,10 +782,53 @@ final class WidgetView: NSView {
     func pill(_ label: String, _ x: CGFloat, _ y: CGFloat, active: Bool, right: CGFloat? = nil, _ draw: Bool, _ action: @escaping () -> Void) -> CGFloat {
         return chip(label, x, y, on: active, right: right, draw, action)
     }
+    /// Meaning of an action button: icon id and colour (owner 00:15: every button reads by colour and icon, not only by words).
+    func chipKind(_ label: String) -> (Int, NSColor?)? {
+        switch label {
+        case "Copy design link": return (1, color("doing"))
+        case "Copy approval prompt": return (2, color("approval"))
+        case "Copy prompt to re-verify", "Re-run", "Re-checking\u{2026}": return (3, rvColor())
+        case "Copy cpd", "Run cpd": return (4, color("done"))
+        case "Cancel item", "Dismiss": return (5, color("blocked"))
+        case "Not needed": return (6, color("na"))
+        case "Copy prompt", "Copy", "Copy queue prompt", "Copy finish prompt", "Copy reopen prompt": return (7, nil)
+        case "Add to queue", "Send answer", "Answer\u{2026}": return (8, nil)
+        case "Edit text": return (9, nil)
+        case "Move up": return (10, nil)
+        default: return nil
+        }
+    }
+    func drawChipIcon(_ k: Int, _ cx: CGFloat, _ cy: CGFloat, _ col: NSColor) {
+        let p = NSBezierPath()
+        p.lineWidth = 1.6; p.lineCapStyle = .round; p.lineJoinStyle = .round
+        switch k {
+        case 1:
+            p.append(NSBezierPath(roundedRect: NSRect(x: cx - 6.5, y: cy - 2.5, width: 7, height: 5), xRadius: 2.5, yRadius: 2.5))
+            p.append(NSBezierPath(roundedRect: NSRect(x: cx - 0.5, y: cy - 2.5, width: 7, height: 5), xRadius: 2.5, yRadius: 2.5))
+        case 2, 11: p.move(to: NSPoint(x: cx - 5, y: cy)); p.line(to: NSPoint(x: cx - 1.5, y: cy + 3.5)); p.line(to: NSPoint(x: cx + 5, y: cy - 3.5))
+        case 3:
+            p.appendArc(withCenter: NSPoint(x: cx, y: cy), radius: 4.5, startAngle: 40, endAngle: 330)
+            p.move(to: NSPoint(x: cx + 3.4, y: cy - 6)); p.line(to: NSPoint(x: cx + 3.4, y: cy - 2)); p.line(to: NSPoint(x: cx + 7, y: cy - 2.5))
+        case 4, 10:
+            p.move(to: NSPoint(x: cx, y: cy + 5)); p.line(to: NSPoint(x: cx, y: cy - 5))
+            p.move(to: NSPoint(x: cx - 4, y: cy - 1)); p.line(to: NSPoint(x: cx, y: cy - 5)); p.line(to: NSPoint(x: cx + 4, y: cy - 1))
+        case 5: p.move(to: NSPoint(x: cx - 4, y: cy - 4)); p.line(to: NSPoint(x: cx + 4, y: cy + 4)); p.move(to: NSPoint(x: cx + 4, y: cy - 4)); p.line(to: NSPoint(x: cx - 4, y: cy + 4))
+        case 6: p.move(to: NSPoint(x: cx - 5, y: cy)); p.line(to: NSPoint(x: cx + 5, y: cy))
+        case 7:
+            p.append(NSBezierPath(roundedRect: NSRect(x: cx - 2, y: cy - 5, width: 7, height: 7), xRadius: 1.5, yRadius: 1.5))
+            p.move(to: NSPoint(x: cx - 4.5, y: cy - 1)); p.line(to: NSPoint(x: cx - 4.5, y: cy + 5)); p.line(to: NSPoint(x: cx + 1.5, y: cy + 5))
+        case 8: p.move(to: NSPoint(x: cx - 5, y: cy - 4.5)); p.line(to: NSPoint(x: cx + 6, y: cy)); p.line(to: NSPoint(x: cx - 5, y: cy + 4.5)); p.line(to: NSPoint(x: cx - 2.5, y: cy)); p.close()
+        case 9: p.move(to: NSPoint(x: cx - 5, y: cy + 5)); p.line(to: NSPoint(x: cx - 4, y: cy + 1.5)); p.line(to: NSPoint(x: cx + 3, y: cy - 5.5)); p.line(to: NSPoint(x: cx + 5.5, y: cy - 3)); p.line(to: NSPoint(x: cx - 1.5, y: cy + 4)); p.close()
+        default: return
+        }
+        col.setStroke()
+        p.stroke()
+    }
     func chipWidth(_ label: String, _ count: String, _ size: CGFloat) -> CGFloat {
         let hasChev = label.hasSuffix("\u{2304}")
         let base = hasChev ? String(label.dropLast(2)) : label
         var cw: CGFloat = text(base, 0, 0, size, true, 1, false) + 24
+        if chipKind(label) != nil { cw += 20 }
         if hasChev { cw += 6 + 8 }
         if !count.isEmpty { cw += 6 + text(count, 0, 0, size - 1, true, 1, false) }
         return cw
@@ -800,8 +843,10 @@ final class WidgetView: NSView {
             let path = NSBezierPath(roundedRect: r, xRadius: h / 2, yRadius: h / 2)
             var fgc: NSColor = ink()
             var fga: CGFloat = 0.72
+            let kd = chipKind(label)
+            let eff: NSColor? = tint ?? kd?.1
             if filled {
-                (tint ?? accent()).setFill()
+                (eff ?? accent()).setFill()
                 path.fill()
                 fgc = NSColor.white
                 fga = 1
@@ -820,17 +865,19 @@ final class WidgetView: NSView {
                 ip.stroke()
                 fga = 1
             } else {
-                ov(0.07).setFill()
+                if tint == nil, let kt = kd?.1 { kt.withAlphaComponent(0.18).setFill() } else { ov(0.07).setFill() }
                 path.fill()
             }
-            if let t = tint, !filled { fgc = t; fga = 1 }
+            if let t = eff, !filled { fgc = t; fga = 1 }
             let ty = y + (h - size * 1.22) / 2
             let hasChev = label.hasSuffix("\u{2304}")
             let base = hasChev ? String(label.dropLast(2)) : label
-            let lw = text(base, px + 12, ty, size, true, fga, true, c: fgc)
+            var tx = px + 12
+            if let k = kd { drawChipIcon(k.0, tx + 7, y + h / 2, fgc.withAlphaComponent(fga)); tx += 20 }
+            let lw = text(base, tx, ty, size, true, fga, true, c: fgc)
             if hasChev {
                 // Drawn chevron (the font glyph sits too low): 8x4.5, centred on the text's x-height.
-                let cxv = px + 12 + lw + 6
+                let cxv = tx + lw + 6
                 let cyv = y + h / 2 - 1
                 let cp = NSBezierPath()
                 cp.move(to: NSPoint(x: cxv, y: cyv - 1.5))
@@ -842,7 +889,7 @@ final class WidgetView: NSView {
                 fgc.withAlphaComponent(fga).setStroke()
                 cp.stroke()
             }
-            if !count.isEmpty { text(count, px + 12 + lw + 6, ty + 1, size - 1, true, fga * 0.7, true, c: fgc) }
+            if !count.isEmpty { text(count, tx + lw + 6, ty + 1, size - 1, true, fga * 0.7, true, c: fgc) }
             if let a = action { hits.append(Hit(rect: r, action: a)) }
         }
         return cw
@@ -1964,13 +2011,99 @@ final class WidgetView: NSView {
                 var ch: CGFloat = 16 + 24 + 8
                 ch += capH + h1 + 8 + capH + h2
                 let hasLink: Bool = self.firstURL(it.canvas) != nil
-                if canFinish || hasLink { ch += 8 + 32 }
-                if it.approval { ch += 40 }
                 // outdated or blocked steps get a Re-run button of their own (owner 29.11): a local proof goes through recheck, CI and deploy through cpd
                 let canRerun = (it.stale || it.status == "blocked") && !it.rerun.isEmpty
-                if canRerun { ch += 8 + 32 }
                 let canReverify = it.status == "done" && !it.stale && (it.stage.hasPrefix("Development") || it.stage == "Design QA")
-                if canReverify { ch += 8 + 32 }
+                // action buttons of the opened item: one flow, several per row when they fit (owner 00:15); a dry run (doDraw false) gives the row count for the panel height
+                func detailButtons(_ doDraw: Bool, _ py: CGFloat) -> Int {
+                    let x0 = pad + 18
+                    var fx = x0, fy = py + 8
+                    var used = false
+                    @discardableResult func put(_ label: String, _ filled: Bool, _ tint: NSColor?, _ act: (() -> Void)? = nil) -> CGFloat {
+                        let cw = chipWidth(label, "", 12)
+                        if fx + cw > w - pad - 18 && fx > x0 { fx = x0; fy += 40 }
+                        chip(label, fx, fy, tint: tint, filled: filled, h: 32, doDraw, act)
+                        fx += cw + 8
+                        used = true
+                        return cw
+                    }
+                    if it.from == "owner" && it.status == "todo" {
+                        let qid = it.id
+                        let qtask = sc.task
+                        _ = put("Edit text", false, nil) { self.openComposer(it) }
+                        _ = put("Move to \u{2304}", false, nil) {
+                            let menu = NSMenu()
+                            for st in self.composerStages() {
+                                let mi = NSMenuItem(title: st, action: #selector(WidgetView.moveMenuPicked(_:)), keyEquivalent: "")
+                                mi.target = self
+                                mi.representedObject = [qtask, qid, st]
+                                menu.addItem(mi)
+                            }
+                            menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+                        }
+                        _ = put("Move up", false, nil) { self.queueSend("up", task: qtask, text: "", stage: "", item: qid) }
+                        put("Cancel item", false, nil) { self.queueSend("cancel", task: qtask, text: "", stage: "", item: qid); self.selected = nil }
+                    } else if canFinish {
+                        let others: [Item] = sc.items.filter { $0.id != it.id && $0.status != "done" }
+                        let names: [String] = others.map { "\($0.id) (\($0.text))" }
+                        let rest: String = names.joined(separator: "; ")
+                        let why: String = it.why.isEmpty ? "" : ", " + it.why
+                        let head: String = "\(sc.task): finish this task completely. Start with \(it.id) (\(it.text)), state: \(statusName(it.status))\(why)."
+                        let tail: String = rest.isEmpty ? "" : " Then every other open item: \(rest)."
+                        let prompt: String = head + tail + " Reopen skipped items that are still needed, prove each with wf done --evidence, add anything new to wf, and do not stop or ask until the task is 100% done."
+                        let label: String = it.status == "skip" || it.status == "skipped" ? "Copy reopen prompt" : "Copy finish prompt"
+                        _ = put(copied == "ex:one" ? sentMark() : label, true, nil) { self.sendToClaude(prompt, "ex:one") }
+                        if it.status != "skip" && it.status != "skipped", let dl = self.firstURL(it.canvas) {
+                            let did = "dl:" + it.id
+                            put(copied == did ? sentMark() : "Copy design link", false, nil) { self.copyLink(dl, did) }
+                        }
+                        if (it.status == "skip" || it.status == "skipped") && !it.na {
+                            let nsel = sc.task, nid = it.id
+                            if pendingNA(nsel, nid) {
+                                put("Sending\u{2026}", false, ov(0.35))
+                            } else {
+                                put("Not needed", false, nil) { self.queueSend("na", task: nsel, text: "", stage: "", item: nid); self.onChange() }
+                            }
+                        }
+                    } else if let dl = self.firstURL(it.canvas) {
+                        // a finished design keeps its link button (owner 29.11): done items open the canvas too
+                        let did = "dl:" + it.id
+                        put(copied == did ? sentMark() : "Copy design link", true, nil) { self.copyLink(dl, did) }
+                    }
+                    if it.approval {
+                        // needs the owner's approval: a prompt that makes Claude show the work itself and say what to approve and where
+                        let aid = "ap:" + it.id
+                        let link: String = it.canvas.isEmpty ? "" : " Design/canvas link: \(it.canvas)."
+                        let ap: String = "\(sc.task): \(it.id) (\(it.text)) waits for my approval. Open the work yourself (the canvas board, plan or screen it produced; \(it.evidence.isEmpty ? "no proof recorded" : "proof: " + String(it.evidence.prefix(200)))) and show it to me, say exactly WHAT I should approve and WHERE to look, and what happens to the feature after I approve or reject.\(link) When I answer, record it with wf approve \(it.id) --owner \"<my own words>\", and do not start any other work of this feature before that."
+                        put(copied == aid ? sentMark() : "Copy approval prompt", true, nil) { self.sendToClaude(ap, aid) }
+                    }
+                    if canRerun {
+                        let rtask = sc.task, rid = it.id
+                        if it.rerun == "cpd" {
+                            // CI and deploy steps are proven only by a real cpd run: hand the owner's word over
+                            put(copied == "cpd:" + rid ? sentMark() : "Copy cpd", true, nil) { self.sendToClaude("cpd", "cpd:" + rid) }
+                        } else if it.rechecking {
+                            put("Re-checking\u{2026}", false, ov(0.35))
+                        } else {
+                            put(copied == "rerun:" + rid ? sentMark() : "Re-run", true, nil) {
+                                self.queueSend("rerun", task: rtask, text: "", stage: "", item: rid)
+                                self.showToast("Re-run requested: " + rid)
+                            }
+                        }
+                        // the same step as a prompt for Claude (owner 29.11: the button must also give a prompt to copy)
+                        let how: String = it.rerun == "cpd" ? "It is a CI/deploy step: it is proven only by a real cpd run, so prepare everything for cpd and tell the owner what is left." : "Run it again with wf recheck --only \(rid) --no-cache (or the real command), fix the cause if it fails."
+                        let pp: String = "\(rtask): \(rid) (\(it.text)) is \(it.status == "blocked" ? "blocked" : "outdated"). \(how) Prove it with wf done --evidence, keep wf statuses current, and do not stop until it is closed."
+                        put(copied == "rp:" + rid ? sentMark() : "Copy prompt", false, nil) { self.sendToClaude(pp, "rp:" + rid) }
+                    }
+                    if canReverify {
+                        // verify again with the QA tools (owner 29.11): Design QA and Development QA in turn; dev, QA and Design QA squares go teal until each is proven again
+                        let vtask = sc.task, vid = it.id  // no Re-verify button: it cannot start Claude, so only the prompt is offered (owner 29.11)
+                        let vp: String = "\(vtask): re-verify \(vid) (\(it.text)). First run wf reverify \(vid) so the development step, its live QA and its own Design QA step show as re-verifying (only that trio). Then run its Design QA and Development QA again, one after the other, with their own tools (pixel comparison against the approved boards, live screenshots on the running app, an independent verifier). Prove each with wf done --evidence, keep wf statuses current, and do not stop until all of them are done again."
+                        put(copied == "rvp:" + vid ? sentMark() : "Copy prompt to re-verify", !it.reverify, nil) { self.sendToClaude(vp, "rvp:" + vid) }
+                    }
+                    return used ? Int((fy - (py + 8)) / 40) + 1 : 0
+                }
+                ch += CGFloat(detailButtons(false, 0)) * 40
                 ch += 16
                 if draw {
                     surface(NSRect(x: pad, y: y, width: w - 2 * pad, height: ch), 16, 0.12, 0.05)
@@ -1989,89 +2122,7 @@ final class WidgetView: NSView {
                     py += capH
                     _ = wrapped(explain(it), pad + 18, py, tw, 12, 0.62, true, lh: 1.22)
                     py += h2
-                    if it.from == "owner" && it.status == "todo" {
-                        let qid = it.id
-                        let qtask = sc.task
-                        var qx = pad + 18
-                        let ew = chip("Edit text", qx, py + 8, true) { self.openComposer(it) }
-                        qx += ew + 8
-                        let mw = chip("Move to \u{2304}", qx, py + 8, true) {
-                            let menu = NSMenu()
-                            for st in self.composerStages() {
-                                let mi = NSMenuItem(title: st, action: #selector(WidgetView.moveMenuPicked(_:)), keyEquivalent: "")
-                                mi.target = self
-                                mi.representedObject = [qtask, qid, st]
-                                menu.addItem(mi)
-                            }
-                            menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
-                        }
-                        qx += mw + 8
-                        let uw = chip("Move up", qx, py + 8, true) { self.queueSend("up", task: qtask, text: "", stage: "", item: qid) }
-                        qx += uw + 8
-                        chip("Cancel item", qx, py + 8, tint: color("blocked"), true) { self.queueSend("cancel", task: qtask, text: "", stage: "", item: qid); self.selected = nil }
-                    } else if canFinish {
-                        let others: [Item] = sc.items.filter { $0.id != it.id && $0.status != "done" }
-                        let names: [String] = others.map { "\($0.id) (\($0.text))" }
-                        let rest: String = names.joined(separator: "; ")
-                        let why: String = it.why.isEmpty ? "" : ", " + it.why
-                        let head: String = "\(sc.task): finish this task completely. Start with \(it.id) (\(it.text)), state: \(statusName(it.status))\(why)."
-                        let tail: String = rest.isEmpty ? "" : " Then every other open item: \(rest)."
-                        let prompt: String = head + tail + " Reopen skipped items that are still needed, prove each with wf done --evidence, add anything new to wf, and do not stop or ask until the task is 100% done."
-                        let label: String = it.status == "skip" || it.status == "skipped" ? "Copy reopen prompt" : "Copy finish prompt"
-                        let fw = chip(copied == "ex:one" ? sentMark() : label, pad + 18, py + 8, filled: true, h: 32, true) { self.sendToClaude(prompt, "ex:one") }
-                        if it.status != "skip" && it.status != "skipped", let dl = self.firstURL(it.canvas) {
-                            let did = "dl:" + it.id
-                            chip(copied == did ? sentMark() : "Copy design link", pad + 18 + fw + 8, py + 8, h: 32, true) { self.copyLink(dl, did) }
-                        }
-                        if (it.status == "skip" || it.status == "skipped") && !it.na {
-                            let nsel = sc.task, nid = it.id
-                            if pendingNA(nsel, nid) {
-                                chip("Sending\u{2026}", pad + 18 + fw + 8, py + 8, tint: ov(0.35), h: 32, true)
-                            } else {
-                                chip("Not needed", pad + 18 + fw + 8, py + 8, h: 32, true) { self.queueSend("na", task: nsel, text: "", stage: "", item: nid); self.onChange() }
-                            }
-                        }
-                    } else if let dl = self.firstURL(it.canvas) {
-                        // a finished design keeps its link button (owner 29.11): done items open the canvas too
-                        let did = "dl:" + it.id
-                        chip(copied == did ? sentMark() : "Copy design link", pad + 18, py + 8, filled: true, h: 32, true) { self.copyLink(dl, did) }
-                    }
-                    if it.approval {
-                        // needs the owner's approval: a prompt that makes Claude show the work itself and say what to approve and where
-                        let ay: CGFloat = py + 8 + ((canFinish || hasLink) ? 40 : 0)
-                        let aid = "ap:" + it.id
-                        let link: String = it.canvas.isEmpty ? "" : " Design/canvas link: \(it.canvas)."
-                        let ap: String = "\(sc.task): \(it.id) (\(it.text)) waits for my approval. Open the work yourself (the canvas board, plan or screen it produced; \(it.evidence.isEmpty ? "no proof recorded" : "proof: " + String(it.evidence.prefix(200)))) and show it to me, say exactly WHAT I should approve and WHERE to look, and what happens to the feature after I approve or reject.\(link) When I answer, record it with wf approve \(it.id) --owner \"<my own words>\", and do not start any other work of this feature before that."
-                        chip(copied == aid ? sentMark() : "Copy approval prompt", pad + 18, ay, filled: true, h: 32, true) { self.sendToClaude(ap, aid) }
-                    }
-                    if canRerun {
-                        let ry = py + 8 + ((canFinish || hasLink) ? 40 : 0) + (it.approval ? 40 : 0)
-                        let rtask = sc.task, rid = it.id
-                        var bx = pad + 18
-                        if it.rerun == "cpd" {
-                            // CI and deploy steps are proven only by a real cpd run: hand the owner's word over
-                            bx += chip(copied == "cpd:" + rid ? sentMark() : "Copy cpd", bx, ry, filled: true, h: 32, true) { self.sendToClaude("cpd", "cpd:" + rid) } + 8
-                        } else if it.rechecking {
-                            bx += chip("Re-checking\u{2026}", bx, ry, tint: ov(0.35), h: 32, true) + 8
-                        } else {
-                            bx += chip(copied == "rerun:" + rid ? sentMark() : "\u{21BB} Re-run", bx, ry, filled: true, h: 32, true) {
-                                self.queueSend("rerun", task: rtask, text: "", stage: "", item: rid)
-                                self.showToast("Re-run requested: " + rid)
-                            } + 8
-                        }
-                        // the same step as a prompt for Claude (owner 29.11: the button must also give a prompt to copy)
-                        let how: String = it.rerun == "cpd" ? "It is a CI/deploy step: it is proven only by a real cpd run, so prepare everything for cpd and tell the owner what is left." : "Run it again with wf recheck --only \(rid) --no-cache (or the real command), fix the cause if it fails."
-                        let pp: String = "\(rtask): \(rid) (\(it.text)) is \(it.status == "blocked" ? "blocked" : "outdated"). \(how) Prove it with wf done --evidence, keep wf statuses current, and do not stop until it is closed."
-                        chip(copied == "rp:" + rid ? sentMark() : "Copy prompt", bx, ry, h: 32, true) { self.sendToClaude(pp, "rp:" + rid) }
-                    }
-                    if canReverify {
-                        // verify again with the QA tools (owner 29.11): Design QA and Development QA in turn; dev, QA and Design QA squares go teal until each is proven again
-                        let vy = py + 8 + ((canFinish || hasLink) ? 40 : 0) + (it.approval ? 40 : 0) + (canRerun ? 40 : 0)
-                        let vtask = sc.task, vid = it.id  // no Re-verify button: it cannot start Claude, so only the prompt is offered (owner 29.11)
-                        let vx = pad + 18
-                        let vp: String = "\(vtask): re-verify \(vid) (\(it.text)). First run wf reverify \(vid) so the development step, its live QA and its own Design QA step show as re-verifying (only that trio). Then run its Design QA and Development QA again, one after the other, with their own tools (pixel comparison against the approved boards, live screenshots on the running app, an independent verifier). Prove each with wf done --evidence, keep wf statuses current, and do not stop until all of them are done again."
-                        chip(copied == "rvp:" + vid ? sentMark() : "Copy prompt to re-verify", vx, vy, filled: !it.reverify, h: 32, true) { self.sendToClaude(vp, "rvp:" + vid) }
-                    }
+                    _ = detailButtons(true, py)
                 }
                 y += ch + 16
             }
