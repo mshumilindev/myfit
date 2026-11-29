@@ -398,7 +398,8 @@ export function qaHoldingLine(state) {
       q.qaKind !== 'design' &&
       (q.status === 'todo' ||
         q.status === 'doing' ||
-        (q.status === 'blocked' && !(q.needs === 'cpd' && /\b(cpd|deploy(ed|ment)?)\b/i.test(q.reason ?? '')))) &&
+        (q.status === 'blocked' &&
+          !(q.needs === 'cpd' && /\b(cpd|deploy(ed|ment)?)\b/i.test(q.reason ?? '')))) &&
       state.items.find((d) => d.id === q.qaOf)?.status === 'done',
   );
 }
