@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 141
+// devflow-widget-rev: 142
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 141
+let widgetRev = 142
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -2051,18 +2051,10 @@ final class WidgetView: NSView {
                 if canReverify {
                     // verify again with the QA tools (owner 29.11): Design QA and Development QA in turn; dev, QA and Design QA squares go teal until each is proven again
                     let vy = py + 8 + ((canFinish || hasLink) ? 40 : 0) + (canRerun ? 40 : 0)
-                    let vtask = sc.task, vid = it.id
-                    var vx = pad + 18
-                    if it.reverify {
-                        vx += chip("Re-verifying\u{2026}", vx, vy, tint: ov(0.35), h: 32, true) + 8
-                    } else {
-                        vx += chip(copied == "rv:" + vid ? sentMark() : "\u{21BB} Re-verify", vx, vy, filled: true, h: 32, true) {
-                            self.queueSend("reverify", task: vtask, text: "", stage: "", item: vid)
-                            self.showToast("Re-verification requested: " + vid)
-                        } + 8
-                    }
+                    let vtask = sc.task, vid = it.id  // no Re-verify button: it cannot start Claude, so only the prompt is offered (owner 29.11)
+                    let vx = pad + 18
                     let vp: String = "\(vtask): re-verify \(vid) (\(it.text)). First run wf reverify \(vid) so the development step, its live QA and its own Design QA step show as re-verifying (only that trio). Then run its Design QA and Development QA again, one after the other, with their own tools (pixel comparison against the approved boards, live screenshots on the running app, an independent verifier). Prove each with wf done --evidence, keep wf statuses current, and do not stop until all of them are done again."
-                    chip(copied == "rvp:" + vid ? sentMark() : "Copy prompt", vx, vy, h: 32, true) { self.sendToClaude(vp, "rvp:" + vid) }
+                    chip(copied == "rvp:" + vid ? sentMark() : "Copy prompt to re-verify", vx, vy, filled: !it.reverify, h: 32, true) { self.sendToClaude(vp, "rvp:" + vid) }
                 }
             }
             y += ch + 16
