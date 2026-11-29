@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 107
+// devflow-widget-rev: 108
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 107
+let widgetRev = 108
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -239,9 +239,16 @@ func setLoad(_ step: Int, failed: String = "") {
 }
 
 /// `fast`: read the already-fetched local wf-state ref only (no network), so the real widget shows at once on launch.
+var lastHead = ""
+var lastSnap = Snapshot()
+var snapUnchanged = false
 func loadSnapshot(fast: Bool = false) -> Snapshot {
     if !fast { setLoad(0) }
     if !fast { _ = git(["fetch", "-q", "origin", "+refs/heads/wf-state:refs/remotes/origin/wf-state"]) }
+    // nothing new on the branch: reuse the last parsed snapshot, so an idle poll costs one fetch and no parsing or redraw (owner 29.11: keep the load on the widget minimal)
+    let head = git(["rev-parse", "refs/remotes/origin/wf-state"]).trimmingCharacters(in: .whitespacesAndNewlines)
+    snapUnchanged = !fast && !head.isEmpty && head == lastHead
+    if snapUnchanged { return lastSnap }
     let names = git(["ls-tree", "--name-only", "refs/remotes/origin/wf-state", "wf/"]).split(separator: "\n")
     var snap = Snapshot()
     var newest = 0.0
@@ -330,6 +337,7 @@ func loadSnapshot(fast: Bool = false) -> Snapshot {
         }
         return b
     }
+    if !head.isEmpty { lastHead = head; lastSnap = snap }
     return snap
 }
 
@@ -2551,7 +2559,9 @@ final class App: NSObject {
             if on != me.view.shotOpen { me.view.shotOpen = on; me.place() }
             let v = me.view
             // two full-size pictures on the UI thread freeze the widget: at most one pair every 20 s (owner 29.11)
-            guard on, Date().timeIntervalSince(me.lastShot) >= 20, let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return }
+            let flagText = (try? String(contentsOfFile: flag, encoding: .utf8)) ?? ""
+            // periodic pictures only when the flag says "auto": a plain flag just keeps the panel open for the command channel
+            guard on, flagText.hasPrefix("auto"), Date().timeIntervalSince(me.lastShot) >= 20, let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return }
             me.lastShot = Date()
             let keepScroll = v.scrollY
             v.scrollY = 0
@@ -2600,11 +2610,11 @@ final class App: NSObject {
         refresh()
         Timer.scheduledTimer(withTimeInterval: 4, repeats: true) { _ in self.refresh(); self.frontChanged() }
         // Pulse frame rate: only while something is in progress and the panel is on screen.
-        Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { _ in
-            // a re-check shimmer redraws every 4th tick (about 2.5 fps): the full layout is redrawn each time and 30+ shimmering squares stalled the main thread (R.87)
+        Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { _ in
+            // a re-check shimmer redraws every 2nd tick (about 2.5 fps): the full layout is redrawn each time and 30+ shimmering squares stalled the main thread (R.87)
             self.pulseTick += 1
             let calm = self.view.snap.cards.contains { $0.items.contains { $0.rechecking } }
-            if calm && self.pulseTick % 4 != 0 { return }
+            if calm && self.pulseTick % 2 != 0 { return }
             if (self.view.hasDoing || !loadFirstDone || !loadFailed.isEmpty) && self.panel.isVisible { self.view.needsDisplay = true }
         }
     }
@@ -2701,6 +2711,7 @@ final class App: NSObject {
                 saveOutbox()
                 outboxLock.unlock()
                 if unsent { flushOutbox { self.view.onChange() } }
+                if snapUnchanged { self.refreshing = false; return }
                 self.view.snap = s
                 self.view.note = s.cards.isEmpty ? "No data (git fetch failed?)" : ""
                 self.refreshing = false
