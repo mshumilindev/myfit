@@ -1820,10 +1820,12 @@ final class WidgetView: NSView {
                         rp.stroke()
                     }
                     if !it.amends.isEmpty {
-                        // an amendment of an earlier request: a white tab on the square's left edge
-                        let tab = NSBezierPath(roundedRect: NSRect(x: r.minX, y: r.minY + 2, width: 3, height: r.height - 4), xRadius: 1.5, yRadius: 1.5)
-                        (darkTheme ? NSColor.white.withAlphaComponent(0.9) : ink()).setFill()
-                        tab.fill()
+                        // an amendment of an earlier request: a thin edge strip on the square's left, clipped to the square (like the dashboard)
+                        NSGraphicsContext.saveGraphicsState()
+                        NSBezierPath(roundedRect: r, xRadius: 3.5, yRadius: 3.5).addClip()
+                        (darkTheme ? NSColor.white.withAlphaComponent(0.55) : ink().withAlphaComponent(0.55)).setFill()
+                        NSBezierPath(rect: NSRect(x: r.minX, y: r.minY, width: 2.5, height: r.height)).fill()
+                        NSGraphicsContext.restoreGraphicsState()
                     }
                     if it.status == "skipped" && !it.na && pendingNA(c.task, it.id) {
                         // "Not needed" sent, waiting for the snapshot to confirm: dashed outline
