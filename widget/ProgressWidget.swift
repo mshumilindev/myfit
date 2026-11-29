@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 131
+// devflow-widget-rev: 132
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 131
+let widgetRev = 132
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -1649,6 +1649,14 @@ final class WidgetView: NSView {
             bar(NSRect(x: ix, y: top + 60, width: iw, height: 8), CGFloat(c.pct) / 100, NSColor(srgbRed: 0.184, green: 0.663, blue: 0.408, alpha: 1), NSColor(srgbRed: 0.345, green: 0.839, blue: 0.553, alpha: 1), glow: true)
             var ty = top + 80
             text(c.task, ix, ty, 14, true, 1, true)
+            // watchdog status always on top of the main card: heartbeat age, or down after 2 min of silence (open work only)
+            let wdOpen = c.items.contains { ($0.status == "todo" && !$0.locked) || $0.status == "doing" }
+            if snap.wdTs > 0 && wdOpen {
+                let wdAge = max(0, (Date().timeIntervalSince1970 * 1000 - snap.wdTs) / 60000)
+                let down = wdAge > 2
+                let label = down ? "\u{25CF} watchdog down \(Int(wdAge)) min" : "\u{25CF} watchdog ok \u{00B7} \(Int(wdAge)) min"
+                text(label, 0, ty + 1.5, 11.5, true, 1, true, right: w - pad - 20, c: tcolor(down ? "blocked" : "done"))
+            }
             ty += 17
             if subH > 0 { ty += 2; _ = wrapped(subLine, ix, ty, iw, 12, 0.55, true, lh: 1.15); ty += subH }
             if blurbH > 0 { ty += 2; _ = wrapped(c.blurb, ix, ty, iw, 12.5, 0.92, true, lh: 1.22) }
@@ -2009,13 +2017,6 @@ final class WidgetView: NSView {
             if recN > 0 { counters.append(("\(recN) re-checking", "doing")) }
             if n("blocked") > 0 { counters.append(("\(n("blocked")) blocked", "blocked")) }
             if n("skipped") > 0 { counters.append(("\(n("skipped")) skipped", "skipped")) }
-            // the watchdog publishes its heartbeat every minute; over 2 min of silence with open work = it is down
-            let openN = c0.items.filter { ($0.status == "todo" && !$0.locked) || $0.status == "doing" }.count
-            let wdAge = (Date().timeIntervalSince1970 * 1000 - snap.wdTs) / 60000
-            // always visible: the watchdog is ok (age of its last heartbeat) or down
-            if snap.wdTs > 0 && openN > 0 {
-                counters.append(wdAge > 2 ? ("watchdog down \(Int(wdAge)) min", "blocked") : ("watchdog ok \u{00B7} \(Int(max(0, wdAge))) min", "done"))
-            }
         }
         let avail = w - 2 * pad
         // Main-foot: counters left and buttons right share one row when they fit; otherwise counters wrap above.
