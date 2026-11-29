@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 159
+// devflow-widget-rev: 160
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 159
+let widgetRev = 160
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -2117,8 +2117,8 @@ final class WidgetView: NSView {
                     if it.approval && !it.locked {
                         // needs the owner's approval: a white exclamation mark (bar + dot) on the orange square
                         NSColor.white.withAlphaComponent(0.95).setFill()
-                        NSBezierPath(roundedRect: NSRect(x: r.midX - 1.0, y: r.minY + 3.6, width: 2.0, height: r.height - 10.4), xRadius: 1.0, yRadius: 1.0).fill()
-                        NSBezierPath(ovalIn: NSRect(x: r.midX - 1.1, y: r.maxY - 5.4, width: 2.2, height: 2.2)).fill()
+                        NSBezierPath(roundedRect: NSRect(x: r.midX - 1.1, y: r.minY + 3.0, width: 2.2, height: r.height * 0.48), xRadius: 1.1, yRadius: 1.1).fill()
+                        NSBezierPath(ovalIn: NSRect(x: r.midX - 1.3, y: r.maxY - 5.2, width: 2.6, height: 2.6)).fill()
                     }
                     if it.rechecking {
                         // re-check running: a STATIC marker (owner 29.11, R.147: the animated shimmer repainted the whole panel for every square while a recheck ran and the widget lagged); no spot(), so nothing repaints
