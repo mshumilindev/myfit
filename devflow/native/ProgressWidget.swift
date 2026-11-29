@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 168
+// devflow-widget-rev: 170
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 168
+let widgetRev = 170
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -726,6 +726,7 @@ final class WidgetView: NSView {
     var hits: [Hit] = []
     var squares: [(NSRect, Item)] = []
     var hover: Item? = nil
+    var collapsedBlocks: Set<Int> = []
     /// Text cut with an ellipsis registers its full form here while drawing; hovering it shows the whole text (owner 29.11).
     var cutTips: [(NSRect, String)] = []
     /// Where something is animating on screen (view coordinates, filled by draw): the pulse timer repaints only these rects (R.142)
@@ -2192,12 +2193,13 @@ final class WidgetView: NSView {
         func blockItems(_ b: Int) -> [Item] { c.items.filter { it in let g = it.stage.isEmpty ? "Development" : it.stage; return g != "Later" && blockOf(g) == b } }
         var lastBlock = -1
         var railTopY: CGFloat = 0
+        var railColor: NSColor = NSColor.gray
         func closeRail(_ endY: CGFloat) {
             guard railTopY > 0, draw else { return }
             let rl = NSBezierPath()
-            rl.move(to: NSPoint(x: 13, y: railTopY)); rl.line(to: NSPoint(x: 13, y: endY))
-            rl.lineWidth = 1.5
-            ov(0.22).setStroke()
+            rl.move(to: NSPoint(x: pad + 14, y: railTopY)); rl.line(to: NSPoint(x: pad + 14, y: endY))
+            rl.lineWidth = 1
+            railColor.withAlphaComponent(0.33).setStroke()
             rl.stroke()
             railTopY = 0
         }
@@ -2212,48 +2214,66 @@ final class WidgetView: NSView {
                 let bi = blockItems(bk)
                 let bdone = bi.filter { ($0.status == "done" && !$0.stale && !$0.reverify) || ($0.status == "skipped" && $0.na) }.count
                 let bpct = bi.isEmpty ? 0 : bdone * 100 / bi.count
-                let bst: NSColor = bdone == bi.count && !bi.isEmpty ? color("done") : (bi.contains { $0.status == "doing" } ? color("doing") : ov(0.45))
-                y += 14
+                // block colours of the approved board (Blocks13): purple, blue, amber, green
+                let bcols: [NSColor] = [
+                    NSColor(srgbRed: 0x9b / 255.0, green: 0x7b / 255.0, blue: 0xf0 / 255.0, alpha: 1),
+                    NSColor(srgbRed: 0x4d / 255.0, green: 0x94 / 255.0, blue: 0xf2 / 255.0, alpha: 1),
+                    NSColor(srgbRed: 0xe3 / 255.0, green: 0xab / 255.0, blue: 0x40 / 255.0, alpha: 1),
+                    NSColor(srgbRed: 0x40 / 255.0, green: 0xbd / 255.0, blue: 0x78 / 255.0, alpha: 1),
+                    NSColor(white: 0.6, alpha: 1),
+                ]
+                let bst = bcols[bk]
+                y += 10
                 if draw {
-                    let cx: CGFloat = 14, cy = y + 14
-                    bst.withAlphaComponent(0.25).setFill()
-                    NSBezierPath(ovalIn: NSRect(x: cx - 13, y: cy - 13, width: 26, height: 26)).fill()
-                    let ring = NSBezierPath(ovalIn: NSRect(x: cx - 13, y: cy - 13, width: 26, height: 26))
-                    ring.lineWidth = 1.2
-                    bst.withAlphaComponent(0.7).setStroke()
-                    ring.stroke()
-                    bst.setStroke()
+                    let cx = pad + 14, cy = y + 9
+                    func pt(_ a: CGFloat, _ b: CGFloat) -> NSPoint { NSPoint(x: cx + (a - 12) * 0.75, y: cy + (b - 12) * 0.75) }
                     let ic = NSBezierPath()
-                    ic.lineWidth = 1.8; ic.lineCapStyle = .round; ic.lineJoinStyle = .round
+                    ic.lineWidth = 1.5; ic.lineCapStyle = .round; ic.lineJoinStyle = .round
                     switch bk {
-                    case 0: for k in 0..<3 { ic.move(to: NSPoint(x: cx - 5, y: cy - 4 + CGFloat(k) * 4)); ic.line(to: NSPoint(x: cx + 5 - (k == 2 ? 4 : 0), y: cy - 4 + CGFloat(k) * 4)) }
-                    case 1: ic.move(to: NSPoint(x: cx - 3, y: cy - 5)); ic.line(to: NSPoint(x: cx + 3, y: cy)); ic.line(to: NSPoint(x: cx - 3, y: cy + 5))
-                    case 2: ic.move(to: NSPoint(x: cx - 5, y: cy)); ic.line(to: NSPoint(x: cx - 1.5, y: cy + 4)); ic.line(to: NSPoint(x: cx + 5, y: cy - 4))
-                    case 3: ic.move(to: NSPoint(x: cx, y: cy + 5)); ic.line(to: NSPoint(x: cx, y: cy - 5)); ic.move(to: NSPoint(x: cx - 4, y: cy - 1)); ic.line(to: NSPoint(x: cx, y: cy - 5)); ic.line(to: NSPoint(x: cx + 4, y: cy - 1))
+                    case 0: ic.move(to: pt(4, 17)); ic.line(to: pt(9, 12)); ic.line(to: pt(12, 15)); ic.line(to: pt(18, 7))
+                    case 1: ic.move(to: pt(8, 8)); ic.line(to: pt(4, 12)); ic.line(to: pt(8, 16)); ic.move(to: pt(16, 8)); ic.line(to: pt(20, 12)); ic.line(to: pt(16, 16))
+                    case 2: ic.move(to: pt(5, 12)); ic.line(to: pt(9, 16)); ic.line(to: pt(19, 6))
+                    case 3: ic.move(to: pt(12, 4)); ic.line(to: pt(12, 16)); ic.move(to: pt(7, 11)); ic.line(to: pt(12, 16)); ic.line(to: pt(17, 11)); ic.move(to: pt(5, 20)); ic.line(to: pt(19, 20))
                     default: ic.appendOval(in: NSRect(x: cx - 1.5, y: cy - 1.5, width: 3, height: 3))
                     }
+                    bst.setStroke()
                     ic.stroke()
-                    let nw = text(blockNames[bk], pad + 20, y + 5, 16, true, 1, true)
-                    _ = text("\(bpct)%", pad + 20 + nw + 8, y + 8, 12, true, 1, true, c: bst)
-                    railTopY = cy + 14
+                    let nw = text(blockNames[bk], pad + 38, y + 1, 13, true, 1, true)
+                    _ = text("\u{00B7} \(bpct)%", pad + 38 + nw + 5, y + 3, 11, false, 0.55, true)
+                    railTopY = y + 18 + 4
+                    railColor = bst
+                    let isShut = collapsedBlocks.contains(bk)
+                    let chv = NSBezierPath()
+                    chv.lineWidth = 1.5; chv.lineCapStyle = .round; chv.lineJoinStyle = .round
+                    let hx = w - pad - 8, hy = y + 9
+                    if isShut { chv.move(to: NSPoint(x: hx - 2, y: hy - 4)); chv.line(to: NSPoint(x: hx + 2, y: hy)); chv.line(to: NSPoint(x: hx - 2, y: hy + 4)) } else { chv.move(to: NSPoint(x: hx - 4, y: hy - 2)); chv.line(to: NSPoint(x: hx, y: hy + 2)); chv.line(to: NSPoint(x: hx + 4, y: hy - 2)) }
+                    ov(0.55).setStroke()
+                    chv.stroke()
+                    let bkk = bk
+                    hits.append(Hit(rect: NSRect(x: pad, y: y - 4, width: w - 2 * pad, height: 26)) {
+                        if self.collapsedBlocks.contains(bkk) { self.collapsedBlocks.remove(bkk) } else { self.collapsedBlocks.insert(bkk) }
+                        self.onChange()
+                    })
                 }
-                y += 36
+                y += 18 + 8
             }
+            if bk >= 0 && collapsedBlocks.contains(bk) { continue }
             if g == "Later" { y += 16 }  // air above the Later panel
-            if draw && fit(g, 11, true, w - 2 * pad - 60) != g { cutTips.append((NSRect(x: pad, y: y - 2, width: w - 2 * pad - 60, height: 18), g)) }
-            caps(fit(g, 11, true, w - 2 * pad - 60), pad, y, 11, 0.08, darkTheme ? 0.62 : 0.62, draw)
+            let ind: CGFloat = g == "Later" ? 0 : 38
+            if draw && fit(g, 11, true, w - 2 * pad - 60 - ind) != g { cutTips.append((NSRect(x: pad + ind, y: y - 2, width: w - 2 * pad - 60 - ind, height: 18), g)) }
+            caps(fit(g, 11, true, w - 2 * pad - 60 - ind), pad + ind, y, 11, 0.08, darkTheme ? 0.62 : 0.62, draw)
             text("\(gd)/\(its.count)", 0, y, 11.5, true, full ? 1 : 0.55, draw, right: w - pad, c: full ? tcolor("done") : nil)
             y += 20
-            if its.isEmpty { text("not planned yet", pad, y - 2, 10, false, 0.4, draw); y += sq + 14; continue }
+            if its.isEmpty { text("not planned yet", pad + ind, y - 2, 10, false, 0.4, draw); y += sq + 14; continue }
             if g != "Later" {
                 // category progress bar (owner 29.11): done share in green, then in progress (blue) and re-verifying (teal) as segments
                 if draw {
-                    let bw = w - 2 * pad
-                    let track = NSRect(x: pad, y: y - 2, width: bw, height: 4)
+                    let bw = w - 2 * pad - ind
+                    let track = NSRect(x: pad + ind, y: y - 2, width: bw, height: 4)
                     ov(darkTheme ? 0.10 : 0.12).setFill()
                     NSBezierPath(roundedRect: track, xRadius: 2, yRadius: 2).fill()
                     let n = CGFloat(its.count)
-                    var sx = pad
+                    var sx = pad + ind
                     let segs: [(Int, NSColor)] = [
                         (gd, color("done")),
                         (its.filter { $0.reverify }.count, colorOf(Item(id: "", text: "", status: "done", why: "", evidence: "", stage: "", stale: false, reverify: true))),
@@ -2268,7 +2288,7 @@ final class WidgetView: NSView {
                 }
                 y += 8
             }
-            let avail = w - 2 * pad
+            let avail = w - 2 * pad - ind
             let cols = max(1, Int(floor((avail + gap) / (sq + gap))))
             let gx: CGFloat = gap  // Main board: fixed 4 pt gap, left aligned (flex-wrap)
             if g == "Later" {
@@ -2282,11 +2302,11 @@ final class WidgetView: NSView {
                     NSColor(srgbRed: 0.62, green: 0.50, blue: 0.95, alpha: 0.38).setStroke(); pp.lineWidth = 1; pp.stroke()
                 }
             }
-            var bx = pad
+            var bx = pad + ind
             var pulsing: [NSRect] = []
             var pulsingRV: [NSRect] = []
             for it in (g == "Later" ? its.sorted { $0.lane < $1.lane } : its) {
-                if bx + sq > w - pad + 0.5 { bx = pad; y += sq + gx }
+                if bx + sq > w - pad + 0.5 { bx = pad + ind; y += sq + gx }
                 let r = NSRect(x: bx, y: y, width: sq, height: sq)
                 if draw {
                     if it.reverify {
