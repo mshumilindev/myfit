@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 153
+// devflow-widget-rev: 154
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 153
+let widgetRev = 154
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -2635,7 +2635,10 @@ final class WidgetView: NSView {
         return y + 16
     }
 
+    /// time of the last scroll: animation ticks stay quiet while the owner scrolls, so the shimmer never competes with scrolling (R.147)
+    var lastScrollAt = Date.distantPast
     override func scrollWheel(with event: NSEvent) {
+        lastScrollAt = Date()
         let maxScroll = max(0, contentHeight - bounds.height)
         scrollY = min(max(0, scrollY - event.scrollingDeltaY), maxScroll)
         needsDisplay = true
@@ -2964,6 +2967,7 @@ final class App: NSObject {
             if loadingNow || self.wasLoading { self.place() }
             self.wasLoading = loadingNow
             guard self.panel.isVisible else { return }
+            if Date().timeIntervalSince(self.view.lastScrollAt) < 0.3 { return }
             // only the animated squares are repainted (R.142); a full repaint stays for the loading plaque, the start-up and a view that has not drawn yet
             if !self.view.animRects.isEmpty && loadFirstDone && loadFailed.isEmpty && !loadingNow {
                 for r in self.view.animRects { self.view.setNeedsDisplay(r) }
