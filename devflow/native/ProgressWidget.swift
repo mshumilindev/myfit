@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 129
+// devflow-widget-rev: 130
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 129
+let widgetRev = 130
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -2012,7 +2012,10 @@ final class WidgetView: NSView {
             // the watchdog republishes its heartbeat every 10 min; 25 min of silence with open work = it is down
             let openN = c0.items.filter { ($0.status == "todo" && !$0.locked) || $0.status == "doing" }.count
             let wdAge = (Date().timeIntervalSince1970 * 1000 - snap.wdTs) / 60000
-            if snap.wdTs > 0 && openN > 0 && wdAge > 25 { counters.append(("watchdog down \(Int(wdAge)) min", "blocked")) }
+            // always visible: the watchdog is ok (age of its last heartbeat) or down
+            if snap.wdTs > 0 && openN > 0 {
+                counters.append(wdAge > 25 ? ("watchdog down \(Int(wdAge)) min", "blocked") : ("watchdog ok \u{00B7} \(Int(max(0, wdAge))) min", "done"))
+            }
         }
         let avail = w - 2 * pad
         // Main-foot: counters left and buttons right share one row when they fit; otherwise counters wrap above.

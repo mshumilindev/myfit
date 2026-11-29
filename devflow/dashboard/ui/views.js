@@ -1830,6 +1830,14 @@ export function alerts(feed) {
   // the watchdog republishes its heartbeat every 10 min; 25 min of silence = it is down (the widget says the same)
   const wd = feed?.watchdog;
   const wdMin = wd?.ts && !wd.finished ? Math.round((Date.now() - wd.ts) / 60000) : 0;
+  const wdOk =
+    wdMin > 0 || wd?.ts
+      ? h(
+          'div',
+          { class: 't-m', style: 'font-size:12px;padding:0 4px' },
+          wdMin > 25 ? '' : `watchdog ok \u00b7 heartbeat ${mins(Math.max(0, wdMin))} ago`,
+        )
+      : null;
   const wdDown =
     wdMin > 25
       ? h(
@@ -1843,7 +1851,7 @@ export function alerts(feed) {
           h('span', { class: 'pill p' }, 'WATCHDOG DOWN'),
           `No heartbeat for ${mins(wdMin)}. Any wf command revives it; the session wake-up chain does it within 10 minutes.`,
         )
-      : null;
+      : wdOk;
   return [ciBanner(feed), wdDown, stall];
 }
 
