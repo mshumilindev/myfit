@@ -154,3 +154,19 @@ describe('drop', () => {
     expect(r.items).toHaveLength(0);
   });
 });
+
+describe('a design that is not started does not hold back development', () => {
+  it('development can start while a new design is still todo', () => {
+    const s: any = {
+      task: { id: 'T', title: 't', ts: 1 },
+      items: [
+        { id: 'K.d', text: 'k', kind: 'step', status: 'todo', stage: 'Design' },
+        { id: 'R.1', text: 'r', kind: 'step', status: 'todo', stage: 'Development' },
+      ],
+      stall: 0,
+      parked: [],
+    };
+    const r: any = reduce(s, { type: 'doing', ts: 5, item: 'R.1' } as never);
+    expect(r.items.find((i: any) => i.id === 'R.1').status).toBe('doing');
+  });
+});

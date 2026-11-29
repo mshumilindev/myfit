@@ -309,6 +309,12 @@ export function blockingStage(items, item) {
         !isHidden(i) &&
         !i.locked &&
         !waitingDesignQa(items, i) &&
+        // technical debt first (owner 29.11): a design not yet started never holds back development work
+        !(
+          stageBaseOf(st) === 'Design' &&
+          stageBaseOf(mine) === 'Development' &&
+          i.status === 'todo'
+        ) &&
         i.id !== item.id,
     );
     if (open.length) return { stage: st, ids: open.map((i) => i.id) };
