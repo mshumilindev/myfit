@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 132
+// devflow-widget-rev: 133
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 132
+let widgetRev = 133
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -71,9 +71,16 @@ func git(_ args: [String], in dir: String? = nil) -> String {
     let out = Pipe()
     p.standardOutput = out
     p.standardError = Pipe()
+    var env = ProcessInfo.processInfo.environment
+    env["GIT_TERMINAL_PROMPT"] = "0"  // never wait for a credential prompt
+    p.environment = env
     do { try p.run() } catch { return "" }
+    // a hung git (network, lock, prompt) must never freeze the snapshot loader: kill it after 60 s so the next poll retries
+    let killer = DispatchWorkItem { if p.isRunning { p.terminate() } }
+    DispatchQueue.global().asyncAfter(deadline: .now() + 60, execute: killer)
     let d = out.fileHandleForReading.readDataToEndOfFile()
     p.waitUntilExit()
+    killer.cancel()
     return String(data: d, encoding: .utf8) ?? ""
 }
 
