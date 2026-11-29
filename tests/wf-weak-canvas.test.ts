@@ -30,7 +30,7 @@ describe('a design never closes without its canvas link', () => {
   it('rejects done on a design item until wf canvas, accepts it after', () => {
     const dir = mkdtempSync(join(tmpdir(), 'wfc-'));
     const wf = (...a: string[]) => run(a, { dir });
-    wf('start', 'T-1', 't');
+    wf('start', 'T-1', 't', '--no-branch');
     wf('add', 'D.1', '--kind', 'extra', '--stage', 'Design', '--text', 'design x');
     const blocked = wf('block', 'D.1', '--needs', 'design', '--reason', 'owner approves');
     expect(blocked.code).not.toBe(0);
