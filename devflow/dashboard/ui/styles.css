@@ -1644,3 +1644,64 @@ body {
 .ld-wrap > .ld-card {
   margin-top: 0;
 }
+
+/* squares grid (widget parity) */
+.sq-grid {
+  display: grid;
+  gap: 14px;
+}
+.sq-h {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  margin-bottom: 6px;
+}
+.sq-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.sq {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  background: var(--line, #3a3a48);
+  display: inline-block;
+}
+.sq.s-done {
+  background: #5fbf7a;
+}
+.sq.s-doing {
+  background: #4f8cff;
+  animation: sq-pulse 1.2s ease-in-out infinite;
+}
+.sq.s-blocked {
+  background: #e5534b;
+}
+.sq.s-skipped {
+  background: #d9b44a;
+}
+.sq.s-na {
+  background: #8a8aa0;
+}
+.sq.s-locked {
+  background: #6b5b95;
+}
+.sq.s-rechecking {
+  background: #4f8cff;
+  animation: sq-pulse 0.7s ease-in-out infinite;
+}
+.recheck-banner {
+  margin-bottom: 8px;
+}
+@keyframes sq-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sq.s-doing,
+  .sq.s-rechecking {
+    animation: none;
+  }
+}

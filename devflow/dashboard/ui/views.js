@@ -294,6 +294,73 @@ const STAGES = [
   'Deploy prod',
 ];
 
+/** The widget's square grid: one square per item, grouped by category, hover/focus shows what it is and why. */
+function squareGrid(t) {
+  const extra = [...new Set(t.items.map((i) => i.stage).filter((g) => g && !STAGES.includes(g)))];
+  const feat = extra.filter((g) => g.startsWith('Development'));
+  const at = STAGES.indexOf('Development') + 1;
+  const order = [...STAGES.slice(0, at), ...feat, ...STAGES.slice(at)];
+  const cls = (i) =>
+    i.rechecking
+      ? 'rechecking'
+      : i.lockedNow
+        ? 'locked'
+        : i.status === 'done' && i.stale
+          ? 'todo'
+          : i.status === 'skipped' && i.na
+            ? 'na'
+            : i.status;
+  return h(
+    'div',
+    { class: 'sq-grid' },
+    order.map((g) => {
+      const its = t.items.filter((i) => (i.stage || 'Development') === g);
+      const done = its.filter((i) => cls(i) === 'done' || cls(i) === 'na').length;
+      return h(
+        'div',
+        { class: 'sq-cat' },
+        h(
+          'div',
+          { class: 'sq-h' },
+          h('span', null, g),
+          h('span', { class: 't-m' }, `${done}/${its.length}`),
+        ),
+        h(
+          'div',
+          { class: 'sq-row' },
+          its.map((i) =>
+            h('i', {
+              class: `sq s-${cls(i)}`,
+              tabindex: '0',
+              title: [
+                `${i.id} · ${i.rechecking ? 'recheck running' : i.stale ? 're-run needed' : i.status}`,
+                i.text,
+                i.note,
+                i.why,
+              ]
+                .filter(Boolean)
+                .join('\n'),
+              'aria-label': `${i.id} ${i.status}`,
+            }),
+          ),
+        ),
+      );
+    }),
+  );
+}
+
+/** One line while `wf recheck` runs, same as the widget's animated squares. */
+function recheckBanner(t) {
+  const n = t.items.filter((i) => i.rechecking).length;
+  return n
+    ? h(
+        'div',
+        { class: 'pill w recheck-banner' },
+        `Recheck running · ${n} step${n === 1 ? '' : 's'} being verified`,
+      )
+    : null;
+}
+
 /** Every stage of the work, always (empty ones visible), until the task is fully closed. */
 function stageStrip(t) {
   // feature categories ("Development · <feature>") sit right after Development, in the order they were added
@@ -658,8 +725,10 @@ function overview(t) {
       kpi('Waiting for me', String(t.plan.blocked), 'blocked items'),
       kpi('Sessions', String(t.capture.sessions), 'recorded'),
     ),
+    recheckBanner(t),
     questionsCard(t),
     queueCard(t),
+    card('Squares', 'every item, hover for details', squareGrid(t)),
     card('Stages', 'from start to deploy, always shown', stageStrip(t)),
     card('Progress by section', `${t.plan.done}/${t.plan.total}`, chapters(t)),
     card(

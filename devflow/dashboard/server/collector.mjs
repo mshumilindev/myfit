@@ -351,6 +351,10 @@ export function publishedTasks(git) {
           ...(b.from === 'owner' ? { from: 'owner' } : {}),
           stage: String(b.stage ?? '').slice(0, 40),
           why: String(b.why ?? '').slice(0, 80),
+          ...(b.rechecking ? { rechecking: true } : {}),
+          ...(b.note ? { note: String(b.note).slice(0, 80) } : {}),
+          ...(b.na ? { na: true } : {}),
+          ...(b.lockedNow ? { lockedNow: true } : {}),
         }));
         const prev = out.get(t.task);
         if (!prev || items.length >= prev.items.length)
@@ -519,6 +523,7 @@ export function collect({ root, stateDir, git, gh, linear = {}, now = Date.now()
         items = items.map((/** @type {any} */ i) => ({
           ...i,
           stale: meta.get(i.id)?.stale === true,
+          rechecking: meta.get(i.id)?.rechecking === true,
           stage: i.stage || meta.get(i.id)?.stage || '',
         }));
       }
@@ -535,7 +540,9 @@ export function collect({ root, stateDir, git, gh, linear = {}, now = Date.now()
           !(i.optional && i.status === 'todo'),
       );
       const outOfCount = (/** @type {any} */ i) =>
-        (i.locked === true && othersOpen) || (i.optional === true && i.status === 'todo');
+        i.lockedNow === true ||
+        (i.locked === true && othersOpen) ||
+        (i.optional === true && i.status === 'todo');
       const counted = items.filter((/** @type {any} */ i) => !outOfCount(i));
       const naDone = counted.filter(
         (/** @type {any} */ i) => i.status === 'skipped' && i.na,
@@ -562,6 +569,8 @@ export function collect({ root, stateDir, git, gh, linear = {}, now = Date.now()
           status: i.status,
           kind: i.kind,
           stale: i.stale === true,
+          ...(i.rechecking ? { rechecking: true } : {}),
+          ...(i.note ? { note: String(i.note).slice(0, 80) } : {}),
           stage: String(i.stage ?? '').slice(0, 40),
           ...(i.from === 'owner' ? { from: 'owner' } : {}),
           text: String(i.text ?? '').slice(0, 70),
