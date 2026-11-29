@@ -1056,3 +1056,14 @@ describe('plain Development category cannot exist (owner 29.11, R.160)', () => {
     expect(() => reduce(s, { type: 'restage', ts: T, item: 'f2', stage: 'Development' })).toThrow(/plain Development/);
   });
 });
+
+describe('plain Development stays impossible on unlock and odd spellings (R.160 verifier)', () => {
+  it('unlock of a legacy Later item lands in a feature; empty/lowercase restage refused', () => {
+    let s = reduce(withItems(), { type: 'add', ts: T, item: 'g1', kind: 'step', text: 'x', stage: 'Development · Alpha' });
+    s = reduce(s, { type: 'add', ts: T, item: 'g2', kind: 'step', text: 'y', locked: true, stage: 'Development · Later' });
+    s = reduce(s, { type: 'unlock', ts: T, item: 'g2' });
+    expect(s.items.find((i: { id: string }) => i.id === 'g2').stage).toBe('Development · Alpha');
+    for (const st of ['', 'development', ' Development '])
+      expect(() => reduce(s, { type: 'restage', ts: T, item: 'g1', stage: st })).toThrow(/plain Development/);
+  });
+});

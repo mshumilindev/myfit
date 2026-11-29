@@ -520,6 +520,16 @@ export function isValidState(state) {
 export const LATER = 'Later';
 const LEGACY_LATER = 'Development · Later';
 export const laneOf = (i) => i.lane ?? (i.stage === LEGACY_LATER ? 'Development' : undefined);
+/** Plain "Development" must not exist (owner 29.11): fall back to the feature worked on last, else General. */
+const isPlainDev = (st) => /^\s*(development)?\s*$/i.test(String(st ?? ''));
+function featureStage(state, st) {
+  if (!isPlainDev(st)) return st;
+  const last = [...state.items]
+    .reverse()
+    .map((q) => stageNameOf(q))
+    .find((n) => n.startsWith('Development · ') && n !== 'Development · Later');
+  return last ?? 'Development · General';
+}
 /** A bud that has nothing left to wait for moves into its own category; Later vanishes when the last one is gone. */
 function releaseLanes(state) {
   const waiting = state.items.filter((i) => i.locked && i.status === 'todo' && laneOf(i));
@@ -527,7 +537,7 @@ function releaseLanes(state) {
   const free = waiting.filter((i) => everythingElseClosed(state.items, i));
   if (!free.length) return state;
   for (const i of free) {
-    i.stage = laneOf(i);
+    i.stage = stageBaseOf(laneOf(i)) === 'Development' ? featureStage(state, laneOf(i)) : laneOf(i);
     delete i.locked;
   }
   for (const i of free) {
@@ -868,7 +878,7 @@ function reduceCore(state, event) {
     case 'unlock': {
       const it = findItem(next, event.item);
       delete it.locked;
-      if (it.stage === LATER || it.stage === LEGACY_LATER) it.stage = laneOf(it) ?? 'Development';
+      if (it.stage === LATER || it.stage === LEGACY_LATER) it.stage = featureStage(next, laneOf(it) ?? 'Development');
       return next;
     }
     case 'need': {
@@ -1192,7 +1202,7 @@ function reduceCore(state, event) {
         throw new Error(
           `${item.id}: only QA items live in Development QA; restaging build work there would skip the order (owner 29.11)`,
         );
-      if (String(event.stage ?? '').trim() === 'Development')
+      if (isPlainDev(event.stage))
         throw new Error(`${item.id}: plain Development does not exist; use "Development · <feature>" (owner 29.11)`);
       item.stage = String(event.stage ?? '').slice(0, 40);
       return next;
