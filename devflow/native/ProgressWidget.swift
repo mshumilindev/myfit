@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 165
+// devflow-widget-rev: 166
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 165
+let widgetRev = 166
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -2142,12 +2142,13 @@ final class WidgetView: NSView {
         }
         func blockItems(_ b: Int) -> [Item] { c.items.filter { it in let g = it.stage.isEmpty ? "Development" : it.stage; return g != "Later" && blockOf(g) == b } }
         var lastBlock = -1
+        var railEnd: CGFloat = 0
         for g in groups {
             let its = c.items.filter { ($0.stage.isEmpty ? "Development" : $0.stage) == g }
             let gd = its.filter { ($0.status == "done" && !$0.stale && !$0.reverify) || ($0.status == "skipped" && $0.na) }.count
             let full = gd == its.count && !its.isEmpty
             let bk = g == "Later" ? -2 : blockOf(g)
-            var railTop = y - 6
+            var railTop = railEnd > 0 && bk == lastBlock ? railEnd : y - 6
             if bk >= 0 && bk != lastBlock {
                 lastBlock = bk
                 let bi = blockItems(bk)
@@ -2156,9 +2157,9 @@ final class WidgetView: NSView {
                 let bst: NSColor = bdone == bi.count && !bi.isEmpty ? color("done") : (bi.contains { $0.status == "doing" } ? color("doing") : ov(0.45))
                 y += 8
                 if draw {
-                    let cx: CGFloat = 11, cy = y + 13
+                    let cx: CGFloat = 13, cy = y + 13
                     bst.withAlphaComponent(0.25).setFill()
-                    NSBezierPath(ovalIn: NSRect(x: cx - 12, y: cy - 12, width: 24, height: 24)).fill()
+                    NSBezierPath(ovalIn: NSRect(x: cx - 11, y: cy - 11, width: 22, height: 22)).fill()
                     bst.setStroke()
                     let ic = NSBezierPath()
                     ic.lineWidth = 1.8; ic.lineCapStyle = .round; ic.lineJoinStyle = .round
@@ -2172,7 +2173,7 @@ final class WidgetView: NSView {
                     ic.stroke()
                     _ = caps(blockNames[bk].uppercased(), pad + 14, y + 6, 12.5, 0.12, 1, true, c: bst)
                     _ = text("\(bpct)%", 0, y + 5, 13, true, 1, true, right: w - pad, c: bst)
-                    railTop = cy + 12
+                    railTop = cy + 11
                 }
                 y += 34
                 if !draw { railTop = y }
@@ -2351,11 +2352,12 @@ final class WidgetView: NSView {
             if g == "Later" { y += 14 }  // air below the Later panel
             if draw && bk >= 0 {
                 let rl = NSBezierPath()
-                rl.move(to: NSPoint(x: 11, y: railTop)); rl.line(to: NSPoint(x: 11, y: y - 8))
+                rl.move(to: NSPoint(x: 13, y: railTop)); rl.line(to: NSPoint(x: 13, y: y))
                 rl.lineWidth = 2
                 ov(0.18).setStroke()
                 rl.stroke()
             }
+            railEnd = bk >= 0 ? y : 0
             if let s = selected, s.0 == c.task, its.contains(where: { $0.id == s.1 }) { openDetails() }
         }
         y += 2
