@@ -21,7 +21,14 @@ import {
 // @ts-expect-error — plain .mjs without type declarations
 import { run } from '../scripts/wf.mjs';
 // @ts-expect-error — plain .mjs without type declarations
-import { decideStop, FRESH_MS } from '../scripts/lib/wf-stop.mjs';
+import { decideStop as realDecideStop, FRESH_MS } from '../scripts/lib/wf-stop.mjs';
+
+const withWatchdog = (f: (a: never) => unknown) => (a: { state?: object }) =>
+  f({ ...a, state: a.state && { watchdog: { trigger: 't' }, ...a.state } } as never) as {
+    block: boolean;
+    reason: string;
+  };
+const decideStop = withWatchdog(realDecideStop as never);
 
 const T = 1_000;
 const started = () => reduce(emptyState(), { type: 'start', ts: T, task: 'SPO-1', title: 'x' });
@@ -592,5 +599,36 @@ describe('finished development makes the proofs downstream of it outdated', () =
     expect(staleItems(base)).toEqual([]);
     const next = reduce(base, { type: 'done', ts: 200, item: 'dev', evidence: 'ok' });
     expect(staleItems(next).map((i: { id: string }) => i.id)).toEqual(['t']);
+  });
+});
+
+describe('no downstream proof is re-closed while development is open', () => {
+  it('lists open development and refuses a downstream re-run behind it', async () => {
+    // @ts-expect-error plain mjs module
+    const { openDevelopment, reduce } = await import('../devflow/core/wf-core.mjs');
+    const st = {
+      task: { id: 'T' },
+      items: [
+        { id: 'dev', status: 'doing', stage: 'Development' },
+        { id: 't', status: 'done', stage: 'Tests', doneAt: 1, evidence: 'x' },
+      ],
+    };
+    expect(openDevelopment(st).map((i: { id: string }) => i.id)).toEqual(['dev']);
+    expect(() => reduce(st, { type: 'done', ts: 5, item: 't', evidence: 'again' })).toThrow(
+      /не закрита/,
+    );
+    const fin = reduce(st, { type: 'done', ts: 5, item: 'dev', evidence: 'ok' });
+    expect(openDevelopment(fin)).toEqual([]);
+    expect(() => reduce(fin, { type: 'done', ts: 9, item: 't', evidence: 'again' })).not.toThrow();
+  });
+  it('requires a registered scheduled Watchdog before a turn may end', async () => {
+    // @ts-expect-error plain mjs module
+    const { decideStop } = await import('../devflow/core/wf-stop.mjs');
+    const st = { task: { id: 'T' }, items: [{ id: 'a', status: 'todo', stage: 'Development' }] };
+    const now = Date.now();
+    expect(decideStop({ state: st, mtimeMs: now, now }).reason).toMatch(/Watchdog/);
+    expect(
+      decideStop({ state: { ...st, watchdog: { trigger: 'x' } }, mtimeMs: now, now }).reason,
+    ).not.toMatch(/НЕМАЄ/);
   });
 });

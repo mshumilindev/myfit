@@ -294,6 +294,8 @@ export function buildEvent(cmd, { positional, flags }, now = Date.now()) {
       return { type: cmd, ts: now, item: first };
     case 'heartbeat':
       return { type: 'heartbeat', ts: now };
+    case 'watchdog':
+      return { type: 'watchdog', ts: now, trigger: first };
     default:
       return null;
   }

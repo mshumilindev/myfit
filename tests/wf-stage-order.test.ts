@@ -1,7 +1,14 @@
 /** Strict category order: the next category/feature never starts before the previous one is fully done. */
 import { describe, expect, it } from 'vitest';
 import { reduce, nextItem, stageList, blockingStage } from '../devflow/core/wf-core.mjs';
-import { decideStop } from '../devflow/core/wf-stop.mjs';
+import { decideStop as realDecideStop } from '../devflow/core/wf-stop.mjs';
+
+const withWatchdog = (f: (a: never) => unknown) => (a: { state?: object }) =>
+  f({ ...a, state: a.state && { watchdog: { trigger: 't' }, ...a.state } } as never) as {
+    block: boolean;
+    reason: string;
+  };
+const decideStop = withWatchdog(realDecideStop as never);
 
 const item = (id: string, stage: string, status = 'todo', extra: object = {}) => ({
   id,

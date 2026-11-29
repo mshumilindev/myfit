@@ -33,6 +33,7 @@ const EVENT_TYPES = [
   'also',
   'switch',
   'heartbeat',
+  'watchdog',
   'enqueue',
   'qedit',
   'qmove',
@@ -541,7 +542,12 @@ export function reduce(state, event) {
           `${item.id}: outdated ${stageBaseOf(guessStage(item))} item is proven again only by a real cpd run`,
         );
       assertFrom(item, ['todo', 'doing', 'done'], event.type);
-      if (item.status === 'todo') gateOrder(next, item, event);
+      // a proof is valid only for finished code: a re-run of a downstream step waits for the open work before it too
+      if (
+        item.status === 'todo' ||
+        (item.status === 'done' && DOWNSTREAM_BASES.has(stageBaseOf(guessStage(item))))
+      )
+        gateOrder(next, item, event);
       if (item.verify && event.verdict !== 'PASS') {
         throw new Error(
           `${item.id} потребує незалежної перевірки з вердиктом PASS (--verdict <файл>)`,
@@ -717,6 +723,10 @@ export function reduce(state, event) {
     case 'heartbeat':
       next.stall = (next.stall ?? 0) + 1;
       return next;
+    case 'watchdog':
+      if (!ID_RE.test(event.trigger ?? '')) throw new Error('watchdog needs the scheduled task id');
+      next.watchdog = { trigger: String(event.trigger), at: event.ts };
+      return next;
     default:
       return next;
   }
@@ -731,6 +741,17 @@ function gateOrder(state, item, event) {
     throw new Error(
       `${item.id} (${stageNameOf(item)}) не можна починати: категорія «${b.stage}» ще не закрита (${b.ids.slice(0, 5).join(', ')}). Спершу заверши її, або wf skip/block з причиною.`,
     );
+}
+
+/** Development work still open (to do or in progress): while it exists no downstream proof may be re-closed. */
+export function openDevelopment(state) {
+  return state.items.filter(
+    (i) =>
+      (i.status === 'todo' || i.status === 'doing') &&
+      !i.optional &&
+      !isLockedNow(state.items, i) &&
+      !DOWNSTREAM_BASES.has(stageBaseOf(guessStage(i))),
+  );
 }
 
 export function progress(state) {
@@ -763,6 +784,10 @@ export function orderTodo(items) {
     .sort((a, b) => (KIND_RANK[a.item.kind] ?? 1) - (KIND_RANK[b.item.kind] ?? 1) || a.i - b.i)
     .map((x) => x.item);
 }
+
+/** Hard rule (owner, 29.11): every task has a scheduled Watchdog task registered in wf; the chat never watches by itself. */
+export const WATCHDOG_MISSING =
+  '! НЕМАЄ запланованого Watchdog: створи scheduled task «Watchdog» (create_trigger) і зареєструй: wf watchdog <trigger_id>. Без нього хід не завершується.';
 
 export function renderStatus(state) {
   if (!state.task) return 'wf: немає активної задачі (wf start <id>)';
@@ -809,6 +834,7 @@ export function renderStatus(state) {
         `! ${i.id}: картка In progress без свіжого опису, зараз же: wf note ${i.id} "<що саме робиться>"`,
       );
   }
+  if (!state.watchdog) out.push(WATCHDOG_MISSING);
   const nx = nextItem(state);
   if (nx) {
     out.push(

@@ -12,6 +12,7 @@ import {
   stageNameOf,
   isLockedNow,
   IRREVERSIBLE_RE,
+  WATCHDOG_MISSING,
 } from './wf-core.mjs';
 
 export const FRESH_MS = 6 * 60 * 60 * 1000;
@@ -21,6 +22,9 @@ export function decideStop({ input = {}, state, mtimeMs, now = Date.now() }) {
     return { block: false, reason: 'no active task' };
   // Work already started is never left idle: an item in progress blocks the stop even on a repeated stop attempt.
   // The only ways out are the honest ones: `wf done --evidence` (finished) or `wf block`/`wf skip` with a reason.
+  // Hard rule (owner, 29.11): no scheduled Watchdog registered for the task means the turn does not end.
+  if (!state.watchdog && !(typeof mtimeMs === 'number' && now - mtimeMs > FRESH_MS))
+    return { block: true, reason: `wf: ${WATCHDOG_MISSING}` };
   const inProgress = state.items.find((i) => i.status === 'doing');
   if (inProgress && !(typeof mtimeMs === 'number' && now - mtimeMs > FRESH_MS)) {
     return {

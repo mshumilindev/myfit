@@ -3,7 +3,14 @@
 import { describe, expect, it } from 'vitest';
 import { reduce, nextItem, progress, isLockedNow } from '../devflow/core/wf-core.mjs';
 import { budOf, budLabelOf } from '../devflow/core/wf-intake.mjs';
-import { decideStop } from '../devflow/core/wf-stop.mjs';
+import { decideStop as realDecideStop } from '../devflow/core/wf-stop.mjs';
+
+const withWatchdog = (f: (a: never) => unknown) => (a: { state?: object }) =>
+  f({ ...a, state: a.state && { watchdog: { trigger: 't' }, ...a.state } } as never) as {
+    block: boolean;
+    reason: string;
+  };
+const decideStop = withWatchdog(realDecideStop as never);
 
 const item = (id: string, status: string, extra: object = {}) => ({
   id,

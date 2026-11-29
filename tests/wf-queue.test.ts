@@ -314,7 +314,9 @@ describe('CI and deploy items are not re-closed locally', () => {
 
 describe('stop hook: work in progress is never left idle', () => {
   it('blocks on an item in progress even on a repeated stop; a stale state never traps', async () => {
-    const { decideStop } = await import('../devflow/core/wf-stop.mjs');
+    const { decideStop: realStop } = await import('../devflow/core/wf-stop.mjs');
+    const decideStop = (a: { state?: object }) =>
+      realStop({ ...a, state: a.state && { watchdog: { trigger: 't' }, ...a.state } } as never);
     const now = 1_000_000_000_000;
     const state: any = {
       task: { id: 'T-1' },
@@ -335,7 +337,9 @@ describe('stop hook: work in progress is never left idle', () => {
 
 describe('stop hook: after cpd return to what was blocked on it', () => {
   it('blocks the stop while a cpd-blocked item remains after a prod deploy', async () => {
-    const { decideStop } = await import('../devflow/core/wf-stop.mjs');
+    const { decideStop: realStop } = await import('../devflow/core/wf-stop.mjs');
+    const decideStop = (a: { state?: object }) =>
+      realStop({ ...a, state: a.state && { watchdog: { trigger: 't' }, ...a.state } } as never);
     const now = 1_000_000_000_000;
     const state: any = {
       task: { id: 'T-1' },

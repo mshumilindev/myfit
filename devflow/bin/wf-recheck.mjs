@@ -19,7 +19,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import process from 'node:process';
-import { staleItems } from '../core/wf-core.mjs';
+import { openDevelopment, staleItems } from '../core/wf-core.mjs';
 
 const ROOT = process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
 const STATE_DIR = join(ROOT, '.claude', 'state');
@@ -241,8 +241,16 @@ export async function recheck(argv = process.argv) {
   const started = Date.now();
   const state = JSON.parse(readFileSync(join(STATE_DIR, 'wf.json'), 'utf8'));
   const stale = new Set(staleItems(state).map((i) => i.id));
+  const open = openDevelopment(state);
+  if (open.length) {
+    process.stdout.write(
+      `wf recheck: development is still open (${open.map((i) => i.id).join(', ')}); tests and gates stay outdated until it is finished\n`,
+    );
+    return;
+  }
   const { run } = await import('./wf.mjs');
   const wf = (args) => run(args);
+  const refused = [];
   const stamp = new Date().toISOString().slice(0, 16);
   const cache = loadCache();
   const log = (s) => process.stdout.write(`${s}\n`);
@@ -262,8 +270,9 @@ export async function recheck(argv = process.argv) {
 
   const close = (ids, evidence) => {
     for (const id of ids) {
-      wf(['done', id, '--evidence', evidence]);
-      closed += 1;
+      const r = wf(['done', id, '--evidence', evidence]);
+      if (r.code === 0) closed += 1;
+      else refused.push(`${id}: ${r.out.split('\n')[0]}`);
     }
   };
 
@@ -328,6 +337,7 @@ export async function recheck(argv = process.argv) {
   await pool(heavy, 1);
 
   saveCache(cache);
+  for (const r of refused) log(`refused: ${r}`);
   for (const id of CI_ONLY) if (stale.has(id)) log(`${id}: needs a pushed commit (cpd)`);
   if (closed) {
     const here = dirname(fileURLToPath(import.meta.url));
