@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 106
+// devflow-widget-rev: 107
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 106
+let widgetRev = 107
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -2509,6 +2509,14 @@ final class WidgetView: NSView {
     }
 }
 
+/// Main-thread heartbeat: launchd restarts a crashed widget but never a hung one, so a background thread ends the process when the UI thread has been silent for a minute (owner 29.11: widget froze).
+final class MainBeat {
+    static let lock = NSLock()
+    static var last = Date()
+    static func touch() { lock.lock(); last = Date(); lock.unlock() }
+    static func age() -> TimeInterval { lock.lock(); defer { lock.unlock() }; return Date().timeIntervalSince(last) }
+}
+
 final class App: NSObject {
     let width: CGFloat = 460
     let view = WidgetView()
@@ -2562,6 +2570,13 @@ final class App: NSObject {
         }
         // keep timers alive when the panel is idle or the Mac is busy: without this macOS app-naps the widget and it stops answering for minutes (owner 29.11: widget froze)
         napBlock = ProcessInfo.processInfo.beginActivity(options: [.userInitiatedAllowingIdleSystemSleep], reason: "devflow widget live updates")
+        Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in MainBeat.touch() }
+        Thread.detachNewThread {
+            while true {
+                Thread.sleep(forTimeInterval: 10)
+                if MainBeat.age() > 60 { exit(0) } // launchd (KeepAlive) starts a fresh widget
+            }
+        }
         // QA channel: a command file is consumed once a second and answered with a picture of the panel in its new state
         Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             guard let me = self else { return }
