@@ -58,7 +58,7 @@ const quantile = (sorted, q) => sorted[Math.min(sorted.length - 1, Math.floor(q 
 export function runOf(items, now = Date.now()) {
   const mine = items.filter(
     (i) =>
-      (i.from === 'owner' || i.kind === 'extra') &&
+      (i.from === 'owner' || i.kind === 'extra' || /^Owner request/i.test(String(i.text ?? ''))) &&
       !i.qaOf &&
       !i.locked &&
       !(i.status === 'skipped') &&
