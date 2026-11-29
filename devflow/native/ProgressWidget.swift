@@ -2,7 +2,7 @@ import Cocoa
 
 // devflow-widget-rev: 92
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 99
+let widgetRev = 100
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -1716,11 +1716,11 @@ final class WidgetView: NSView {
         y += 44 + 16
 
         // Sections: name and count, then the squares (whole columns, edge to edge).
-        let order = ["Spike", "Design", "Design QA", "Risk", "Plan", "Development", "Tests", "Quality gate", "CI", "Deploy test", "Deploy prod", "Legal"]
-        let always: Set<String> = ["Spike", "Design", "Design QA", "Risk", "Plan", "Development", "Tests", "Quality gate", "CI", "Deploy test", "Deploy prod"]
+        let order = ["Spike", "Design", "Design QA", "Risk", "Plan", "Development", "Development QA", "Tests", "Quality gate", "CI", "Deploy test", "Deploy prod", "Legal"]
+        let always: Set<String> = ["Spike", "Design", "Design QA", "Risk", "Plan", "Development", "Development QA", "Tests", "Quality gate", "CI", "Deploy test", "Deploy prod"]
         var groups = order.filter { g in always.contains(g) || c.items.contains { ($0.stage.isEmpty ? "Development" : $0.stage) == g } }
         var feats: [String] = []
-        for it in c.items { let g = it.stage.isEmpty ? "Development" : it.stage; if g.hasPrefix("Development") && !feats.contains(g) && g != "Development" { feats.append(g) } }
+        for it in c.items { let g = it.stage.isEmpty ? "Development" : it.stage; if g.hasPrefix("Development") && !feats.contains(g) && g != "Development" && g != "Development QA" { feats.append(g) } }
         if let at = groups.firstIndex(of: "Development") { groups.insert(contentsOf: feats, at: at + 1) }
         for it in c.items { let g = it.stage.isEmpty ? "Development" : it.stage; if !groups.contains(g) { groups.append(g) } }
         for g in groups {
@@ -1986,12 +1986,12 @@ final class WidgetView: NSView {
         let pad: CGFloat = 20
         var y = y0
         // Same stage order as the squares: Spike, Design, Risk, Plan, Development, Tests, CI, Deploy test, Deploy prod, then the rest.
-        let canon = ["Spike", "Design", "Design QA", "Risk", "Plan", "Development", "Tests", "Quality gate", "CI", "Deploy test", "Deploy prod", "Legal"]
+        let canon = ["Spike", "Design", "Design QA", "Risk", "Plan", "Development", "Development QA", "Tests", "Quality gate", "CI", "Deploy test", "Deploy prod", "Legal"]
         var order: [String] = canon.filter { g in c0.items.contains { ($0.stage.isEmpty ? "Development" : $0.stage) == g } }
         var feats: [String] = []
         for it in c0.items {
             let g = it.stage.isEmpty ? "Development" : it.stage
-            if g.hasPrefix("Development") && g != "Development" && !feats.contains(g) { feats.append(g) }
+            if g.hasPrefix("Development") && g != "Development" && g != "Development QA" && !feats.contains(g) { feats.append(g) }
         }
         if let at = order.firstIndex(of: "Development") { order.insert(contentsOf: feats, at: at + 1) } else { order.insert(contentsOf: feats, at: min(4, order.count)) }
         for it in c0.items {

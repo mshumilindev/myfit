@@ -42,7 +42,9 @@ export function decideStop({ input = {}, state, mtimeMs, now = Date.now() }) {
         i.status === 'doing',
     ),
     // outdated tests are open work too (CI and deploys wait for the owner's cpd instead)
-    ...staleItems(state).filter((i) => stageBaseOf(guessStage(i)) === 'Tests'),
+    ...staleItems(state).filter((i) =>
+      ['Tests', 'Development QA'].includes(stageBaseOf(guessStage(i))),
+    ),
   ];
   // A blocker only the tools can lift (`access`) or one with no stated reason is not a real wait for the owner
   // (CLAUDE.md «Без підтверджень»): re-check it, lift it and finish the item before the turn may end.

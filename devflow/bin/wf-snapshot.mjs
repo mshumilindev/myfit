@@ -96,6 +96,8 @@ const STAGE_PURPOSE = {
   Design: 'Design step: real screens and components approved before code is written.',
   'Design QA':
     'Design QA step: pixel screenshots of the real build compared with the approved designs, fixed and re-run until an independent verifier says 100%.',
+  'Development QA':
+    'Development QA step: the change is exercised on the live app with screenshots, defects fixed and the run repeated until an independent verifier says 100%.',
   Risk: 'Risk step: list every place the change can break and how it will be detected.',
   Plan: 'Plan step: the detailed development plan the code follows.',
   Development: 'Build step: the actual change, in small commits.',

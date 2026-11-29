@@ -286,6 +286,7 @@ const STAGES = [
   'Risk',
   'Plan',
   'Development',
+  'Development QA',
   'Tests',
   'Quality gate',
   'CI',
@@ -1204,6 +1205,8 @@ const STAGE_PURPOSE = {
   Risk: 'Risk: where the change can break and how it is detected.',
   Plan: 'Plan: the detailed plan the code follows.',
   Development: 'Build: the actual change.',
+  'Development QA':
+    'Development QA: the change exercised on the live app with screenshots, looped until an independent verifier says 100%.',
   Tests: 'Tests: proves it works and nothing broke.',
   'Quality gate':
     'Quality gate: every local check (lint, format, types, ratchets, audits, mutation).',

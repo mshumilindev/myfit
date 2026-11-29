@@ -18,6 +18,8 @@ describe('wf seeds the downstream stages (SPO-639 S.4)', () => {
     expect([...new Set(items.map((i: { stage: string }) => i.stage))]).toEqual([
       // owner rule 28.11.2026: a Design QA pixel loop is seeded for every task
       'Design QA',
+      // owner rule 29.11: Development QA on the live app is seeded for every task
+      'Development QA',
       'Tests',
       'Quality gate',
       'CI',

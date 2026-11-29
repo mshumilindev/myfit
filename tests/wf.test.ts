@@ -649,3 +649,36 @@ describe('widget marks the squares a running recheck is proving', () => {
     expect(markRechecking(mk(), JSON.stringify({ pid: 0, at: 0, ids: [] }), now)).toBe(0);
   });
 });
+
+describe('Development QA is a category of its own, proven on the live app', () => {
+  it('sits after Development and before Tests, and is seeded into every task', async () => {
+    // @ts-expect-error plain mjs module
+    const { STAGE_CANON, guessStage } = await import('../devflow/core/wf-core.mjs');
+    // @ts-expect-error plain mjs module
+    const { PIPELINE_SEED } = await import('../devflow/bin/wf.mjs');
+    expect(STAGE_CANON.indexOf('Development QA')).toBe(STAGE_CANON.indexOf('Development') + 1);
+    expect(STAGE_CANON.indexOf('Development QA')).toBeLessThan(STAGE_CANON.indexOf('Tests'));
+    expect(guessStage({ id: 'dev-qa.2' })).toBe('Development QA');
+    const ids = (PIPELINE_SEED as string[][])
+      .filter((r) => r[1] === 'Development QA')
+      .map((r) => r[0]);
+    expect(ids).toEqual(['dev-qa.1', 'dev-qa.2', 'dev-qa.3']);
+  });
+  it('refuses a proof without screenshots and a closing step without the verifier PASS', async () => {
+    // @ts-expect-error plain mjs module
+    const { reduce } = await import('../devflow/core/wf-core.mjs');
+    const st = {
+      task: { id: 'T' },
+      items: [
+        { id: 'dev-qa.1', status: 'doing', stage: 'Development QA' },
+        { id: 'dev-qa.3', status: 'doing', stage: 'Development QA' },
+      ],
+    };
+    const done = (item: string, evidence: string) => () =>
+      reduce(st, { type: 'done', ts: 5, item, evidence });
+    expect(done('dev-qa.1', 'tests are green')).toThrow(/live app/);
+    expect(done('dev-qa.1', 'live run, screenshots shots/1.png')).not.toThrow();
+    expect(done('dev-qa.3', 'screenshots ok')).toThrow(/verifier/);
+    expect(done('dev-qa.3', 'verifier PASS, screenshots shots/2.png')).not.toThrow();
+  });
+});

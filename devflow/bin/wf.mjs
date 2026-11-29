@@ -521,6 +521,21 @@ export const PIPELINE_SEED = [
     'Design QA',
     'Independent verifier (not the author) confirms the build matches the designs 100%',
   ],
+  [
+    'dev-qa.1',
+    'Development QA',
+    'Live run: use the real built app/widget on the owner machine (roles, addons, themes, widths) and screenshot every changed flow',
+  ],
+  [
+    'dev-qa.2',
+    'Development QA',
+    'Fix every defect found and repeat the live run until the screenshots show zero defects',
+  ],
+  [
+    'dev-qa.3',
+    'Development QA',
+    'Independent verifier (not the author) confirms on the live app that everything works 100% (PASS)',
+  ],
   ['tests.1', 'Tests', 'Run the affected tests green on the final code'],
   ['gate.1', 'Quality gate', 'ESLint (0 errors)'],
   ['gate.2', 'Quality gate', 'Prettier format:check'],

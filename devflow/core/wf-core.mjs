@@ -187,6 +187,7 @@ export const STAGE_CANON = [
   'Risk',
   'Plan',
   'Development',
+  'Development QA',
   'Legal',
   'Tests',
   'Quality gate',
@@ -224,6 +225,7 @@ export function guessStage(i) {
     spike: 'Spike',
     design: 'Design',
     'design-qa': 'Design QA',
+    'dev-qa': 'Development QA',
     risk: 'Risk',
     plan: 'Plan',
     legal: 'Legal',
@@ -249,7 +251,14 @@ export function guessStage(i) {
 }
 
 const CPD_BASES = new Set(['CI', 'Deploy test', 'Deploy prod']);
-const DOWNSTREAM_BASES = new Set(['Tests', 'Quality gate', 'CI', 'Deploy test', 'Deploy prod']);
+const DOWNSTREAM_BASES = new Set([
+  'Development QA',
+  'Tests',
+  'Quality gate',
+  'CI',
+  'Deploy test',
+  'Deploy prod',
+]);
 /**
  * Downstream items (tests, CI, deploys) finished before a later non-downstream item was added no longer cover the whole
  * task: they must be proven again. Uses `item.doneAt` and `state.lastAdd`, both kept by the reducer.
@@ -553,6 +562,7 @@ export function reduce(state, event) {
           `${item.id} потребує незалежної перевірки з вердиктом PASS (--verdict <файл>)`,
         );
       }
+      assertDevQaEvidence(item, event);
       item.status = 'done';
       item.doneAt = event.ts;
       item.evidence = event.evidence;
@@ -730,6 +740,21 @@ export function reduce(state, event) {
     default:
       return next;
   }
+}
+
+/**
+ * Development QA is proven on the LIVE app, never on tests alone (owner, 29.11): the proof must name screenshots,
+ * and the closing step must carry the independent verifier's PASS.
+ */
+function assertDevQaEvidence(item, event) {
+  if (stageBaseOf(guessStage(item)) !== 'Development QA') return;
+  const ev = String(event.evidence ?? '');
+  if (!/screens?|screenshot|\.png|shots?/i.test(ev))
+    throw new Error(
+      `${item.id}: Development QA is proven on the live app: name the screenshots in --evidence`,
+    );
+  if (/^dev-qa\.3$/i.test(item.id) && !(/verif/i.test(ev) && /PASS/.test(ev)))
+    throw new Error(`${item.id}: needs the independent verifier's PASS verdict in --evidence`);
 }
 
 function gateOrder(state, item, event) {
