@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 154
+// devflow-widget-rev: 155
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 154
+let widgetRev = 155
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -2892,7 +2892,9 @@ final class App: NSObject {
             // the flag keeps the panel expanded only while it is fresh (touched in the last 20 min); a forgotten flag is removed so the collapsed widget always works
             let flag = NSHomeDirectory() + "/.devflow/shot-on"
             var on = false
+            var flagFresh: TimeInterval = 1e9   // periodic full-panel pictures stop 3 min after the flag was written (R.149: a forgotten "auto" froze the widget every 20 s)
             if let at = try? FileManager.default.attributesOfItem(atPath: flag), let mt = at[.modificationDate] as? Date {
+                flagFresh = Date().timeIntervalSince(mt)
                 if Date().timeIntervalSince(mt) < 20 * 60 { on = true } else { try? FileManager.default.removeItem(atPath: flag) }
             }
             if on != me.view.shotOpen { me.view.shotOpen = on; me.place() }
@@ -2900,7 +2902,7 @@ final class App: NSObject {
             // two full-size pictures on the UI thread freeze the widget: at most one pair every 20 s (owner 29.11)
             let flagText = (try? String(contentsOfFile: flag, encoding: .utf8)) ?? ""
             // periodic pictures only when the flag says "auto": a plain flag just keeps the panel open for the command channel
-            guard on, flagText.hasPrefix("auto"), Date().timeIntervalSince(me.lastShot) >= 20, let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return }
+            guard on, flagText.hasPrefix("auto"), flagFresh < 180, Date().timeIntervalSince(me.lastShot) >= 20, let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return }
             me.lastShot = Date()
             let keepScroll = v.scrollY
             v.scrollY = 0
