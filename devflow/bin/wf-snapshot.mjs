@@ -121,7 +121,7 @@ export function aboutOf(i, stale) {
   else if (i.status === 'doing') state = 'In progress now.';
   else if (i.status === 'todo' && i.locked && i.lockedNow)
     state =
-      'Locked (bud): starts only when all other work is closed. It is counted in the total, not as done.';
+      'Locked (bud): starts only when all other work is closed. It is not counted in the progress until it unlocks.';
   else if (i.status === 'blocked')
     state = `Blocked: needs ${i.needs ?? 'a decision'}${i.reason ? ` (${i.reason})` : ''}. Only the owner can unblock it.`;
   else if (i.status === 'skipped')
@@ -248,6 +248,8 @@ export function summarize(
   // A downstream item (tests, CI, deploy) done before later work was added must be re-run: it is not progress.
   const rerun = items.filter((i) => i.status === 'done' && stale.has(i.id)).length;
   // a skipped step is not needed for this task: it counts as finished
+  // a waiting locked (bud) item is not part of the progress until it unlocks (owner 29.11)
+  const counted = items.length - waiting.size;
   const done = n('done') - rerun + items.filter((i) => i.status === 'skipped' && i.na).length;
   const cur = items.find((i) => i.status === 'doing');
   const since = cur
@@ -259,10 +261,10 @@ export function summarize(
     summary: cleanSummary(summary),
     chat: typeof chat === 'string' && CHAT_RE.test(chat) ? chat : '',
     active,
-    pct: Math.round((done / Math.max(1, items.length)) * 100),
+    pct: Math.round((done / Math.max(1, counted)) * 100),
     done,
     rerun,
-    total: items.length,
+    total: counted,
     doing: n('doing'),
     blocked: n('blocked'),
     skipped: n('skipped'),

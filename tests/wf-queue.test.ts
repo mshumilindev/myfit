@@ -422,4 +422,16 @@ describe('several steps in progress each get a card (SPO-639)', () => {
     expect(s.doingCards[0].note).toBe('writing the reducer');
     expect(s.next.kind).toBe('doing');
   });
+
+  it('a waiting locked item is not counted in the snapshot progress', async () => {
+    // @ts-expect-error plain mjs module
+    const { summarize } = await import('../devflow/bin/wf-snapshot.mjs');
+    const items = [
+      { id: 'a', text: 'a', status: 'doing', stage: 'Development' },
+      { id: 'L.1', text: 'later', status: 'todo', locked: true, stage: 'Development' },
+    ];
+    const s = summarize('SPO-1', items, true, {}, Date.now(), []);
+    expect(s.total).toBe(1);
+    expect(s.pct).toBe(0);
+  });
 });
