@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 109
+// devflow-widget-rev: 110
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 109
+let widgetRev = 110
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -2462,17 +2462,23 @@ final class WidgetView: NSView {
                 let tp = NSPoint(x: tx, y: ty + scrollY)
                 if let h = hits.last(where: { $0.rect.contains(tp) }) { h.action(); log.append("tap \(Int(tx)),\(Int(ty))") } else { log.append("no hit at \(Int(tx)),\(Int(ty))") }
             case "frames":
-                let n = max(1, min(12, Int(arg) ?? 4))
+                let n = max(1, min(24, Int(arg) ?? 4))
+                let gap = max(0.1, min(2.0, (Double(parts.count > 2 ? parts[2] : "") ?? 250) / 1000))
                 let dir = NSHomeDirectory() + "/.devflow/shots/frames"
                 try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
                 for k in 0..<n {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25 * Double(k)) { [weak self] in
+                    DispatchQueue.main.asyncAfter(deadline: .now() + gap * Double(k)) { [weak self] in
                         guard let me = self, let rep = me.bitmapImageRepForCachingDisplay(in: me.bounds) else { return }
                         me.cacheDisplay(in: me.bounds, to: rep)
                         if let d = rep.representation(using: .png, properties: [:]) { try? d.write(to: URL(fileURLWithPath: dir + "/f\(k).png")) }
                     }
                 }
                 log.append("frames \(n)")
+            case "quit":
+                // restart the widget: what follows "quit" in this line runs again right after the new process starts (cold-start QA)
+                let rest = line.components(separatedBy: ";").drop(while: { !$0.contains("quit") }).dropFirst().joined(separator: ";")
+                try? rest.write(toFile: NSHomeDirectory() + "/.devflow/boot-cmd", atomically: true, encoding: .utf8)
+                exit(0)
             case "off":
                 // QA is over: drop the flag so the panel goes back to its normal collapsed view
                 try? FileManager.default.removeItem(atPath: NSHomeDirectory() + "/.devflow/shot-on")
@@ -2591,6 +2597,14 @@ final class App: NSObject {
             while true {
                 Thread.sleep(forTimeInterval: 10)
                 if MainBeat.age() > 60 { exit(0) } // launchd (KeepAlive) starts a fresh widget
+            }
+        }
+        // cold-start QA: commands left by "quit" run as soon as the new process is up, so the loading screen can be photographed
+        if let boot = try? String(contentsOfFile: NSHomeDirectory() + "/.devflow/boot-cmd", encoding: .utf8) {
+            try? FileManager.default.removeItem(atPath: NSHomeDirectory() + "/.devflow/boot-cmd")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+                guard let me = self else { return }
+                _ = me.view.runCommands(boot.trimmingCharacters(in: .whitespacesAndNewlines))
             }
         }
         // QA channel: a command file is consumed once a second and answered with a picture of the panel in its new state
