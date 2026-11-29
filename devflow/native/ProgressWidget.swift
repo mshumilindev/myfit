@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 134
+// devflow-widget-rev: 135
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 134
+let widgetRev = 135
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -654,7 +654,7 @@ func statusName(_ s: String) -> String {
 /// Display key of an item: a skipped step that is not needed for the task is its own status, "na".
 func statusKey(_ i: Item) -> String { i.status == "skipped" && i.na ? "na" : i.stale ? "rerun" : i.status }
 func colorOf(_ i: Item) -> NSColor { i.status == "skipped" && i.na ? color("na") : i.stale ? NSColor(srgbRed: 0.50, green: 0.64, blue: 0.56, alpha: 0.75) : color(i.status) }
-func statusLabel(_ i: Item) -> String { i.rechecking ? "Re-checking now" : i.locked ? "Locked" : i.status == "skipped" && i.na ? "Not needed" : i.stale ? "Done \u{00B7} outdated" : statusName(i.status) }
+func statusLabel(_ i: Item) -> String { i.rechecking ? "Re-checking now" : i.locked ? "Locked" : i.status == "skipped" && i.na ? "Not needed" : i.stale ? (i.status == "done" ? "Done \u{00B7} outdated" : "Outdated \u{00B7} waits for cpd") : statusName(i.status) }
 
 func explain(_ i: Item) -> String {
     if i.stage == "Later" && !i.lane.isEmpty { return "Category: " + i.lane + ". " + explainBase(i) }
@@ -2017,8 +2017,8 @@ final class WidgetView: NSView {
         let moreLabel = showAll ? "Less" : "More"
         var counters: [(String, String)] = []
         if showMore, let c0 = cur {
-            let n = { (k: String) -> Int in c0.items.filter { $0.status == k && !(k == "done" && $0.stale) }.count }
-            let rerunN = c0.items.filter { $0.status == "done" && $0.stale }.count
+            let n = { (k: String) -> Int in c0.items.filter { $0.status == k && !$0.stale }.count }
+            let rerunN = c0.items.filter { $0.stale }.count
             counters.append(("\(n("done")) done", "done"))
             if n("doing") > 0 { counters.append(("\(n("doing")) in progress", "doing")) }
             if rerunN > 0 { counters.append(("\(rerunN) re-run", "rerun")) }

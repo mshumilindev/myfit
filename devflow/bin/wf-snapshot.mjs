@@ -174,7 +174,7 @@ export function staleIds(items, events) {
     // the item's own `doneAt` (kept by the reducer) wins over the journal, which also logs re-runs
     const doneTs =
       i.doneAt ?? [...events].reverse().find((e) => e.type === 'done' && e.item === i.id)?.ts;
-    if (doneTs !== undefined && doneTs < lastAdd) out.add(i.id);
+    if (i.outdated === true || (doneTs !== undefined && doneTs < lastAdd)) out.add(i.id);
   }
   return out;
 }
@@ -291,7 +291,10 @@ export function summarize(
   const waiting = new Set(items.filter((i) => isLockedNow(items, i)).map((i) => i.id));
   const n = (s) => items.filter((i) => i.status === s).length;
   // A downstream item (tests, CI, deploy) done before later work was added must be re-run: it is not progress.
-  const rerun = items.filter((i) => i.status === 'done' && stale.has(i.id)).length;
+  const rerun = items.filter(
+    (i) =>
+      (i.status === 'done' && stale.has(i.id)) || (i.status === 'blocked' && i.needs === 'cpd'),
+  ).length;
   // a skipped step is not needed for this task: it counts as finished
   // a waiting locked (bud) item is not part of the progress until it unlocks (owner 29.11)
   const counted = items.length - waiting.size;
@@ -362,7 +365,8 @@ export function summarize(
       ...(stageOf(i) === 'Later' || stageOf(i) === 'Development · Later'
         ? { lane: laneOf(i) ?? 'Development' }
         : {}),
-      stale: stale.has(i.id),
+      // a step waiting for the owner's cpd is outdated too: it is run again by cpd (owner 29.11)
+      stale: stale.has(i.id) || (i.status === 'blocked' && i.needs === 'cpd'),
       ...(i.from === 'owner' ? { from: 'owner' } : {}),
       ...(i.na ? { na: true } : {}),
       ...(i.locked ? { locked: true, lockedNow: waiting.has(i.id) } : {}),

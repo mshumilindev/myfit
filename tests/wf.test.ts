@@ -507,12 +507,20 @@ describe('irreversible blockers must name an irreversible action', () => {
   });
 });
 
-describe('reopen sends a finished step whose proof no longer covers the code back to cpd', () => {
-  it('blocks it on cpd, keeps the old proof as was, needs a reason', () => {
+describe('reopen marks a finished step whose proof no longer covers the code as outdated', () => {
+  it('keeps it done but outdated (re-runnable, never blocked), keeps the old proof as was, needs a reason', () => {
     const st = {
       task: { id: 'T', title: 't', ts: 1 },
       items: [
-        { id: 'a', text: 'a', kind: 'step', status: 'done', evidence: 'CI run 1', doneAt: 5 },
+        {
+          id: 'a',
+          text: 'a',
+          kind: 'step',
+          status: 'done',
+          stage: 'CI',
+          evidence: 'CI run 1',
+          doneAt: 5,
+        },
       ],
       stall: 0,
       parked: [],
@@ -524,10 +532,10 @@ describe('reopen sends a finished step whose proof no longer covers the code bac
       st as never,
       { type: 'reopen', ts: 9, item: 'a', reason: 'HEAD not pushed' } as never,
     ) as {
-      items: { status: string; needs: string; was: string; evidence?: string }[];
+      items: { status: string; outdated: boolean; was: string }[];
     };
-    expect(out.items[0]).toMatchObject({ status: 'blocked', needs: 'cpd', was: 'CI run 1' });
-    expect(out.items[0].evidence).toBeUndefined();
+    // owner 29.11: "воно не має бути blocked ... воно має бути outdated"
+    expect(out.items[0]).toMatchObject({ status: 'done', outdated: true, was: 'CI run 1' });
   });
 });
 

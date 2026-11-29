@@ -453,10 +453,17 @@ function stageStrip(t) {
     { class: 'tbl' },
     order.map((g) => {
       const its = t.items.filter((i) => (i.stage || 'Development') === g);
-      const count = (k) => its.filter((i) => i.status === k && !(k === 'done' && i.stale)).length;
+      const count = (k) => its.filter((i) => i.status === k && !i.stale).length;
+      const outdatedN = its.filter((i) => i.stale).length;
       const lockedN = its.filter((i) => i.lockedNow).length;
       const todo =
-        its.length - count('done') - count('doing') - count('blocked') - count('skipped') - lockedN;
+        its.length -
+        count('done') -
+        count('doing') -
+        count('blocked') -
+        count('skipped') -
+        outdatedN -
+        lockedN;
       return h(
         'div',
         { class: 'row', style: 'grid-template-columns:110px minmax(0,1fr) 70px' },

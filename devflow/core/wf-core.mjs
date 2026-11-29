@@ -271,12 +271,11 @@ const DOWNSTREAM_BASES = new Set([
  */
 export function staleItems(state) {
   const last = state.lastAdd ?? 0;
-  if (!last) return [];
   return state.items.filter(
     (i) =>
       i.status === 'done' &&
-      typeof i.doneAt === 'number' &&
-      i.doneAt < last &&
+      // reopened on purpose (a CI/deploy proof of older code): outdated until it is proven again, whatever the clock says
+      (i.outdated === true || (last > 0 && typeof i.doneAt === 'number' && i.doneAt < last)) &&
       // a per-item live QA verifies only its own development item, so later work never makes it outdated (owner 29.11)
       !isQaItem(i) &&
       // the generic dev-qa.1-3 steps are QA too: new work gets its own qa.<id>, so it never makes them outdated (owner 29.11: "як qa може бути outdated?")
@@ -878,6 +877,7 @@ function reduceCore(state, event) {
       item.status = 'done';
       item.doneAt = event.ts;
       item.evidence = event.evidence;
+      delete item.outdated;
       next.stall = 0;
       // the live QA of a finished item is armed for good: nothing done to the item afterwards (drop, reopen, unblock, skip) frees the line
       for (const q of next.items) if (q.qaOf === item.id && q.qaKind !== 'design') q.armed = true;
@@ -927,16 +927,13 @@ function reduceCore(state, event) {
     }
     case 'reopen': {
       // a finished downstream step whose proof does not cover the current code (e.g. CI or deploy of an older commit):
-      // it goes back to waiting for the owner's cpd, the old proof stays as `was`
+      // it turns outdated (done, grey, "re-run") until a real run proves it again; the old proof stays as `was`
       const item = findItem(next, event.item);
       assertFrom(item, ['done'], event.type);
       if (!String(event.reason ?? '').trim()) throw new Error('reopen needs a reason');
-      item.was = String(item.evidence ?? '').slice(0, 200);
-      item.status = 'blocked';
-      item.needs = 'cpd';
+      item.was = String(item.evidence ?? item.was ?? '').slice(0, 200);
+      item.outdated = true;
       item.reason = String(event.reason).trim().slice(0, 200);
-      delete item.evidence;
-      delete item.doneAt;
       delete item.reused;
       return next;
     }

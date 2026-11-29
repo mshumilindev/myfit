@@ -105,6 +105,16 @@ describe('staleIds', () => {
   });
 });
 
+describe('reopened steps are outdated, not blocked (owner 29.11)', () => {
+  it('a done CI step flagged outdated is stale whatever the clock says', async () => {
+    const { staleIds } = await import('../devflow/bin/wf-snapshot.mjs');
+    const items = [
+      { id: 'C1', text: 'ci run', status: 'done', stage: 'CI', outdated: true, doneAt: 50 },
+    ];
+    expect([...staleIds(items, [])]).toEqual(['C1']);
+  });
+});
+
 describe('progress excludes outdated downstream items', () => {
   it('does not count a stale tests item as done and reports it as re-run', async () => {
     const { summarize } = await import('../devflow/bin/wf-snapshot.mjs');
