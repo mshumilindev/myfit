@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 137
+// devflow-widget-rev: 138
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 137
+let widgetRev = 138
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -2601,6 +2601,15 @@ final class WidgetView: NSView {
                     else if let h = hits.last(where: { $0.rect.contains(NSPoint(x: sq.0.midX, y: sq.0.midY)) }) { h.action(); log.append("click \(arg)") }
                     else { log.append("no hit \(arg)") }
                 } else { log.append("no square \(arg) on tab \(tab)") }
+            case "cuttip":
+                // QA hook: hover the Nth text that was cut with an ellipsis (a real mouse move cannot be scripted from here)
+                let n = Int(arg) ?? 0
+                if n < cutTips.count {
+                    let ct = cutTips[n]
+                    scrollY = min(maxScroll, max(0, ct.0.midY - bounds.height / 2))
+                    cutHover = ct; hover = nil; hoverHit = .zero
+                    log.append("cuttip \(n) of \(cutTips.count)")
+                } else { log.append("no cut text \(n) (have \(cutTips.count))") }
             case "tap":
                 // viewport point in points (screenshot pixels / 2), the same path a real click takes
                 let tx = CGFloat(Double(parts.count > 1 ? parts[1] : "") ?? 0), ty = CGFloat(Double(parts.count > 2 ? parts[2] : "") ?? 0)
