@@ -357,7 +357,8 @@ export function summarize(
       ...(i.na ? { na: true } : {}),
       ...(i.locked ? { locked: true, lockedNow: waiting.has(i.id) } : {}),
       ...(i.note ? { note: clip(i.note, 160) } : {}),
-      ...(i.canvas ? { canvas: clip(i.canvas, 300) } : {}),
+      // a Design QA square opens the canvas of its own design square (owner 29.11), never a search in the chat
+      ...(canvasOf(items, i) ? { canvas: clip(canvasOf(items, i), 300) } : {}),
       ...(i.clientId ? { cid: String(i.clientId).slice(0, 40) } : {}),
       about: aboutOf({ ...i, lockedNow: waiting.has(i.id) }, stale.has(i.id)),
     })),
@@ -774,4 +775,11 @@ export function noCanvasUrl(text) {
     .replace(/\s{2,}/g, ' ')
     .replace(/\s+([.,;:)])/g, '$1')
     .trim();
+}
+
+/** The canvas link of an item; a Design QA item (qaKind design) inherits it from the design item it checks. */
+export function canvasOf(items, i) {
+  if (i.canvas) return i.canvas;
+  if (i.qaKind === 'design') return items.find((d) => d.id === i.qaOf)?.canvas ?? '';
+  return '';
 }

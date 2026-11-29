@@ -376,3 +376,16 @@ describe('snapshot staleness equals the wf core', () => {
     expect(core).toEqual(['dev-qa.1', 'tests.1']);
   });
 });
+
+describe('Design QA inherits the design canvas (owner 29.11)', () => {
+  it('canvasOf gives a design QA item the link of the design it checks', async () => {
+    const { canvasOf } = await import('../devflow/bin/wf-snapshot.mjs');
+    const items = [
+      { id: 'D.1', canvas: 'https://claude.ai/artifact/AbC' },
+      { id: 'dq.D.1', qaOf: 'D.1', qaKind: 'design' },
+      { id: 'qa.B.1', qaOf: 'B.1', qaKind: 'dev' },
+    ];
+    expect(canvasOf(items, items[1])).toBe('https://claude.ai/artifact/AbC');
+    expect(canvasOf(items, items[2])).toBe('');
+  });
+});
