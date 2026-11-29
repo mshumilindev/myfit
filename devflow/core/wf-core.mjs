@@ -34,6 +34,7 @@ const EVENT_TYPES = [
   'switch',
   'heartbeat',
   'watchdog',
+  'qapolicy',
   'enqueue',
   'qedit',
   'qmove',
@@ -271,6 +272,8 @@ export function staleItems(state) {
       i.status === 'done' &&
       typeof i.doneAt === 'number' &&
       i.doneAt < last &&
+      // a per-item live QA verifies only its own development item, so later work never makes it outdated (owner 29.11)
+      !isQaItem(i) &&
       DOWNSTREAM_BASES.has(stageBaseOf(guessStage(i))),
   );
 }
@@ -305,9 +308,36 @@ export function blockingStage(items, item) {
   return null;
 }
 /** The one item to work on now: the one in progress, else the first open item of the earliest open category. */
+/** Per-item Development QA (owner 29.11, always): every development item has its own live-QA item `qa.<id>`. */
+export const isQaItem = (i) => typeof i.qaOf === 'string';
+const devEligible = (i) =>
+  !i.locked && !i.optional && !isQaItem(i) && stageBaseOf(guessStage(i)) === 'Development';
+const qaItemOf = (i) => ({
+  id: `qa.${i.id}`,
+  text: `Live QA of ${i.id}: ${i.text ?? ''}`.slice(0, 140),
+  kind: 'step',
+  status: 'todo',
+  stage: 'Development QA',
+  qaOf: i.id,
+});
+/** Open live QA of a finished development item: until it passes, no other development work may start. */
+export function qaOpenFor(state) {
+  return state.items.filter(
+    (q) =>
+      isQaItem(q) &&
+      (q.status === 'todo' || q.status === 'doing') &&
+      state.items.find((d) => d.id === q.qaOf)?.status === 'done',
+  );
+}
+
 export function nextItem(state) {
   const doing = state.items.find((i) => i.status === 'doing');
   if (doing) return doing;
+  // a finished development item is QA'd right away, before any other development item (owner 29.11)
+  if (state.qaPerItem) {
+    const q = qaOpenFor(state).find((x) => x.status === 'todo');
+    if (q) return q;
+  }
   for (const st of stageList(state.items)) {
     const todo = state.items.filter(
       (i) =>
@@ -480,7 +510,27 @@ export function reduce(state, event) {
         !DOWNSTREAM_BASES.has(stageBaseOf(guessStage(next.items[next.items.length - 1])))
       )
         next.lastAdd = Math.max(next.lastAdd ?? 0, event.ts);
+      {
+        const added = next.items[next.items.length - 1];
+        if (next.qaPerItem && devEligible(added) && !next.items.some((i) => i.qaOf === added.id))
+          next.items.push(qaItemOf(added));
+      }
       return next;
+    case 'qapolicy': {
+      // turn per-item QA on for a running task and backfill it for open items and recently finished ones
+      next.qaPerItem = true;
+      const since = Number(event.since ?? 0);
+      for (const d of [...next.items]) {
+        if (!devEligible(d) || next.items.some((i) => i.qaOf === d.id)) continue;
+        if (
+          d.status === 'todo' ||
+          d.status === 'doing' ||
+          (d.status === 'done' && (d.doneAt ?? 0) >= since)
+        )
+          next.items.push(qaItemOf(d));
+      }
+      return next;
+    }
     case 'na': {
       const item = findItem(next, event.item);
       assertFrom(item, ['skipped'], event.type);
@@ -572,7 +622,7 @@ export function reduce(state, event) {
       if (!item.locked && !DOWNSTREAM_BASES.has(stageBaseOf(guessStage(item)))) {
         next.lastAdd = Math.max(next.lastAdd ?? 0, event.ts);
         // owner rule 29.11: every finished development item goes through Development QA before the next one starts
-        next.qaPending = true;
+        if (!next.qaPerItem) next.qaPending = true;
       }
       if (/^dev-qa\.3$/i.test(item.id)) next.qaPending = false;
       // The last open item of a category closed: the one moment a pause is allowed (the stop hook reads this).
@@ -757,7 +807,7 @@ function assertDevQaEvidence(item, event, state) {
     throw new Error(
       `${item.id}: Development QA is proven on the live app: name the screenshots in --evidence`,
     );
-  if (/^dev-qa\.3$/i.test(item.id) && !(/verif/i.test(ev) && /PASS/.test(ev)))
+  if ((/^dev-qa\.3$/i.test(item.id) || isQaItem(item)) && !(/verif/i.test(ev) && /PASS/.test(ev)))
     throw new Error(`${item.id}: needs the independent verifier's PASS verdict in --evidence`);
   if (/^dev-qa\.3$/i.test(item.id)) {
     const last = state?.lastAdd ?? 0;
@@ -777,7 +827,20 @@ function gateOrder(state, item, event) {
   const base = stageBaseOf(guessStage(item));
   // Development QA is the quality brake after every development item (owner, 29.11, hard): the next development item,
   // and every downstream proof, waits until the live QA of the previous one gave PASS (dev-qa.3).
-  if (state.qaPending && base !== 'Development QA' && !item.locked) {
+  if (isQaItem(item)) {
+    // its own item must be finished first; QA of one item does not wait for unrelated categories
+    if (state.items.find((d) => d.id === item.qaOf)?.status !== 'done')
+      throw new Error(`${item.id}: finish ${item.qaOf} first, then its live QA runs`);
+    return;
+  }
+  if (state.qaPerItem && base !== 'Development QA' && !item.locked) {
+    const open = qaOpenFor(state);
+    if (open.length)
+      throw new Error(
+        `${item.id}: live QA of the finished item is still open (${open.map((q) => q.id).join(', ')}). Run it on the live app (screenshots, verifier PASS), and only then the next item.`,
+      );
+  }
+  if (!state.qaPerItem && state.qaPending && base !== 'Development QA' && !item.locked) {
     throw new Error(
       `${item.id}: Development QA ще не дало PASS для попереднього пункту розробки. Пройди dev-qa.1 → dev-qa.2 → dev-qa.3 на живому застосунку (скріни, верифікатор PASS), і лише потім наступний пункт.`,
     );

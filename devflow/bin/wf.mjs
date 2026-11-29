@@ -219,6 +219,13 @@ export function buildEvent(cmd, { positional, flags }, now = Date.now()) {
         item: first,
         reason: typeof flags.reason === 'string' ? flags.reason : rest.join(' '),
       };
+    case 'qa-sync':
+      // owner 29.11: every development item gets its own live-QA item; --since <hours> backfills recently finished ones
+      return {
+        type: 'qapolicy',
+        ts: now,
+        since: now - Number(flags.since ?? 6) * 3_600_000,
+      };
     case 'note':
       return {
         type: cmd,
@@ -578,6 +585,8 @@ export const PIPELINE_SEED = [
 export function seedPipeline(dir = defaultDir()) {
   const state = load(join(dir, 'wf.json'));
   const have = new Set((state?.items ?? []).map((i) => i.id));
+  // every development item of this task gets its own live-QA item from now on (owner 29.11, always)
+  if (state && !state.qaPerItem) run(['qa-sync', '--since', '0'], { dir });
   for (const [id, stage, text, optional] of PIPELINE_SEED)
     if (!have.has(id))
       run(
