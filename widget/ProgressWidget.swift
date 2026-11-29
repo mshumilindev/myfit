@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 128
+// devflow-widget-rev: 129
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 128
+let widgetRev = 129
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -17,7 +17,7 @@ func parseQuestions(_ v: Any?) -> [Question] {
 struct Branch { let name: String; let kind: String; let ahead: Int; let subject: String; let date: String; var blurb = "" }
 struct Stage { let stage: String; let state: String; let detail: String; let url: String }
 struct Prompt { let label: String; let text: String }
-struct Snapshot { var cards: [Card] = []; var branches: [Branch] = []; var prompts: [Prompt] = []; var pipeline: [Stage] = []; var dashboard = ""; var repo = ""; var changes: [String] = []; var slowest: [String] = []; var summary = ""; var act: [Int] = []; var stalled = false; var stallMin = 15; var lastMove = 0.0; var project = ""; var logo = ""; var logoLight = ""; var slowRows: [[String]] = []; var changeRows: [[String]] = [] }
+struct Snapshot { var cards: [Card] = []; var branches: [Branch] = []; var prompts: [Prompt] = []; var pipeline: [Stage] = []; var dashboard = ""; var repo = ""; var changes: [String] = []; var slowest: [String] = []; var summary = ""; var act: [Int] = []; var stalled = false; var stallMin = 15; var lastMove = 0.0; var project = ""; var logo = ""; var logoLight = ""; var slowRows: [[String]] = []; var changeRows: [[String]] = []; var wdTs = 0.0 }
 
 // Own clone of the wf-state branch, outside protected folders (Desktop/Documents).
 let defaultClone = NSString(string: "~/.devflow/wf-state").expandingTildeInPath
@@ -253,6 +253,7 @@ func loadSnapshot(fast: Bool = false) -> Snapshot {
     let names = git(["ls-tree", "--name-only", "refs/remotes/origin/wf-state", "wf/"]).split(separator: "\n")
     var snap = Snapshot()
     var newest = 0.0
+    var wdBest = 0.0
     if names.isEmpty { if !fast { setLoad(0, failed: loadSteps[0].0) } } else if !fast { setLoad(1) }
     for n in names {
         let txt = git(["show", "refs/remotes/origin/wf-state:" + String(n)])
@@ -260,6 +261,7 @@ func loadSnapshot(fast: Bool = false) -> Snapshot {
               let o = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { continue }
         let at = (o["updatedAt"] as? NSNumber)?.doubleValue ?? 0
         let src = str(o["source"])
+        if let wd = o["watchdog"] as? [String: Any], let wts = (wd["ts"] as? NSNumber)?.doubleValue, (wd["finished"] as? Bool) != true { wdBest = max(wdBest, wts) }
         for t in (o["tasks"] as? [[String: Any]]) ?? [] {
             let items = ((t["blocks"] as? [[String: Any]]) ?? []).map {
                 Item(id: str($0["id"]), text: str($0["text"]), status: str($0["status"]), why: str($0["why"]), evidence: str($0["evidence"]), stage: str($0["stage"]), stale: ($0["stale"] as? Bool) ?? false, about: str($0["about"]), from: str($0["from"]), cid: str($0["cid"]), na: ($0["na"] as? Bool) ?? false, locked: ($0["lockedNow"] as? Bool) ?? false, rechecking: ($0["rechecking"] as? Bool) ?? false, canvas: str($0["canvas"]), amends: str($0["amends"]), lane: str($0["lane"]))
@@ -307,6 +309,7 @@ func loadSnapshot(fast: Bool = false) -> Snapshot {
             }
         }
     }
+    snap.wdTs = wdBest
     snap.cards.sort { $0.at > $1.at }
     if !snap.project.isEmpty { projectNames[repo] = snap.project }
     // Two wordmarks when the project has them: white for the dark panel, dark ink for the day panel.
@@ -2006,6 +2009,10 @@ final class WidgetView: NSView {
             if recN > 0 { counters.append(("\(recN) re-checking", "doing")) }
             if n("blocked") > 0 { counters.append(("\(n("blocked")) blocked", "blocked")) }
             if n("skipped") > 0 { counters.append(("\(n("skipped")) skipped", "skipped")) }
+            // the watchdog republishes its heartbeat every 10 min; 25 min of silence with open work = it is down
+            let openN = c0.items.filter { ($0.status == "todo" && !$0.locked) || $0.status == "doing" }.count
+            let wdAge = (Date().timeIntervalSince1970 * 1000 - snap.wdTs) / 60000
+            if snap.wdTs > 0 && openN > 0 && wdAge > 25 { counters.append(("watchdog down \(Int(wdAge)) min", "blocked")) }
         }
         let avail = w - 2 * pad
         // Main-foot: counters left and buttons right share one row when they fit; otherwise counters wrap above.
