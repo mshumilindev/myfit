@@ -1025,6 +1025,8 @@ export function openDevelopment(state) {
       (i.status === 'todo' || i.status === 'doing') &&
       !i.optional &&
       !isLockedNow(state.items, i) &&
+      // a design not yet started never holds back the tests and gates of finished work (owner 29.11)
+      !(['Design', 'Design QA'].includes(stageBaseOf(guessStage(i))) && i.status === 'todo') &&
       !DOWNSTREAM_BASES.has(stageBaseOf(guessStage(i))),
   );
 }

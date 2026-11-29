@@ -130,6 +130,23 @@ describe('blocked development holds designs back', () => {
   });
 });
 
+describe('recheck is not held by an unstarted design', () => {
+  it('openDevelopment ignores a todo Design but keeps a todo Development', async () => {
+    const { openDevelopment } = await import('../devflow/core/wf-core.mjs');
+    const s: any = {
+      task: { id: 'T', title: 't', ts: 1 },
+      items: [
+        { id: 'K.d', text: 'd', kind: 'step', status: 'todo', stage: 'Design' },
+        { id: 'dq.K.d', text: 'q', kind: 'step', status: 'todo', stage: 'Design QA' },
+        { id: 'R.1', text: 'r', kind: 'step', status: 'todo', stage: 'Development' },
+      ],
+      stall: 0,
+      parked: [],
+    };
+    expect(openDevelopment(s).map((i: any) => i.id)).toEqual(['R.1']);
+  });
+});
+
 describe('QA is never skipped or not needed', () => {
   it('skip and na on a QA item throw; unskip reopens it and clears na', () => {
     const s: any = {
