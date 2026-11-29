@@ -1818,3 +1818,11 @@ body {
   color: var(--mu, var(--tx));
   white-space: nowrap;
 }
+
+/* Later: bud items waiting for everything else; a tinted panel so it stands apart */
+.sq-later {
+  padding: 10px 12px 12px;
+  border: 1px solid rgba(158, 128, 242, 0.38);
+  border-radius: 14px;
+  background: rgba(158, 128, 242, 0.09);
+}

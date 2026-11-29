@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 126
+// devflow-widget-rev: 127
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 126
+let widgetRev = 127
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -1770,6 +1770,17 @@ final class WidgetView: NSView {
             let avail = w - 2 * pad
             let cols = max(1, Int(floor((avail + gap) / (sq + gap))))
             let gx: CGFloat = gap  // Main board: fixed 4 pt gap, left aligned (flex-wrap)
+            if g == "Later" {
+                // the Later block stands apart: a violet-tinted rounded panel behind its header and squares
+                let rows = (its.count + cols - 1) / cols
+                let bh = CGFloat(rows) * sq + CGFloat(max(0, rows - 1)) * gx
+                if draw {
+                    let panel = NSRect(x: pad - 8, y: y - 30, width: w - 2 * pad + 16, height: 30 + bh + 8)
+                    let pp = NSBezierPath(roundedRect: panel, xRadius: 12, yRadius: 12)
+                    NSColor(srgbRed: 0.62, green: 0.50, blue: 0.95, alpha: darkTheme ? 0.10 : 0.09).setFill(); pp.fill()
+                    NSColor(srgbRed: 0.62, green: 0.50, blue: 0.95, alpha: 0.38).setStroke(); pp.lineWidth = 1; pp.stroke()
+                }
+            }
             var bx = pad
             var pulsing: [NSRect] = []
             for it in (g == "Later" ? its.sorted { $0.lane < $1.lane } : its) {

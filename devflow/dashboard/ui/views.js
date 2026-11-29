@@ -411,7 +411,7 @@ function squareGrid(t) {
       }
       return h(
         'div',
-        { class: 'sq-cat' },
+        { class: g === 'Later' ? 'sq-cat sq-later' : 'sq-cat' },
         h(
           'div',
           { class: 'sq-h' },
