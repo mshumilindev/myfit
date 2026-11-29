@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 92
+// devflow-widget-rev: 101
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 100
+let widgetRev = 101
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
