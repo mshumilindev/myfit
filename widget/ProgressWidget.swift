@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 160
+// devflow-widget-rev: 161
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 160
+let widgetRev = 161
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -1854,6 +1854,54 @@ final class WidgetView: NSView {
                 spot(NSRect(x: rix, y: ty, width: max(10, bx - rix), height: 10), 2)
             }
             y += rnh + 16
+        }
+
+        // Needs-approval card (owner 00:02, R.167): every square waiting for the owner, in the approval colours; static (no animation, no repaint cost)
+        let apItems = c.items.filter { $0.approval }
+        if !apItems.isEmpty {
+            let ak = color("approval")
+            let atw = w - 2 * pad - 32
+            let ids: String = apItems.map { $0.id }.joined(separator: " \u{00B7} ")
+            let atitle: String = fit(ids, 14, true, atw)
+            let ath = wrapped(atitle, 0, 0, atw, 14, 1, false, bold: true)
+            let anote: String = fit("\(apItems.count) square\(apItems.count == 1 ? "" : "s") wait for your approval; their feature is on hold until you answer", 12, false, atw)
+            let atn = wrapped(anote, 0, 0, atw, 12, 0.7, false)
+            let anh: CGFloat = 14 + 28 + 10 + ath + 4 + atn + 10 + 10 + 12 + 32 + 14
+            if draw {
+                let r = NSRect(x: pad, y: y, width: w - 2 * pad, height: anh)
+                ak.withAlphaComponent(darkTheme ? 0.14 : 0.10).setFill()
+                NSBezierPath(roundedRect: r, xRadius: 16, yRadius: 16).fill()
+                ak.withAlphaComponent(0.5).setStroke()
+                let rp = NSBezierPath(roundedRect: r.insetBy(dx: 0.5, dy: 0.5), xRadius: 16, yRadius: 16)
+                rp.lineWidth = 1
+                rp.stroke()
+                let aix = pad + 16
+                let tile = NSRect(x: aix, y: y + 14, width: 28, height: 28)
+                ak.withAlphaComponent(0.22).setFill()
+                NSBezierPath(roundedRect: tile, xRadius: 8, yRadius: 8).fill()
+                ak.setFill()
+                NSBezierPath(roundedRect: NSRect(x: tile.midX - 1.6, y: tile.minY + 7, width: 3.2, height: 9), xRadius: 1.6, yRadius: 1.6).fill()
+                NSBezierPath(ovalIn: NSRect(x: tile.midX - 2, y: tile.maxY - 9.5, width: 4, height: 4)).fill()
+                caps("NEEDS YOUR APPROVAL \u{00B7} \(apItems.count)", aix + 38, y + 14 + 8, 10.5, 0.1, 1, true, c: ak)
+                var ty = y + 14 + 28 + 10
+                if atitle != ids { cutTips.append((NSRect(x: aix, y: ty, width: atw, height: ath), ids)) }
+                _ = wrapped(atitle, aix, ty, atw, 14, 1, true, bold: true)
+                ty += ath + 4
+                _ = wrapped(anote, aix, ty, atw, 12, 0.7, true)
+                ty += atn + 10
+                var bx = aix
+                for _ in apItems.prefix(30) {
+                    ak.setFill()
+                    NSBezierPath(roundedRect: NSRect(x: bx, y: ty, width: 10, height: 10), xRadius: 3, yRadius: 3).fill()
+                    bx += 14
+                }
+                ty += 22
+                let list: String = apItems.map { "\($0.id) (\($0.text.prefix(80)))" }.joined(separator: "; ")
+                let allp: String = "\(c.task): these steps wait for my approval: \(list). Open each piece of work yourself (canvas boards, plans, screens), show it to me, say exactly WHAT to approve and WHERE to look, and what happens to the feature after approve or reject. Record each answer with wf approve <id> --owner \"<my own words>\" and start no other work of those features before that."
+                let aid = "apall"
+                _ = chip(copied == aid ? sentMark() : "Copy approval prompt", aix, ty, filled: true, h: 32, true) { self.sendToClaude(allp, aid) }
+            }
+            y += anh + 16
         }
 
         y += questionsBlock(c, w, y, draw)
