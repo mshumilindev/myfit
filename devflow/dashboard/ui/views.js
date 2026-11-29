@@ -294,6 +294,12 @@ const STAGES = [
   'Deploy prod',
 ];
 
+/** Cluster of an item: explicit `cluster`; otherwise finished work folds into one row and open work stays visible. */
+function clusterOf(i, state) {
+  if (i.cluster) return i.cluster;
+  return ['done', 'na'].includes(state) ? 'Finished' : 'Open now';
+}
+
 /** The widget's square grid: one square per item, grouped by category, hover/focus shows what it is and why. */
 function squareGrid(t) {
   const extra = [...new Set(t.items.map((i) => i.stage).filter((g) => g && !STAGES.includes(g)))];
@@ -316,6 +322,65 @@ function squareGrid(t) {
     order.map((g) => {
       const its = t.items.filter((i) => (i.stage || 'Development') === g);
       const done = its.filter((i) => cls(i) === 'done' || cls(i) === 'na').length;
+      const sq = (i) =>
+        h('i', {
+          class: `sq s-${cls(i)}`,
+          tabindex: '0',
+          title: [
+            `${i.id} \u00b7 ${i.rechecking ? 'recheck running' : i.stale ? 're-run needed' : i.status}`,
+            i.text,
+            i.note,
+            i.why,
+          ]
+            .filter(Boolean)
+            .join('\n'),
+          'aria-label': `${i.id} ${i.status}`,
+        });
+      // concept (SPO-639 K.d): a stage is a list of cluster rows; a finished cluster is one line, an open one shows its squares
+      const groups = new Map();
+      for (const i of its) {
+        const k = clusterOf(i, cls(i));
+        if (!groups.has(k)) groups.set(k, []);
+        groups.get(k).push(i);
+      }
+      const rank = {
+        blocked: 0,
+        rechecking: 1,
+        doing: 2,
+        todo: 3,
+        locked: 4,
+        skipped: 5,
+        na: 6,
+        done: 7,
+      };
+      const rows = [...groups.entries()].map(([name, list]) => {
+        const d = list.filter((i) => ['done', 'na'].includes(cls(i))).length;
+        const worst = list
+          .map((i) => (cls(i) === 'na' ? 'done' : cls(i)))
+          .sort((a, b) => rank[a] - rank[b])[0];
+        const open = d < list.length;
+        const bar = h(
+          'i',
+          { class: 'cl-bar' },
+          h('i', {
+            class: `cl-fill s-${worst}`,
+            style: `width:${Math.round((100 * d) / list.length)}%`,
+          }),
+        );
+        return h(
+          'div',
+          { class: `cl ${open ? 'cl-open' : 'cl-done'}` },
+          h(
+            'div',
+            { class: 'cl-h' },
+            h('span', { class: `sq s-${worst}` }),
+            h('span', { class: 'cl-n' }, name),
+            bar,
+            h('span', { class: 't-m' }, `${d}/${list.length}`),
+          ),
+          open ? h('div', { class: 'sq-row' }, list.map(sq)) : null,
+        );
+      });
       return h(
         'div',
         { class: 'sq-cat' },
@@ -325,25 +390,7 @@ function squareGrid(t) {
           h('span', null, g),
           h('span', { class: 't-m' }, `${done}/${its.length}`),
         ),
-        h(
-          'div',
-          { class: 'sq-row' },
-          its.map((i) =>
-            h('i', {
-              class: `sq s-${cls(i)}`,
-              tabindex: '0',
-              title: [
-                `${i.id} · ${i.rechecking ? 'recheck running' : i.stale ? 're-run needed' : i.status}`,
-                i.text,
-                i.note,
-                i.why,
-              ]
-                .filter(Boolean)
-                .join('\n'),
-              'aria-label': `${i.id} ${i.status}`,
-            }),
-          ),
-        ),
+        h('div', { class: 'cl-list' }, rows),
       );
     }),
   );

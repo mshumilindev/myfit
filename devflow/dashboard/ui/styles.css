@@ -1705,3 +1705,46 @@ body {
     animation: none;
   }
 }
+
+/* cluster rows (SPO-639 K.d concept) */
+.cl-list {
+  display: grid;
+  gap: 6px;
+}
+.cl-h {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr) 90px 44px;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.cl-open .sq-row {
+  margin: 6px 0 4px 20px;
+}
+.cl-done {
+  opacity: 0.75;
+}
+.cl-bar {
+  display: block;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line, #3a3a48);
+  overflow: hidden;
+}
+.cl-fill {
+  display: block;
+  height: 100%;
+}
+.cl-fill.s-done {
+  background: #5fbf7a;
+}
+.cl-fill.s-doing,
+.cl-fill.s-rechecking {
+  background: #4f8cff;
+}
+.cl-fill.s-blocked {
+  background: #e5534b;
+}
+.cl-fill.s-todo {
+  background: #8a8aa0;
+}

@@ -26,6 +26,7 @@ const EVENT_TYPES = [
   'reuse',
   'reopen',
   'na',
+  'unstart',
   'retext',
   'drop',
   'restage',
@@ -301,7 +302,13 @@ export function blockingStage(items, item) {
   for (const st of stageList(items)) {
     if (st === mine) return null;
     const open = items.filter(
-      (i) => stageNameOf(i) === st && isOpen(i) && !isHidden(i) && !i.locked && i.id !== item.id,
+      (i) =>
+        stageNameOf(i) === st &&
+        isOpen(i) &&
+        !isHidden(i) &&
+        !i.locked &&
+        !waitingDesignQa(items, i) &&
+        i.id !== item.id,
     );
     if (open.length) return { stage: st, ids: open.map((i) => i.id) };
   }
@@ -310,21 +317,48 @@ export function blockingStage(items, item) {
 /** The one item to work on now: the one in progress, else the first open item of the earliest open category. */
 /** Per-item Development QA (owner 29.11, always): every development item has its own live-QA item `qa.<id>`. */
 export const isQaItem = (i) => typeof i.qaOf === 'string';
+/** A Design QA square whose design is not finished yet: visible at once, but it holds nothing back. */
+const waitingDesignQa = (items, i) =>
+  i.qaKind === 'design' && items.find((d) => d.id === i.qaOf)?.status !== 'done';
 const devEligible = (i) =>
   !i.locked && !i.optional && !isQaItem(i) && stageBaseOf(guessStage(i)) === 'Development';
-const qaItemOf = (i) => ({
-  id: `qa.${i.id}`,
-  text: `Live QA of ${i.id}: ${i.text ?? ''}`.slice(0, 140),
-  kind: 'step',
-  status: 'todo',
-  stage: 'Development QA',
-  qaOf: i.id,
-});
+const designEligible = (i) =>
+  !i.locked && !i.optional && !isQaItem(i) && stageBaseOf(guessStage(i)) === 'Design';
+/** Every development item gets its Development QA square, every design item its Design QA square, the moment it exists (owner 29.11). */
+const qaItemOf = (i) =>
+  designEligible(i)
+    ? {
+        id: `dq.${i.id}`,
+        text: `Design QA of ${i.id}: ${i.text ?? ''}`.slice(0, 140),
+        kind: 'step',
+        status: 'todo',
+        stage: 'Design QA',
+        qaOf: i.id,
+        qaKind: 'design',
+      }
+    : {
+        id: `qa.${i.id}`,
+        text: `Live QA of ${i.id}: ${i.text ?? ''}`.slice(0, 140),
+        kind: 'step',
+        status: 'todo',
+        stage: 'Development QA',
+        qaOf: i.id,
+      };
+/** Development work (and its live QA) still open: no new design may start while any exists (owner 29.11, categorical). */
+export const developmentOpen = (state) =>
+  state.items.filter(
+    (i) =>
+      (i.status === 'todo' || i.status === 'doing') &&
+      !i.optional &&
+      !isLockedNow(state.items, i) &&
+      ['Development', 'Development QA'].includes(stageBaseOf(guessStage(i))),
+  );
 /** Open live QA of a finished development item: until it passes, no other development work may start. */
 export function qaOpenFor(state) {
   return state.items.filter(
     (q) =>
       isQaItem(q) &&
+      q.qaKind !== 'design' &&
       (q.status === 'todo' || q.status === 'doing') &&
       state.items.find((d) => d.id === q.qaOf)?.status === 'done',
   );
@@ -338,11 +372,14 @@ export function nextItem(state) {
     const q = qaOpenFor(state).find((x) => x.status === 'todo');
     if (q) return q;
   }
+  const devOpen = developmentOpen(state).length > 0;
   for (const st of stageList(state.items)) {
+    if (devOpen && stageBaseOf(st) === 'Design') continue;
     const todo = state.items.filter(
       (i) =>
         stageNameOf(i) === st &&
         i.status === 'todo' &&
+        !waitingDesignQa(state.items, i) &&
         !isHidden(i) &&
         !isLockedNow(state.items, i),
     );
@@ -512,7 +549,11 @@ export function reduce(state, event) {
         next.lastAdd = Math.max(next.lastAdd ?? 0, event.ts);
       {
         const added = next.items[next.items.length - 1];
-        if (next.qaPerItem && devEligible(added) && !next.items.some((i) => i.qaOf === added.id))
+        if (
+          next.qaPerItem &&
+          (devEligible(added) || designEligible(added)) &&
+          !next.items.some((i) => i.qaOf === added.id)
+        )
           next.items.push(qaItemOf(added));
       }
       return next;
@@ -521,7 +562,8 @@ export function reduce(state, event) {
       next.qaPerItem = true;
       const since = Number(event.since ?? 0);
       for (const d of [...next.items]) {
-        if (!devEligible(d) || next.items.some((i) => i.qaOf === d.id)) continue;
+        if (!(devEligible(d) || designEligible(d)) || next.items.some((i) => i.qaOf === d.id))
+          continue;
         if (
           d.status === 'todo' ||
           d.status === 'doing' ||
@@ -529,6 +571,15 @@ export function reduce(state, event) {
         )
           next.items.push(qaItemOf(d));
       }
+      return next;
+    }
+    case 'unstart': {
+      // doing -> todo: a started item that must wait (owner order rule); nothing else changes
+      const item = findItem(next, event.item);
+      assertFrom(item, ['doing'], event.type);
+      item.status = 'todo';
+      delete item.note;
+      delete item.pct;
       return next;
     }
     case 'na': {
@@ -844,6 +895,16 @@ function gateOrder(state, item, event) {
       throw new Error(`${item.id}: finish ${item.qaOf} first, then its live QA runs`);
     return;
   }
+  if (base === 'Design') {
+    const open = developmentOpen(state).filter((i) => i.id !== item.id);
+    if (open.length)
+      throw new Error(
+        `${item.id}: a new design never starts while Development or Development QA is open (${open
+          .map((i) => i.id)
+          .slice(0, 5)
+          .join(', ')}). Finish and QA them first.`,
+      );
+  }
   if (state.qaPerItem && base !== 'Development QA' && !item.locked) {
     const open = qaOpenFor(state);
     if (open.length)
@@ -863,7 +924,12 @@ function gateOrder(state, item, event) {
       stages.findIndex((st) => stageBaseOf(st) === 'Development'),
     );
     const open = state.items.filter(
-      (i) => before.includes(stageNameOf(i)) && isOpen(i) && !isHidden(i) && !i.locked,
+      (i) =>
+        before.includes(stageNameOf(i)) &&
+        isOpen(i) &&
+        !isHidden(i) &&
+        !i.locked &&
+        !waitingDesignQa(state.items, i),
     );
     if (open.length)
       throw new Error(

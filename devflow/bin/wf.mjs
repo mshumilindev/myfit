@@ -300,6 +300,8 @@ export function buildEvent(cmd, { positional, flags }, now = Date.now()) {
         reason: typeof flags.reason === 'string' ? flags.reason : '',
         ...(flags.na ? { na: true } : {}),
       };
+    case 'unstart':
+      return { type: cmd, ts: now, item: first };
     case 'na':
       return {
         type: cmd,
