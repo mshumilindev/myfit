@@ -380,6 +380,11 @@ export function nextItem(state) {
     const q = qaOpenFor(state).find((x) => x.status === 'todo');
     if (q) return q;
   }
+  // a blocker probe (a hard or possibly blocking place) runs before anything else: if it blocks, `wf block` says so at once
+  const probe = state.items.find(
+    (i) => i.probe && i.status === 'todo' && !isHidden(i) && !isLockedNow(state.items, i),
+  );
+  if (probe) return probe;
   const devOpen = developmentOpen(state).length > 0;
   for (const st of stageList(state.items)) {
     if (devOpen && stageBaseOf(st) === 'Design') continue;
@@ -548,6 +553,7 @@ export function reduce(state, event) {
         ...(event.verify ? { verify: true } : {}),
         ...(event.optional ? { optional: true } : {}),
         ...(event.locked ? { locked: true } : {}),
+        ...(event.probe ? { probe: true } : {}),
         ...(event.stage ? { stage: String(event.stage).slice(0, 40) } : {}),
       });
       if (
@@ -557,6 +563,17 @@ export function reduce(state, event) {
         next.lastAdd = Math.max(next.lastAdd ?? 0, event.ts);
       {
         const added = next.items[next.items.length - 1];
+        // blockers first (owner 29.11): work that only the owner's cpd can prove is marked blocked the moment it exists
+        if (
+          !added.locked &&
+          !added.optional &&
+          ['CI', 'Deploy test', 'Deploy prod'].includes(stageBaseOf(guessStage(added)))
+        ) {
+          added.status = 'blocked';
+          added.needs = 'cpd';
+          added.reason = "waits for the owner's cpd (push and deploy)";
+          added.autoBlocked = true;
+        }
         if (
           next.qaPerItem &&
           (devEligible(added) || designEligible(added)) &&
@@ -668,6 +685,11 @@ export function reduce(state, event) {
     }
     case 'done': {
       const item = findItem(next, event.item);
+      // an item blocked automatically at creation (waits for cpd) is closed by the real run directly
+      if (item.status === 'blocked' && item.autoBlocked) {
+        item.status = 'todo';
+        delete item.autoBlocked;
+      }
       // done -> done is a re-run: a downstream item that went outdated is proven again with fresh evidence
       // CI and deploy items are proven only by a real run through `cpd`, never by a local re-run of unit tests
       if (item.status === 'done' && CPD_BASES.has(stageBaseOf(guessStage(item))))
@@ -922,6 +944,7 @@ function assertDevQaEvidence(item, event, state) {
 
 function gateOrder(state, item, event) {
   if (event.force === true) return;
+  if (item.probe) return;
   const base = stageBaseOf(guessStage(item));
   // Development QA is the quality brake after every development item (owner, 29.11, hard): the next development item,
   // and every downstream proof, waits until the live QA of the previous one gave PASS (dev-qa.3).

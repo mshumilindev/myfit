@@ -65,7 +65,16 @@ import {
 } from '../core/wf-core.mjs';
 import { eventsFromInbox } from '../core/wf-inbox.mjs';
 
-const BOOLEAN_FLAGS = new Set(['force', 'verify', 'no-branch', 'live', 'optional', 'na', 'locked']);
+const BOOLEAN_FLAGS = new Set([
+  'force',
+  'verify',
+  'no-branch',
+  'live',
+  'optional',
+  'na',
+  'locked',
+  'probe',
+]);
 const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
 /** Cross-process lock (O_EXCL lockfile) so parallel `wf` calls never lose updates; stale locks expire. */
@@ -190,6 +199,7 @@ export function buildEvent(cmd, { positional, flags }, now = Date.now()) {
         verify: flags.verify === true,
         ...(flags.optional ? { optional: true } : {}),
         ...(flags.locked ? { locked: true } : {}),
+        ...(flags.probe ? { probe: true } : {}),
         // explicit from day one: a missing stage means Development, never a keyword guess that hides work elsewhere
         // --feature "<name>" files the item under its own category "Development · <name>" (several features in one task:
         // the next feature never starts before the previous one is fully done)

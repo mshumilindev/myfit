@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { reduce } from '../devflow/core/wf-core.mjs';
 import { autoNoteText } from '../devflow/bin/wf-watchdog.mjs';
+import { nextItem } from '../devflow/core/wf-core.mjs';
 
 const doing = (extra: object = {}) => ({
   task: { id: 'T', title: 't', ts: 1 },
@@ -168,5 +169,41 @@ describe('a design that is not started does not hold back development', () => {
     };
     const r: any = reduce(s, { type: 'doing', ts: 5, item: 'R.1' } as never);
     expect(r.items.find((i: any) => i.id === 'R.1').status).toBe('doing');
+  });
+});
+
+describe('blockers first', () => {
+  it('a probe item is offered before everything else and may start out of order', () => {
+    const s: any = {
+      task: { id: 'T', title: 't', ts: 1 },
+      items: [
+        { id: 'A.1', text: 'a', kind: 'step', status: 'todo', stage: 'Development' },
+        {
+          id: 'P.1',
+          text: 'probe access',
+          kind: 'step',
+          status: 'todo',
+          stage: 'Tests',
+          probe: true,
+        },
+      ],
+      stall: 0,
+      parked: [],
+    };
+    expect((nextItem(s) as any).id).toBe('P.1');
+    const r: any = reduce(s, { type: 'doing', ts: 5, item: 'P.1' } as never);
+    expect(r.items.find((i: any) => i.id === 'P.1').status).toBe('doing');
+  });
+  it('a CI or deploy item is blocked on cpd the moment it is added', () => {
+    const s: any = { task: { id: 'T', title: 't', ts: 1 }, items: [], stall: 0, parked: [] };
+    const r: any = reduce(s, {
+      type: 'add',
+      ts: 2,
+      item: 'ci.9',
+      kind: 'step',
+      text: 'CI',
+      stage: 'CI',
+    } as never);
+    expect(r.items[0]).toMatchObject({ status: 'blocked', needs: 'cpd' });
   });
 });
