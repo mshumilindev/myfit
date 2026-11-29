@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 158
+// devflow-widget-rev: 159
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 158
+let widgetRev = 159
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -1907,6 +1907,7 @@ final class WidgetView: NSView {
                 ch += capH + h1 + 8 + capH + h2
                 let hasLink: Bool = self.firstURL(it.canvas) != nil
                 if canFinish || hasLink { ch += 8 + 32 }
+                if it.approval { ch += 40 }
                 // outdated or blocked steps get a Re-run button of their own (owner 29.11): a local proof goes through recheck, CI and deploy through cpd
                 let canRerun = (it.stale || it.status == "blocked") && !it.rerun.isEmpty
                 if canRerun { ch += 8 + 32 }
@@ -1977,8 +1978,16 @@ final class WidgetView: NSView {
                         let did = "dl:" + it.id
                         chip(copied == did ? sentMark() : "Copy design link", pad + 18, py + 8, filled: true, h: 32, true) { self.copyLink(dl, did) }
                     }
+                    if it.approval {
+                        // needs the owner's approval: a prompt that makes Claude show the work itself and say what to approve and where
+                        let ay: CGFloat = py + 8 + ((canFinish || hasLink) ? 40 : 0)
+                        let aid = "ap:" + it.id
+                        let link: String = it.canvas.isEmpty ? "" : " Design/canvas link: \(it.canvas)."
+                        let ap: String = "\(sc.task): \(it.id) (\(it.text)) waits for my approval. Open the work yourself (the canvas board, plan or screen it produced; \(it.evidence.isEmpty ? "no proof recorded" : "proof: " + String(it.evidence.prefix(200)))) and show it to me, say exactly WHAT I should approve and WHERE to look, and what happens to the feature after I approve or reject.\(link) When I answer, record it with wf approve \(it.id) --owner \"<my own words>\", and do not start any other work of this feature before that."
+                        chip(copied == aid ? sentMark() : "Copy approval prompt", pad + 18, ay, filled: true, h: 32, true) { self.sendToClaude(ap, aid) }
+                    }
                     if canRerun {
-                        let ry = py + 8 + ((canFinish || hasLink) ? 40 : 0)
+                        let ry = py + 8 + ((canFinish || hasLink) ? 40 : 0) + (it.approval ? 40 : 0)
                         let rtask = sc.task, rid = it.id
                         var bx = pad + 18
                         if it.rerun == "cpd" {
@@ -1999,7 +2008,7 @@ final class WidgetView: NSView {
                     }
                     if canReverify {
                         // verify again with the QA tools (owner 29.11): Design QA and Development QA in turn; dev, QA and Design QA squares go teal until each is proven again
-                        let vy = py + 8 + ((canFinish || hasLink) ? 40 : 0) + (canRerun ? 40 : 0)
+                        let vy = py + 8 + ((canFinish || hasLink) ? 40 : 0) + (it.approval ? 40 : 0) + (canRerun ? 40 : 0)
                         let vtask = sc.task, vid = it.id  // no Re-verify button: it cannot start Claude, so only the prompt is offered (owner 29.11)
                         let vx = pad + 18
                         let vp: String = "\(vtask): re-verify \(vid) (\(it.text)). First run wf reverify \(vid) so the development step, its live QA and its own Design QA step show as re-verifying (only that trio). Then run its Design QA and Development QA again, one after the other, with their own tools (pixel comparison against the approved boards, live screenshots on the running app, an independent verifier). Prove each with wf done --evidence, keep wf statuses current, and do not stop until all of them are done again."
