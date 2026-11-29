@@ -1675,6 +1675,30 @@ body {
   background: #4f8cff;
   animation: sq-pulse 1.2s ease-in-out infinite;
 }
+.sq.s-reverify {
+  background: #dc5cc7;
+}
+.sq-bar {
+  display: flex;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line, #3a3a48);
+  overflow: hidden;
+  margin-bottom: 8px;
+}
+.sq-fill {
+  display: block;
+  height: 100%;
+}
+.sq-fill.s-done {
+  background: #5fbf7a;
+}
+.sq-fill.s-reverify {
+  background: #dc5cc7;
+}
+.sq-fill.s-doing {
+  background: #4f8cff;
+}
 .sq.s-blocked {
   background: #e5534b;
 }

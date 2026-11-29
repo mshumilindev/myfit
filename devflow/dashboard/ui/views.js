@@ -323,7 +323,7 @@ function topicOf(i) {
 }
 
 /** The widget's square grid: one square per item, grouped by category, hover/focus shows what it is and why. */
-function squareGrid(t) {
+export function squareGrid(t) {
   const extra = [
     ...new Set(
       t.items.map((i) => i.stage).filter((g) => g && g !== 'Later' && !STAGES.includes(g)),
@@ -336,15 +336,17 @@ function squareGrid(t) {
   const later = t.items.some((i) => i.stage === 'Later') ? ['Later'] : [];
   const order = [...later, ...base.slice(0, at), ...feat, ...base.slice(at)];
   const cls = (i) =>
-    i.rechecking
-      ? 'rechecking'
-      : i.lockedNow
-        ? 'locked'
-        : i.status === 'done' && i.stale
-          ? 'todo'
-          : i.status === 'skipped' && i.na
-            ? 'na'
-            : i.status;
+    i.reverify
+      ? 'reverify'
+      : i.rechecking
+        ? 'rechecking'
+        : i.lockedNow
+          ? 'locked'
+          : i.status === 'done' && i.stale
+            ? 'todo'
+            : i.status === 'skipped' && i.na
+              ? 'na'
+              : i.status;
   return h(
     'div',
     { class: 'sq-grid' },
@@ -377,6 +379,7 @@ function squareGrid(t) {
       const rank = {
         blocked: 0,
         rechecking: 1,
+        reverify: 1,
         doing: 2,
         todo: 3,
         locked: 4,
@@ -432,6 +435,21 @@ function squareGrid(t) {
           h('span', null, g),
           h('span', { class: 't-m' }, `${done}/${its.length}`),
         ),
+        g === 'Later'
+          ? null
+          : h(
+              'i',
+              { class: 'sq-bar' },
+              ...[
+                ['done', done],
+                ['reverify', its.filter((i) => cls(i) === 'reverify').length],
+                ['doing', its.filter((i) => cls(i) === 'doing').length],
+              ]
+                .filter(([, n]) => n > 0)
+                .map(([k, n]) =>
+                  h('i', { class: `sq-fill s-${k}`, style: `width:${(100 * n) / its.length}%` }),
+                ),
+            ),
         h('div', { class: 'sq-row cl-flow' }, flow),
       );
     }),
