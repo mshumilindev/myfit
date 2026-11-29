@@ -262,6 +262,14 @@ export function buildEvent(cmd, { positional, flags }, now = Date.now()) {
           ? { pct: Number(flags.pct) }
           : {}),
       };
+    case 'qa-cycle':
+      return {
+        type: 'qacycle',
+        ts: now,
+        item: first,
+        verdict: String(flags.verdict ?? ''),
+        text: rest.join(' '),
+      };
     case 'need':
     case 'lock':
     case 'unlock':

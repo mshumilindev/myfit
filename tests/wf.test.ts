@@ -952,3 +952,45 @@ describe('Development QA is a category of its own, proven on the live app', () =
     );
   });
 });
+
+describe('Development QA runs in cycles until PASS (owner 29.11)', () => {
+  const qaState = () => {
+    let s = withItems();
+    s = reduce(s, { type: 'add', ts: T, item: 'dev-qa.1', kind: 'ac', text: 'live qa' });
+    return s;
+  };
+  it('a FAIL cycle keeps the item in progress with the defects; closing needs a later PASS cycle', () => {
+    let s = qaState();
+    s = reduce(s, {
+      type: 'qacycle',
+      ts: T,
+      item: 'dev-qa.1',
+      verdict: 'FAIL',
+      text: 'widget froze during recheck',
+    });
+    const it = s.items.find((i: { id: string }) => i.id === 'dev-qa.1');
+    expect(it.status).toBe('doing');
+    expect(it.qaCycles).toHaveLength(1);
+    expect(it.note).toMatch(/FAILED/);
+    expect(() =>
+      reduce(s, {
+        type: 'done',
+        ts: T,
+        item: 'dev-qa.1',
+        evidence: 'screenshots vs design board, verifier PASS',
+        verdict: 'PASS',
+      }),
+    ).toThrow(/FAILED/);
+    s = reduce(s, { type: 'qacycle', ts: T, item: 'dev-qa.1', verdict: 'PASS', text: '' });
+    expect(s.items.find((i: { id: string }) => i.id === 'dev-qa.1').qaCycles).toHaveLength(2);
+  });
+  it('a FAIL cycle without defects, and cycles on non-QA items, are refused', () => {
+    const s = qaState();
+    expect(() =>
+      reduce(s, { type: 'qacycle', ts: T, item: 'dev-qa.1', verdict: 'FAIL', text: '' }),
+    ).toThrow(/defects/);
+    expect(() =>
+      reduce(s, { type: 'qacycle', ts: T, item: 'a', verdict: 'PASS', text: '' }),
+    ).toThrow(/Development QA/);
+  });
+});

@@ -25,6 +25,7 @@ const EVENT_TYPES = [
   'lock',
   'unlock',
   'note',
+  'qacycle',
   'reuse',
   'reopen',
   'na',
@@ -131,6 +132,7 @@ export function validateEvent(event) {
       'lock',
       'unlock',
       'note',
+      'qacycle',
       'reuse',
       'reopen',
       'reverify',
@@ -796,6 +798,33 @@ function reduceCore(state, event) {
       item.reused = String(event.reason).trim().slice(0, 200);
       return next;
     }
+    case 'qacycle': {
+      // Development QA runs in CYCLES until the verifier says PASS (owner 29.11, hard): every cycle is recorded; a FAIL keeps the item in progress
+      // with the defects on its card, and the item can be closed only when the LAST cycle is a PASS
+      const item = findItem(next, event.item);
+      if (!(isQaItem(item) || /^dev-qa\.\d$/i.test(item.id)))
+        throw new Error(`${item.id}: qa cycles apply to Development QA items only`);
+      if (item.status === 'done') throw new Error(`${item.id}: already closed`);
+      const verdict = String(event.verdict ?? '').toUpperCase();
+      if (!['PASS', 'FAIL'].includes(verdict))
+        throw new Error('qa-cycle needs --verdict PASS or FAIL');
+      const defects = String(event.text ?? '')
+        .trim()
+        .slice(0, 300);
+      if (verdict === 'FAIL' && !defects)
+        throw new Error('a FAIL cycle needs the defects (text after the item id)');
+      item.qaCycles = [
+        ...(item.qaCycles ?? []),
+        { n: (item.qaCycles?.length ?? 0) + 1, verdict, defects, ts: event.ts },
+      ];
+      if (item.status !== 'doing') item.status = 'doing';
+      item.note =
+        verdict === 'FAIL'
+          ? `QA cycle ${item.qaCycles.length} FAILED: ${defects}`.slice(0, 160)
+          : `QA cycle ${item.qaCycles.length} PASS`;
+      item.noteAt = event.ts;
+      return next;
+    }
     case 'note': {
       // a live one-line description of what is being done right now (shown on the In progress card)
       const item = findItem(next, event.item);
@@ -1171,6 +1200,11 @@ function reduceCore(state, event) {
  */
 function assertDevQaEvidence(item, event, state) {
   if (stageBaseOf(guessStage(item)) !== 'Development QA') return;
+  const last = (item.qaCycles ?? []).at(-1);
+  if (last && last.verdict !== 'PASS')
+    throw new Error(
+      `${item.id}: QA cycle ${last.n} FAILED (${last.defects}); fix, run the live check again and record wf qa-cycle ${item.id} --verdict PASS before closing`,
+    );
   const ev = String(event.evidence ?? '');
   if (!/screens?|screenshot|\.png|shots?/i.test(ev))
     throw new Error(
