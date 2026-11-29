@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 171
+// devflow-widget-rev: 172
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 171
+let widgetRev = 172
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -727,6 +727,7 @@ final class WidgetView: NSView {
     var squares: [(NSRect, Item)] = []
     var hover: Item? = nil
     var collapsedBlocks: Set<Int> = []
+    var frameText: [(NSRect, String)] = []  // layout guard: every text rect of the frame while a self-shot is on
     /// Text cut with an ellipsis registers its full form here while drawing; hovering it shows the whole text (owner 29.11).
     var cutTips: [(NSRect, String)] = []
     /// Where something is animating on screen (view coordinates, filled by draw): the pulse timer repaints only these rects (R.142)
@@ -762,7 +763,7 @@ final class WidgetView: NSView {
         let a = attrs(size, bold, alpha, c)
         let ns = NSString(string: s)
         let w = cached("t|\(size)|\(bold)|\(s)") { ns.size(withAttributes: a).width }
-        if draw { ns.draw(at: NSPoint(x: right != nil ? right! - w : x, y: y), withAttributes: a) }
+        if draw { ns.draw(at: NSPoint(x: right != nil ? right! - w : x, y: y), withAttributes: a); if shotOpen { frameText.append((NSRect(x: right != nil ? right! - w : x, y: y, width: w, height: size * 1.25), s)) } }
         return w
     }
     func wrapped(_ s: String, _ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ size: CGFloat, _ alpha: CGFloat, _ draw: Bool, c: NSColor? = nil, bold: Bool = false, lh: CGFloat = 1.0) -> CGFloat {
@@ -774,7 +775,7 @@ final class WidgetView: NSView {
         }
         let ns = NSString(string: s)
         let rh = cached("w|\(w)|\(size)|\(bold)|\(lh)|\(s)") { ceil(ns.boundingRect(with: NSSize(width: w, height: 600), options: [.usesLineFragmentOrigin], attributes: a).height) }
-        if draw { ns.draw(with: NSRect(x: x, y: y, width: w, height: rh), options: [.usesLineFragmentOrigin], attributes: a) }
+        if draw { ns.draw(with: NSRect(x: x, y: y, width: w, height: rh), options: [.usesLineFragmentOrigin], attributes: a); if shotOpen { let bw = ceil(ns.boundingRect(with: NSSize(width: w, height: 600), options: [.usesLineFragmentOrigin], attributes: a).width); frameText.append((NSRect(x: x, y: y, width: bw, height: rh), s)) } }
         return rh
     }
     @discardableResult
@@ -1775,7 +1776,7 @@ final class WidgetView: NSView {
             let ix: CGFloat = pad + 16
             let tw = w - 2 * pad - 32
             var rows: [(String, String, Int)] = []
-            for (i, d) in c.doingList.enumerated() { rows.append((fit(d.0, 13, true, tw - 4), d.1.isEmpty ? "" : fit(d.1, 11.5, false, tw - 4), i < c.doingPct.count ? c.doingPct[i] : -1)) }
+            for (i, d) in c.doingList.enumerated() { rows.append((fit(d.0, 13, true, tw - 22), d.1.isEmpty ? "" : fit(d.1, 11.5, false, tw - 22), i < c.doingPct.count ? c.doingPct[i] : -1)) }
             func rowH(_ note: String) -> CGFloat { return 18 + (note.isEmpty ? 0 : 16) + 14 + 12 }
             var nh: CGFloat = 14 + 28 + 12
             for r in rows { nh += rowH(r.1) }
@@ -1804,9 +1805,9 @@ final class WidgetView: NSView {
                     if i > 0 { ov(0.10).setFill(); NSBezierPath(rect: NSRect(x: ix, y: ry - 7, width: tw, height: 1)).fill() }
                     kc.setFill()
                     NSBezierPath(ovalIn: NSRect(x: ix, y: ry + 5, width: 7, height: 7)).fill()
-                    _ = wrapped(rw.0, ix + 14, ry, tw - 18, 13, 1, true, bold: true)
+                    _ = text(rw.0, ix + 14, ry, 13, true, 1, true)
                     var by = ry + 18
-                    if !rw.1.isEmpty { _ = wrapped(rw.1, ix + 14, by, tw - 18, 11.5, 0.65, true); by += 16 }
+                    if !rw.1.isEmpty { _ = text(rw.1, ix + 14, by, 11.5, false, 0.65, true); by += 16 }
                     let bw = tw - 14 - 64
                     let track = NSRect(x: ix + 14, y: by + 5, width: bw, height: 4)
                     NSColor.white.withAlphaComponent(darkTheme ? 0.14 : 0.10).setFill()
@@ -2445,23 +2446,47 @@ final class WidgetView: NSView {
             list.insert(Prompt(label: "Close \(it.id)", text: "\(sc.task): close \(it.id) (\(it.text)). Current state: \(statusName(it.status))\(it.why.isEmpty ? "" : ", " + it.why). Finish it, prove it with wf done --evidence, and continue until nothing is left."), at: 0)
         }
         if !list.isEmpty {
-            let head = (showPrompts ? "\u{25BE} " : "\u{25B8} ") + "Prompts to copy (\(min(list.count, 5)))"
-            let hw = text(head, pad, y, 11.5, true, 0.7, draw)
-            if draw { hits.append(Hit(rect: NSRect(x: pad - 4, y: y - 4, width: hw + 8, height: 22)) { self.showPrompts.toggle(); self.onChange() }) }
-            y += 16
+            // card: header row (icon tile, caps title, count, chevron), then one row per prompt with a kind icon and the Copy chip (owner 00:36)
+            let shown = Array(list.prefix(5))
+            let rowsH: CGFloat = showPrompts ? CGFloat(shown.count) * 48 : 0
+            let ch: CGFloat = 52 + rowsH
+            if draw {
+                let r = NSRect(x: pad, y: y, width: w - 2 * pad, height: ch)
+                surface(r, 16, 0.10, 0.04)
+                let ac = accent()
+                let tile = NSRect(x: pad + 14, y: y + 12, width: 28, height: 28)
+                ac.withAlphaComponent(0.20).setFill()
+                NSBezierPath(roundedRect: tile, xRadius: 8, yRadius: 8).fill()
+                drawChipIcon(7, tile.midX, tile.midY, ac)
+                caps("PROMPTS TO COPY", pad + 54, y + 12 + 9, 10.5, 0.1, 1, true, c: ac)
+                text("\(shown.count)", pad + 54 + caps("PROMPTS TO COPY", 0, 0, 10.5, 0.1, 1, false) + 8, y + 12 + 8, 11.5, true, 0.55, true)
+                let chv = NSBezierPath()
+                chv.lineWidth = 1.5; chv.lineCapStyle = .round; chv.lineJoinStyle = .round
+                let hx = w - pad - 20, hy = y + 26
+                if showPrompts { chv.move(to: NSPoint(x: hx - 4, y: hy - 2)); chv.line(to: NSPoint(x: hx, y: hy + 2)); chv.line(to: NSPoint(x: hx + 4, y: hy - 2)) } else { chv.move(to: NSPoint(x: hx - 2, y: hy - 4)); chv.line(to: NSPoint(x: hx + 2, y: hy)); chv.line(to: NSPoint(x: hx - 2, y: hy + 4)) }
+                ov(0.55).setStroke()
+                chv.stroke()
+                hits.append(Hit(rect: NSRect(x: pad, y: y, width: w - 2 * pad, height: 52)) { self.showPrompts.toggle(); self.onChange() })
+            }
             if showPrompts {
-                for (i, p) in list.prefix(5).enumerated() {
-                    if i > 0 && draw { ov(0.08).setFill(); NSBezierPath(rect: NSRect(x: pad, y: y, width: w - 2 * pad, height: 1)).fill() }
-                    let label = fit(p.label, 12.5, false, w - 2 * pad - 80)
-                    if draw && label != p.label { cutTips.append((NSRect(x: pad, y: y + 12, width: w - 2 * pad - 80, height: 20), p.label)) }
-                    text(label, pad, y + 14, 12.5, false, 0.95, draw)
+                var ry = y + 52
+                for (i, p) in shown.enumerated() {
+                    if draw { ov(0.08).setFill(); NSBezierPath(rect: NSRect(x: pad + 14, y: ry, width: w - 2 * pad - 28, height: 1)).fill() }
+                    let label = fit(p.label, 12.5, false, w - 2 * pad - 14 - 26 - 90)
+                    if draw && label != p.label { cutTips.append((NSRect(x: pad + 44, y: ry + 14, width: w - 2 * pad - 14 - 26 - 90, height: 20), p.label)) }
+                    if draw {
+                        let k: Int = p.label.hasPrefix("Finish") || p.label.hasPrefix("Close") ? 2 : (p.label.hasPrefix("Unblock") ? 3 : 7)
+                        drawChipIcon(k, pad + 14 + 8, ry + 24, accent())
+                        text(label, pad + 44, ry + 15, 12.5, false, 0.95, true)
+                    }
                     let ptxt = p.text
                     let plabel = p.label
-                    chip("Copy", 0, y + 8, right: w - pad, draw) { self.copyText(ptxt, plabel) }
-                    y += 44
+                    chip("Copy", 0, ry + 10, right: w - pad - 12, draw) { self.copyText(ptxt, plabel) }
+                    _ = i
+                    ry += 48
                 }
             }
-            y += 16
+            y += ch + 16
         }
         return y
     }
@@ -2927,6 +2952,23 @@ final class WidgetView: NSView {
         dragOrigin = nil
     }
 
+    /// Layout guard (owner 00:35): texts that overlap each other are listed in ~/.devflow/shots/overlap.txt on every frame of a self-shot ("0 overlaps" = clean).
+    func writeOverlapReport() {
+        var hits: [String] = []
+        let t = frameText
+        for i in 0..<t.count {
+            for j in (i + 1)..<max(i + 1, t.count) {
+                let a = t[i], b = t[j]
+                let ix = a.0.intersection(b.0)
+                if ix.isNull || ix.width < 3 || ix.height < 4 { continue }
+                if a.0 == b.0 && a.1 == b.1 { continue }
+                hits.append("\(a.1.prefix(40)) <> \(b.1.prefix(40)) @ y=\(Int(ix.minY))")
+            }
+        }
+        let body = "\(hits.count) overlaps\n" + hits.prefix(40).joined(separator: "\n") + "\n"
+        let path = NSHomeDirectory() + "/.devflow/shots/overlap.txt"
+        if (try? String(contentsOfFile: path, encoding: .utf8)) != body { try? body.write(toFile: path, atomically: true, encoding: .utf8) }
+    }
     override func draw(_ dirtyRect: NSRect) {
         let radius: CGFloat = collapsed ? 18 : 22
         let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.75, dy: 0.75), xRadius: radius, yRadius: radius)
@@ -2949,7 +2991,9 @@ final class WidgetView: NSView {
         cutTips = []
         animRects = []
         detailRect = .zero
+        frameText = []
         contentHeight = render(bounds.width, true)
+        if shotOpen { writeOverlapReport() }
         if pendingScroll && selected == nil { pendingScroll = false }
         if pendingScroll, detailRect != .zero {
             pendingScroll = false
