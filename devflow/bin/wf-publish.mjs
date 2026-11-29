@@ -113,8 +113,44 @@ function push(snapshot) {
   rmSync(index, { force: true });
 }
 
+/** True for test runs and mutation sandboxes: they must never publish a snapshot of their copied state (a ghost task tab). */
+const isSandbox = () =>
+  Boolean(process.env.VITEST || process.env.STRYKER_MUTATOR_WORKER) ||
+  /[\\/]\.stryker-tmp[\\/]/.test(ROOT) ||
+  /^sandbox-/.test(basename(ROOT));
+
+/** Removes one source's file from the state branch (cleanup of a ghost tab). */
+function dropSource(name) {
+  const path = `${PUB.dir}/${name}.json`;
+  git(['fetch', '--quiet', '--depth=1', 'origin', PUB.branch]);
+  const parent = git(['rev-parse', 'FETCH_HEAD']);
+  const index = join(STATE, '.publish.index');
+  const env = { ...process.env, GIT_INDEX_FILE: index };
+  rmSync(index, { force: true });
+  git(['read-tree', parent], { env });
+  git(['update-index', '--force-remove', path], { env });
+  const tree = git(['write-tree'], { env });
+  const commit = git(['commit-tree', tree, '-p', parent, '-m', `wf-state drop ${name}`], {
+    env: {
+      ...process.env,
+      GIT_AUTHOR_NAME: 'wf',
+      GIT_AUTHOR_EMAIL: 'wf@localhost',
+      GIT_COMMITTER_NAME: 'wf',
+      GIT_COMMITTER_EMAIL: 'wf@localhost',
+    },
+  });
+  git(['push', '--quiet', 'origin', `${commit}:refs/heads/${PUB.branch}`]);
+  rmSync(index, { force: true });
+}
+
 async function main() {
   if (!PUB.branch || !CONFIG.repo) return;
+  const di = process.argv.indexOf('--drop-source');
+  if (di > 0 && /^[A-Za-z0-9._-]+$/.test(process.argv[di + 1] ?? '')) {
+    dropSource(process.argv[di + 1]);
+    return;
+  }
+  if (isSandbox()) return;
   writeFileSync(DIRTY, '1');
   if (existsSync(LOCK)) {
     const age = Date.now() - Number(readFileSync(LOCK, 'utf8') || 0);

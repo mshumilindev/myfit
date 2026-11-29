@@ -478,7 +478,7 @@ function autoStart(dir, now) {
 
 /** After a state change, hand the snapshot to the publisher in the background (never blocks, never fails `wf`). */
 function publishInBackground(cmd) {
-  if (process.env.WF_PUBLISH === '0' || process.env.WF_STATE_DIR) return;
+  if (process.env.WF_PUBLISH === '0' || process.env.WF_STATE_DIR || process.env.VITEST) return;
   if (cmd === 'report') return; // status publishes too: the chat that ran it becomes the newest source and the widget follows it
   try {
     const here = dirname(fileURLToPath(import.meta.url));
