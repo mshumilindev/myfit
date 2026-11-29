@@ -1739,8 +1739,8 @@ final class WidgetView: NSView {
         y += 44 + 16
 
         // Sections: name and count, then the squares (whole columns, edge to edge).
-        let order = ["Spike", "Design", "Design QA", "Risk", "Plan", "Development", "Development QA", "Tests", "Quality gate", "CI", "Deploy test", "Deploy prod", "Legal"]
-        let always: Set<String> = ["Spike", "Design", "Design QA", "Risk", "Plan", "Development", "Development QA", "Tests", "Quality gate", "CI", "Deploy test", "Deploy prod"]
+        let order = ["Spike", "Design", "Risk", "Plan", "Development", "Design QA", "Development QA", "Tests", "Quality gate", "CI", "Deploy test", "Deploy prod", "Legal"]
+        let always: Set<String> = ["Spike", "Design", "Risk", "Plan", "Development", "Design QA", "Development QA", "Tests", "Quality gate", "CI", "Deploy test", "Deploy prod"]
         var groups = order.filter { g in always.contains(g) || c.items.contains { ($0.stage.isEmpty ? "Development" : $0.stage) == g } }
         var feats: [String] = []
         for it in c.items { let g = it.stage.isEmpty ? "Development" : it.stage; if g.hasPrefix("Development") && !feats.contains(g) && g != "Development" && g != "Development QA" { feats.append(g) } }
@@ -2018,7 +2018,7 @@ final class WidgetView: NSView {
         let pad: CGFloat = 20
         var y = y0
         // Same stage order as the squares: Spike, Design, Risk, Plan, Development, Tests, CI, Deploy test, Deploy prod, then the rest.
-        let canon = ["Spike", "Design", "Design QA", "Risk", "Plan", "Development", "Development QA", "Tests", "Quality gate", "CI", "Deploy test", "Deploy prod", "Legal"]
+        let canon = ["Spike", "Design", "Risk", "Plan", "Development", "Design QA", "Development QA", "Tests", "Quality gate", "CI", "Deploy test", "Deploy prod", "Legal"]
         var order: [String] = canon.filter { g in c0.items.contains { ($0.stage.isEmpty ? "Development" : $0.stage) == g } }
         var feats: [String] = []
         for it in c0.items {
