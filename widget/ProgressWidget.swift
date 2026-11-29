@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 104
+// devflow-widget-rev: 105
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 104
+let widgetRev = 105
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -2560,6 +2560,8 @@ final class App: NSObject {
             try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
             if let d = rep.representation(using: .png, properties: [:]) { try? d.write(to: URL(fileURLWithPath: dir + "/widget.png")) }
         }
+        // keep timers alive when the panel is idle or the Mac is busy: without this macOS app-naps the widget and it stops answering for minutes (owner 29.11: widget froze)
+        napBlock = ProcessInfo.processInfo.beginActivity(options: [.userInitiatedAllowingIdleSystemSleep], reason: "devflow widget live updates")
         // QA channel: a command file is consumed once a second and answered with a picture of the panel in its new state
         Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             guard let me = self else { return }
@@ -2655,6 +2657,7 @@ final class App: NSObject {
     var refreshing = false
     var launched = false
     var lastShot = Date.distantPast
+    var napBlock: NSObjectProtocol? = nil
     func refresh() {
         if refreshing { return }
         refreshing = true
