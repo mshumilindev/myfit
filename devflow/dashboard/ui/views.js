@@ -333,13 +333,14 @@ function squareGrid(t) {
       const done = its.filter((i) => cls(i) === 'done' || cls(i) === 'na').length;
       const sq = (i) =>
         h('i', {
-          class: `sq s-${cls(i)}`,
+          class: `sq s-${cls(i)}${i.amends ? ' amends' : ''}`,
           tabindex: '0',
           title: [
             `${i.id} \u00b7 ${i.rechecking ? 'recheck running' : i.stale ? 're-run needed' : i.lockedNow ? 'locked (bud): starts when all other work is closed' : i.status}`,
             i.text,
             i.note,
             i.why,
+            i.amends ? `Amends ${i.amends} (extends that request, not new work)` : '',
             i.canvas ? `Canvas: ${i.canvas}` : '',
           ]
             .filter(Boolean)

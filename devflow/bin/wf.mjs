@@ -51,6 +51,7 @@ import {
   budLabelOf,
   readCursor,
   stageOfMessage,
+  amendsOf,
   worthAdding,
   writeCursor,
 } from '../core/wf-intake.mjs';
@@ -205,6 +206,8 @@ export function buildEvent(cmd, { positional, flags }, now = Date.now()) {
         ...(flags.optional ? { optional: true } : {}),
         ...(flags.locked ? { locked: true } : {}),
         ...(flags.probe ? { probe: true } : {}),
+        // --amends <id>: this request extends an earlier item instead of being new work; the squares show the link
+        ...(typeof flags.amends === 'string' && flags.amends ? { amends: flags.amends } : {}),
         // explicit from day one: a missing stage means Development, never a keyword guess that hides work elsewhere
         // --feature "<name>" files the item under its own category "Development · <name>" (several features in one task:
         // the next feature never starts before the previous one is fully done)
@@ -732,6 +735,10 @@ export function intakeFromTranscript({ dir = defaultDir(), transcript = newestTr
     let n = state.items.filter((i) => /^R\.\d+$/.test(i.id)).length;
     const known = new Set(state.items.map((i) => i.text));
     const ids = [];
+    let lastId = state.items
+      .filter((i) => /^R\.\d+$/.test(i.id))
+      .map((i) => i.id)
+      .sort((a, b) => Number(b.slice(2)) - Number(a.slice(2)))[0];
     for (const m of fresh) {
       const bud = budOf(m.text);
       const label = bud ? budLabelOf(bud) : labelOf(m.text);
@@ -757,10 +764,14 @@ export function intakeFromTranscript({ dir = defaultDir(), transcript = newestTr
           label,
           ...(bud ? ['--locked', '--feature', 'Later'] : []),
           ...(!bud && stageOfMessage(m.text) === 'Design' ? ['--stage', 'Design'] : []),
+          ...(!bud && amendsOf(m.text) && lastId ? ['--amends', lastId] : []),
         ],
         { dir },
       );
-      if (r.code === 0) ids.push(`${prefix}.${n}`);
+      if (r.code === 0) {
+        ids.push(`${prefix}.${n}`);
+        if (!bud) lastId = `${prefix}.${n}`;
+      }
     }
     writeCursor(cursorFile, fresh[fresh.length - 1].ts);
     return ids;

@@ -143,3 +143,8 @@ export function mergedText(hostText, followUp) {
   const add = String(followUp).replace(/\s+/g, ' ').trim().slice(0, 70);
   return `${hostText} + ${add}`.slice(0, 300);
 }
+
+/** A request that extends the previous one ("і ще", "також", "до речі", "доповни") is filed as an amendment, not as new work. */
+const AMEND =
+  /^\s*(і\s+ще|ще\s|також|до речі|і\s+одразу|і\s+тоді|доповни|додай\s+(ще|туди|до)|а\s+також|and also|also\b|in addition)/i;
+export const amendsOf = (text) => AMEND.test(String(text ?? ''));

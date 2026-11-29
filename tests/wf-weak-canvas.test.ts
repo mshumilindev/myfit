@@ -84,3 +84,22 @@ describe('owner messages: design vs development (owner 29.11)', () => {
     expect(stageOfMessage('запусти cpd')).toBe('Development');
   });
 });
+
+describe('an item that extends an earlier one is marked (owner 29.11)', () => {
+  it('stores amends only for an existing item and detects amending phrasing', async () => {
+    const { amendsOf } = await import('../devflow/core/wf-intake.mjs');
+    expect(amendsOf('і ще, ховер ефекти')).toBe(true);
+    expect(amendsOf('також додай анімацію')).toBe(true);
+    expect(amendsOf('зроби новий екран')).toBe(false);
+    const dir = mkdtempSync(join(tmpdir(), 'wf-am-'));
+    const wf = (...a: string[]) => run(a, { dir });
+    wf('start', 'T-8', 't', '--no-branch');
+    wf('add', 'A.1', '--kind', 'extra', '--text', 'first');
+    wf('add', 'A.2', '--kind', 'extra', '--text', 'more', '--amends', 'A.1');
+    wf('add', 'A.3', '--kind', 'extra', '--text', 'ghost', '--amends', 'Z.9');
+    const items = JSON.parse(readFileSync(join(dir, 'wf.json'), 'utf8')).items;
+    const by = (id: string) => items.find((i: { id: string }) => i.id === id);
+    expect(by('A.2').amends).toBe('A.1');
+    expect(by('A.3').amends).toBeUndefined();
+  });
+});

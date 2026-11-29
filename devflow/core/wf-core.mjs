@@ -566,6 +566,9 @@ export function reduce(state, event) {
         ...(event.optional ? { optional: true } : {}),
         ...(event.locked ? { locked: true } : {}),
         ...(event.probe ? { probe: true } : {}),
+        ...(event.amends && next.items.some((i) => i.id === event.amends)
+          ? { amends: String(event.amends) }
+          : {}),
         ...(event.stage ? { stage: String(event.stage).slice(0, 40) } : {}),
       });
       if (
