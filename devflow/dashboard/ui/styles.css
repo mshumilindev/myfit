@@ -1807,3 +1807,14 @@ body {
   position: relative;
   box-shadow: inset 3px 0 0 rgba(255, 255, 255, 0.85);
 }
+
+.lane-tag {
+  align-self: center;
+  margin-inline: 4px 2px;
+  padding: 0 6px;
+  border: 1px solid var(--line2);
+  border-radius: 99px;
+  font-size: 10px;
+  color: var(--mu, var(--tx));
+  white-space: nowrap;
+}

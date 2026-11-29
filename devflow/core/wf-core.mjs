@@ -498,7 +498,35 @@ export function isValidState(state) {
 }
 
 /** Pure: returns a new state; never mutates the input. */
+/** The visual home of every bud (owner 29.11): one category on top, each square tagged with its real category (`lane`). */
+export const LATER = 'Later';
+const LEGACY_LATER = 'Development · Later';
+export const laneOf = (i) => i.lane ?? (i.stage === LEGACY_LATER ? 'Development' : undefined);
+/** A bud that has nothing left to wait for moves into its own category; Later vanishes when the last one is gone. */
+function releaseLanes(state) {
+  const waiting = state.items.filter((i) => i.locked && i.status === 'todo' && laneOf(i));
+  if (!waiting.length) return state;
+  const free = waiting.filter((i) => everythingElseClosed(state.items, i));
+  if (!free.length) return state;
+  for (const i of free) {
+    i.stage = laneOf(i);
+    delete i.locked;
+  }
+  for (const i of free) {
+    if (
+      state.qaPerItem &&
+      (devEligible(i) || designEligible(i)) &&
+      !state.items.some((q) => q.qaOf === i.id)
+    )
+      state.items.push(qaItemOf(i));
+  }
+  return state;
+}
 export function reduce(state, event) {
+  const out = reduceCore(state, event);
+  return out && Array.isArray(out.items) ? releaseLanes(out) : out;
+}
+function reduceCore(state, event) {
   validateEvent(event);
   const next = { ...state, items: state.items.map((i) => ({ ...i })) };
   // Owner queue operations carry the inbox entry id as `ref`: applying the same entry twice does nothing.
@@ -612,11 +640,16 @@ export function reduce(state, event) {
         ...(event.verify ? { verify: true } : {}),
         ...(event.optional ? { optional: true } : {}),
         ...(event.locked ? { locked: true } : {}),
+        ...(event.lane ? { lane: String(event.lane).slice(0, 40) } : {}),
         ...(event.probe ? { probe: true } : {}),
         ...(event.amends && next.items.some((i) => i.id === event.amends)
           ? { amends: String(event.amends) }
           : {}),
-        ...(event.stage ? { stage: String(event.stage).slice(0, 40) } : {}),
+        ...(event.locked && event.lane
+          ? { stage: LATER }
+          : event.stage
+            ? { stage: String(event.stage).slice(0, 40) }
+            : {}),
       });
       if (
         !event.locked &&
@@ -765,7 +798,9 @@ export function reduce(state, event) {
       return next;
     }
     case 'unlock': {
-      delete findItem(next, event.item).locked;
+      const it = findItem(next, event.item);
+      delete it.locked;
+      if (it.stage === LATER || it.stage === LEGACY_LATER) it.stage = laneOf(it) ?? 'Development';
       return next;
     }
     case 'need': {

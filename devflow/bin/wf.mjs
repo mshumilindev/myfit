@@ -206,6 +206,8 @@ export function buildEvent(cmd, { positional, flags }, now = Date.now()) {
         ...(flags.optional ? { optional: true } : {}),
         ...(flags.locked ? { locked: true } : {}),
         ...(flags.probe ? { probe: true } : {}),
+        // --lane "<Category>": a locked bud shows in Later, tagged with this category, and moves there when it unlocks
+        ...(typeof flags.lane === 'string' && flags.lane.trim() ? { lane: flags.lane.trim() } : {}),
         // --amends <id>: this request extends an earlier item instead of being new work; the squares show the link
         ...(typeof flags.amends === 'string' && flags.amends ? { amends: flags.amends } : {}),
         // explicit from day one: a missing stage means Development, never a keyword guess that hides work elsewhere
@@ -507,6 +509,27 @@ export function run(argv, { dir = defaultDir(), now = Date.now() } = {}) {
       out: (r.stdout || r.stderr || 'wf recheck: nothing outdated').trim(),
     };
   }
+  if (cmd === 'bud') {
+    // wf bud <id> "<title>": one new feature parked in Later with every step it will need, each tagged with its real
+    // category; when it unlocks the items move to those categories and their Design QA / Development QA follow by themselves
+    const [id, ...words] = restArgs.filter((a) => !a.startsWith('--'));
+    const title = words.join(' ').trim();
+    if (!id || !title) return { code: 2, out: 'wf: bud needs <id> "<title>"' };
+    const lanes = [
+      ['design', 'Design', `Design: ${title}`],
+      ['risk', 'Risk', `Risk assessment: ${title}`],
+      ['plan', 'Plan', `Plan: ${title}`],
+      ['dev', `Development · ${title}`.slice(0, 40), `Build: ${title}`],
+    ];
+    for (const [suffix, lane, text] of lanes) {
+      const last = run(
+        ['add', `${id}.${suffix}`, '--kind', 'extra', '--text', text, '--locked', '--lane', lane],
+        { dir, now },
+      );
+      if (last.code !== 0) return last;
+    }
+    return { code: 0, out: `wf bud ${id}: ${lanes.length} steps parked in Later` };
+  }
   if (cmd === 'inbox') {
     const state = load(join(dir, 'wf.json'));
     if (!state?.task) return { code: 0, out: 'wf inbox: no active task' };
@@ -789,7 +812,7 @@ export function intakeFromTranscript({ dir = defaultDir(), transcript = newestTr
           'extra',
           '--text',
           label,
-          ...(bud ? ['--locked', '--feature', 'Later'] : []),
+          ...(bud ? ['--locked', '--lane', 'Development'] : []),
           ...(!bud && stageOfMessage(m.text) === 'Design' ? ['--stage', 'Design'] : []),
           ...(!bud && amendsOf(m.text) && lastId ? ['--amends', lastId] : []),
         ],

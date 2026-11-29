@@ -16,6 +16,7 @@ import {
   stageBaseOf,
   guessStage,
   isLockedNow,
+  laneOf,
   nextItem,
 } from '../core/wf-core.mjs';
 
@@ -357,7 +358,10 @@ export function summarize(
           ? `Waiting on: ${i.needs ?? '?'}${i.reason ? ` · ${i.reason}` : ''}`
           : (i.reason ?? ''),
       evidence: noCanvasUrl(i.evidence ?? ''),
-      stage: stageOf(i),
+      stage: stageOf(i) === 'Development · Later' ? 'Later' : stageOf(i),
+      ...(stageOf(i) === 'Later' || stageOf(i) === 'Development · Later'
+        ? { lane: laneOf(i) ?? 'Development' }
+        : {}),
       stale: stale.has(i.id),
       ...(i.from === 'owner' ? { from: 'owner' } : {}),
       ...(i.na ? { na: true } : {}),

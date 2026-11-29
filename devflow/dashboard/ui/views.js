@@ -311,10 +311,16 @@ function topicOf(i) {
 
 /** The widget's square grid: one square per item, grouped by category, hover/focus shows what it is and why. */
 function squareGrid(t) {
-  const extra = [...new Set(t.items.map((i) => i.stage).filter((g) => g && !STAGES.includes(g)))];
+  const extra = [
+    ...new Set(
+      t.items.map((i) => i.stage).filter((g) => g && g !== 'Later' && !STAGES.includes(g)),
+    ),
+  ];
   const feat = extra.filter((g) => g.startsWith('Development'));
   const at = STAGES.indexOf('Development') + 1;
-  const order = [...STAGES.slice(0, at), ...feat, ...STAGES.slice(at)];
+  // Later (buds) rides at the very top, tied to no category; it disappears once its last item has moved into its own category (owner 29.11)
+  const later = t.items.some((i) => i.stage === 'Later') ? ['Later'] : [];
+  const order = [...later, ...STAGES.slice(0, at), ...feat, ...STAGES.slice(at)];
   const cls = (i) =>
     i.rechecking
       ? 'rechecking'
@@ -337,6 +343,7 @@ function squareGrid(t) {
           tabindex: '0',
           title: [
             `${i.id} \u00b7 ${i.rechecking ? 'recheck running' : i.stale ? 're-run needed' : i.lockedNow ? 'locked (bud): starts when all other work is closed' : i.status}`,
+            i.lane ? `Category: ${i.lane}` : '',
             i.text,
             i.note,
             i.why,
@@ -364,6 +371,11 @@ function squareGrid(t) {
         done: 7,
       };
       const flow = [];
+      if (g === 'Later') {
+        // category shows in the hover tooltip and the details, not as inline pills
+        for (const i of its) flow.push(sq(i));
+        groups.clear();
+      }
       for (const [name, list] of groups) {
         // a category with one topic needs no chip (its title already is the topic); a lone item stays a square
         if (list.length < 2 || groups.size < 2) {
