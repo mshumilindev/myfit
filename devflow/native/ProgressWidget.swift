@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 138
+// devflow-widget-rev: 139
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 138
+let widgetRev = 139
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -946,6 +946,7 @@ final class WidgetView: NSView {
         }
         let sw: CGFloat = aside.isEmpty ? 0 : text(aside, 0, 0, 12, false, 1, false)
         let maxW: CGFloat = rect.width - 34 - 14 - (sw > 0 ? sw + 12 : 0)
+        if draw && fit(msg, 12.5, true, maxW) != msg { cutTips.append((NSRect(x: rect.minX + 34, y: y + 10, width: maxW, height: 20), msg)) }
         text(fit(msg, 12.5, true, maxW), rect.minX + 34, y + 12, 12.5, true, 1, draw, c: fg)
         if sw > 0 { text(aside, 0, y + 12, 12, false, 0.6, draw, right: rect.maxX - 14) }
         return 40
@@ -1267,7 +1268,7 @@ final class WidgetView: NSView {
                 color("todo").setFill()
                 NSBezierPath(roundedRect: NSRect(x: pad + 20, y: ry + 15, width: 10, height: 10), xRadius: 3, yRadius: 3).fill()
                 cutText(it.text, pad + 38, ry + 6, 12.5, true, 1, tw)
-                text(fit(it.id + " \u{00B7} " + it.stage, 10.5, false, tw), pad + 38, ry + 22, 10.5, false, 0.5, true)
+                cutText(it.id + " \u{00B7} " + it.stage, pad + 38, ry + 22, 10.5, false, 0.5, tw)
                 text("queued", 0, ry + 13, 10, true, 1, true, right: w - pad - 16, c: nextCap())
                 let id = it.id
                 let task = c.task
@@ -1279,9 +1280,9 @@ final class WidgetView: NSView {
                 NSBezierPath(rect: NSRect(x: pad + 20, y: ry, width: w - 2 * pad - 36, height: 1)).fill()
                 color("skipped").setFill()
                 NSBezierPath(roundedRect: NSRect(x: pad + 20, y: ry + 15, width: 10, height: 10), xRadius: 3, yRadius: 3).fill()
-                text(fit(o.text, 12.5, true, tw), pad + 38, ry + 6, 12.5, true, 1, true)
+                cutText(o.text, pad + 38, ry + 6, 12.5, true, 1, tw)
                 let sub = outboxError.isEmpty ? "Sending\u{2026}" : outboxError
-                text(fit(sub, 10.5, false, tw), pad + 38, ry + 22, 10.5, false, 0.7, true, c: tcolor("skipped"))
+                cutText(sub, pad + 38, ry + 22, 10.5, false, 0.7, tw, c: tcolor("skipped"))
                 text("pending", 0, ry + 13, 10, true, 1, true, right: w - pad - 16, c: tcolor("skipped"))
                 ry += 40
             }
@@ -1417,6 +1418,7 @@ final class WidgetView: NSView {
             return 58
         }
         let blocked = c.items.filter { $0.status == "blocked" }.count
+        if draw && fit(c.task, 14, true, 150) != c.task { cutTips.append((NSRect(x: p, y: 12, width: 150, height: 20), c.task)) }
         let tw0 = text(fit(c.task, 14, true, 150), p, 14, 14, true, 1, draw)
         text("\(c.pct)%", p + tw0 + 6, 14, 14, false, 0.75, draw)
         var rs = blocked > 0 ? "\(c.done)/\(c.total) \u{00B7} \(blocked) blocked" : "\(c.done)/\(c.total)"
@@ -1798,6 +1800,7 @@ final class WidgetView: NSView {
             let gd = its.filter { ($0.status == "done" && !$0.stale) || ($0.status == "skipped" && $0.na) }.count
             let full = gd == its.count && !its.isEmpty
             if g == "Later" { y += 16 }  // air above the Later panel
+            if draw && fit(g, 11, true, w - 2 * pad - 60) != g { cutTips.append((NSRect(x: pad, y: y - 2, width: w - 2 * pad - 60, height: 18), g)) }
             caps(fit(g, 11, true, w - 2 * pad - 60), pad, y, 11, 0.08, darkTheme ? 0.62 : 0.62, draw)
             text("\(gd)/\(its.count)", 0, y, 11.5, true, full ? 1 : 0.55, draw, right: w - pad, c: full ? tcolor("done") : nil)
             y += 20
@@ -2036,6 +2039,7 @@ final class WidgetView: NSView {
                 for (i, p) in list.prefix(5).enumerated() {
                     if i > 0 && draw { ov(0.08).setFill(); NSBezierPath(rect: NSRect(x: pad, y: y, width: w - 2 * pad, height: 1)).fill() }
                     let label = fit(p.label, 12.5, false, w - 2 * pad - 80)
+                    if draw && label != p.label { cutTips.append((NSRect(x: pad, y: y + 12, width: w - 2 * pad - 80, height: 20), p.label)) }
                     text(label, pad, y + 14, 12.5, false, 0.95, draw)
                     let ptxt = p.text
                     let plabel = p.label
@@ -2240,7 +2244,7 @@ final class WidgetView: NSView {
             surface(NSRect(x: pad, y: y, width: w - 2 * pad, height: h), 16, 0.10, 0.04)
             accentBar(NSRect(x: pad, y: y, width: w - 2 * pad, height: h), barColor)
             var cy = y + 14
-            text(fit(nm, 13, true, cw - metaW - 12), cx, cy, 13, true, 1, true)
+            cutText(nm, cx, cy, 13, true, 1, cw - metaW - 12)
             text(meta, 0, cy + 1, 11.5, true, 1, true, right: w - pad - 16, c: metaColor)
             cy += 16
             if blurbH > 0 { cy += 10; _ = wrapped(b.blurb, cx, cy, cw, 12.5, 0.92, true, lh: 1.22); cy += blurbH }
@@ -2348,7 +2352,7 @@ final class WidgetView: NSView {
                 surface(NSRect(x: pad, y: y, width: w - 2 * pad, height: h), 16, 0.10, 0.04)
                 accentBar(NSRect(x: pad, y: y, width: w - 2 * pad, height: h), color("skipped"))
                 var cy = y + 14
-                text(fit(b.name, 13, true, cw - 100), cx, cy, 13, true, 1, true)
+                cutText(b.name, cx, cy, 13, true, 1, cw - 100)
                 text("ready for cpd", 0, cy + 1, 11.5, true, 1, true, right: w - pad - 16, c: tcolor("skipped"))
                 cy += 16 + 8
                 if subjH > 0 { _ = wrapped(b.subject, cx, cy, cw, 12, 0.6, true, lh: 1.18); cy += subjH + 8 }
@@ -2524,6 +2528,7 @@ final class WidgetView: NSView {
         cutTips = []
         detailRect = .zero
         contentHeight = render(bounds.width, true)
+        if pendingScroll && selected == nil { pendingScroll = false }
         if pendingScroll, detailRect != .zero {
             pendingScroll = false
             let top = detailRect.minY - 70
