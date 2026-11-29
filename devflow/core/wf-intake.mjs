@@ -51,6 +51,18 @@ export const budOf = (text) => /^\s*bud\s*:\s*(\S[\s\S]*)$/i.exec(text)?.[1]?.tr
 export const budLabelOf = (text) => `Later: ${text.slice(0, 90)}`;
 export const labelOf = (text) => `Owner request: ${text.slice(0, 90)}`;
 
+/**
+ * Which stage an owner message belongs to (owner 29.11, hard rule): a request about how something LOOKS or behaves visually
+ * (design, concept, mockup, canvas, hover/animation, layout of a view, cluster views) is a Design item, not Development.
+ * A bug/fix/test/deploy marker keeps it Development even when it mentions UI words.
+ */
+const DESIGN =
+  /(дизайн|design|концепт|макет|mock-?up|wireframe|канвас|canvas|design lab|ховер|hover|анімац|animation|вигляд|виглядат|стиль|стилі|шрифт|іконк|кольор|відступ|розкладк|кластер|ui|ux|treemap|кіт|компонент)/i;
+const DEV_MARKER =
+  /(виправ|fix|баг|bug|помилк|не працю|зламан|тест|tests?|коміт|деплой|cpd|push|рефактор|watchdog|вотчдог|wf|хук|hook)/i;
+export const stageOfMessage = (text) =>
+  DESIGN.test(text) && !DEV_MARKER.test(text) ? 'Design' : 'Development';
+
 /** Cursor file: the timestamp of the last message handled. First run starts 20 minutes back so history is not replayed. */
 export function readCursor(file, now = Date.now()) {
   try {

@@ -50,6 +50,7 @@ import {
   budOf,
   budLabelOf,
   readCursor,
+  stageOfMessage,
   worthAdding,
   writeCursor,
 } from '../core/wf-intake.mjs';
@@ -755,6 +756,7 @@ export function intakeFromTranscript({ dir = defaultDir(), transcript = newestTr
           '--text',
           label,
           ...(bud ? ['--locked', '--feature', 'Later'] : []),
+          ...(!bud && stageOfMessage(m.text) === 'Design' ? ['--stage', 'Design'] : []),
         ],
         { dir },
       );

@@ -73,3 +73,14 @@ describe('bud items get no QA square (owner 29.11)', () => {
     expect(ids).not.toContain('qa.B.1');
   });
 });
+
+describe('owner messages: design vs development (owner 29.11)', () => {
+  it('files a request about how something looks as Design, a fix as Development', async () => {
+    const { stageOfMessage } = await import('../devflow/core/wf-intake.mjs');
+    expect(stageOfMessage('треба ще мати вид кластера, ховер ефекти і анімацію')).toBe('Design');
+    expect(stageOfMessage('design lab має робити фони як у додатку')).toBe('Design');
+    expect(stageOfMessage('виправ ховер у дашборді, тест падає')).toBe('Development');
+    expect(stageOfMessage('вотчдог злетів, перевір')).toBe('Development');
+    expect(stageOfMessage('запусти cpd')).toBe('Development');
+  });
+});
