@@ -1,13 +1,5 @@
 import { ago, h } from './dom.js';
 import { renderMd } from './md.js';
-import {
-  shouldCluster,
-  clusterHeight,
-  mergeSmall,
-  squarify,
-  squareSize,
-  weight,
-} from './treemap.js';
 
 export const TABS = [
   ['overview', 'Overview'],
@@ -311,88 +303,18 @@ function topicOf(i) {
   const feat = /^Development · (.+)$/.exec(i.stage ?? '')?.[1];
   if (feat) return feat;
   return (
-    i.topic ||
     String(i.id)
       .replace(/^(qa|dq)\./, '')
-      .split('.')[0] ||
-    String(i.id)
+      .split('.')[0] || String(i.id)
   );
-}
-
-/** Open cluster per category: kept across dashboard refreshes so a poll never throws the owner out of a topic. */
-const tmOpen = new Map();
-
-/** Treemap of topics (SPO-639 K.d, approved canvas v18): tile area follows sqrt(count), squares inside shrink to fit, no status text. */
-function treemapOf(category, groups, width, cls, sq, rank, onOpen) {
-  const n = [...groups.values()].reduce((a, l) => a + l.length, 0);
-  const H = clusterHeight(n, width);
-  const tiles = squarify(
-    [...groups].map(([key, list]) => ({ key, value: weight(list.length) })),
-    width,
-    H,
-  );
-  const box = h('div', { class: 'tm', style: `height:${H}px` });
-  for (const t of tiles) {
-    const list = groups.get(t.key);
-    const d = list.filter((i) => ['done', 'na'].includes(cls(i))).length;
-    const worst = list
-      .map((i) => (cls(i) === 'na' ? 'done' : cls(i)))
-      .sort((a, b) => rank[a] - rank[b])[0];
-    const live = list.some((i) => ['doing', 'rechecking'].includes(cls(i)));
-    const bad = list.some((i) => ['blocked', 'skipped'].includes(cls(i)));
-    const narrow = t.w < 110;
-    const { size, gap, fits } = squareSize(list.length, t.w, t.h, narrow ? 44 : 30);
-    const solo = narrow && t.h < 50;
-    const sorted = [...list].sort((a, b) => rank[cls(a)] - rank[cls(b)]);
-    const tile = h(
-      'div',
-      {
-        class: `tm-tile s-${worst}${live ? ' is-live' : ''}${bad ? ' is-bad' : ''}${d === list.length ? ' is-done' : ''}`,
-        style: `left:${t.x}px;top:${t.y}px;width:${Math.max(0, t.w - 3)}px;height:${Math.max(0, t.h - 3)}px`,
-        tabindex: '0',
-        role: 'button',
-        'aria-label': `${category}: ${t.key}, ${d}/${list.length}`,
-      },
-      h(
-        'div',
-        { class: `tm-top${narrow ? ' tm-top-col' : ''}${solo ? ' tm-top-solo' : ''}` },
-        h('span', { class: 'tm-n', title: `${t.key} ${d}/${list.length}` }, t.key),
-        solo ? null : h('span', { class: 't-m' }, `${d}/${list.length}`),
-      ),
-      fits && !solo
-        ? h(
-            'div',
-            { class: 'tm-sq', style: `gap:${gap}px` },
-            sorted.map((i) =>
-              h('i', {
-                class: `sq s-${cls(i)}${i.amends ? ' amends' : ''}`,
-                style: `width:${size}px;height:${size}px`,
-              }),
-            ),
-          )
-        : null,
-    );
-    tile.addEventListener('click', () => onOpen(t.key));
-    tile.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        onOpen(t.key);
-      }
-    });
-    box.append(tile);
-  }
-  return box;
 }
 
 /** The widget's square grid: one square per item, grouped by category, hover/focus shows what it is and why. */
 function squareGrid(t) {
-  // every `Development · <feature>` category is one Development category: its features are the topics of the treemap (owner 29.11)
-  const stageOf = (i) => {
-    const st = i.stage || 'Development';
-    return st.startsWith('Development \u00b7 ') ? 'Development' : st;
-  };
-  const extra = [...new Set(t.items.map(stageOf).filter((g) => g && !STAGES.includes(g)))];
-  const order = [...STAGES, ...extra];
+  const extra = [...new Set(t.items.map((i) => i.stage).filter((g) => g && !STAGES.includes(g)))];
+  const feat = extra.filter((g) => g.startsWith('Development'));
+  const at = STAGES.indexOf('Development') + 1;
+  const order = [...STAGES.slice(0, at), ...feat, ...STAGES.slice(at)];
   const cls = (i) =>
     i.rechecking
       ? 'rechecking'
@@ -407,12 +329,11 @@ function squareGrid(t) {
     'div',
     { class: 'sq-grid' },
     order.map((g) => {
-      const its = t.items.filter((i) => stageOf(i) === g);
-      if (!its.length) return null;
+      const its = t.items.filter((i) => (i.stage || 'Development') === g);
       const done = its.filter((i) => cls(i) === 'done' || cls(i) === 'na').length;
       const sq = (i) =>
         h('i', {
-          class: `sq sq-hv s-${cls(i)}${i.amends ? ' amends' : ''}`,
+          class: `sq s-${cls(i)}${i.amends ? ' amends' : ''}`,
           tabindex: '0',
           title: [
             `${i.id} \u00b7 ${i.rechecking ? 'recheck running' : i.stale ? 're-run needed' : i.lockedNow ? 'locked (bud): starts when all other work is closed' : i.status}`,
@@ -442,47 +363,39 @@ function squareGrid(t) {
         na: 6,
         done: 7,
       };
-      const flat = () => its.map(sq);
-      const body = h('div', { class: 'sq-row cl-flow' });
-      const paint = () => {
-        const width = body.clientWidth || 400;
-        const opened = tmOpen.get(g);
-        const merged = mergeSmall(groups);
-        let kids;
-        if (opened && merged.has(opened)) {
-          // drill-in: the classic list of one topic, with a way back
-          const list = merged.get(opened);
-          const back = h('button', { class: 'tm-back', type: 'button' }, `\u2190 ${g}`);
-          back.addEventListener('click', () => {
-            tmOpen.delete(g);
-            paint();
-          });
-          kids = [
-            h('div', { class: 'tm-open-h' }, back, h('span', { class: 't-m' }, opened)),
-            h('div', { class: 'sq-row' }, list.map(sq)),
-          ];
-        } else if (shouldCluster(groups, width)) {
-          kids = [
-            treemapOf(g, merged, width, cls, sq, rank, (name) => {
-              tmOpen.set(g, name);
-              paint();
-            }),
-          ];
-        } else {
-          kids = flat();
+      const flow = [];
+      for (const [name, list] of groups) {
+        // a category with one topic needs no chip (its title already is the topic); a lone item stays a square
+        if (list.length < 2 || groups.size < 2) {
+          for (const i of list) flow.push(sq(i));
+          continue;
         }
-        body.replaceChildren(...kids);
-      };
-      paint();
-      if (typeof ResizeObserver !== 'undefined') {
-        let last = 0;
-        new ResizeObserver(() => {
-          const w = Math.round(body.clientWidth);
-          if (w && Math.abs(w - last) > 8) {
-            last = w;
-            paint();
-          }
-        }).observe(body);
+        const d = list.filter((i) => ['done', 'na'].includes(cls(i))).length;
+        const worst = list
+          .map((i) => (cls(i) === 'na' ? 'done' : cls(i)))
+          .sort((a, b) => rank[a] - rank[b])[0];
+        const open = d < list.length;
+        const chip = h(
+          'div',
+          { class: `cl-chip s-${worst}${open ? ' has-open' : ''}`, tabindex: '0', role: 'button' },
+          h(
+            'div',
+            { class: 'cl-top' },
+            h('span', { class: 'cl-n' }, name),
+            h('span', { class: 't-m' }, `${d}/${list.length}`),
+          ),
+          h(
+            'i',
+            { class: 'cl-bar' },
+            h('i', {
+              class: `cl-fill s-${worst}`,
+              style: `width:${Math.round((100 * d) / list.length)}%`,
+            }),
+          ),
+          h('div', { class: 'cl-in sq-row' }, list.map(sq)),
+        );
+        chip.addEventListener('click', () => chip.classList.toggle('is-open'));
+        flow.push(chip);
       }
       return h(
         'div',
@@ -493,7 +406,7 @@ function squareGrid(t) {
           h('span', null, g),
           h('span', { class: 't-m' }, `${done}/${its.length}`),
         ),
-        body,
+        h('div', { class: 'sq-row cl-flow' }, flow),
       );
     }),
   );

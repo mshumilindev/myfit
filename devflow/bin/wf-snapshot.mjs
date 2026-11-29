@@ -9,7 +9,6 @@ import { execFileSync } from 'node:child_process';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import process from 'node:process';
-import { topicNames, topicRoot } from '../core/wf-topics.mjs';
 import {
   cleanSummary,
   CHAT_RE,
@@ -286,7 +285,6 @@ export function summarize(
 ) {
   // conditional steps (e.g. a functions deploy) stay hidden and uncounted until `wf need <id>` makes them part of the task
   const items = allItems.filter((i) => !(i.optional && i.status === 'todo'));
-  const topics = topicNames(allItems);
   const stale = staleIds(items, events);
   // "bud" items wait for 100% of the rest: they are never the next step and are counted apart
   const waiting = new Set(items.filter((i) => isLockedNow(items, i)).map((i) => i.id));
@@ -351,7 +349,6 @@ export function summarize(
     })),
     eta: etaOf(items, pace, now),
     blocks: items.map((i) => ({
-      topic: topics.get(topicRoot(i.id)),
       id: i.id,
       text: i.text ?? '',
       status: i.status,

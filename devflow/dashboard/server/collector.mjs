@@ -575,7 +575,6 @@ export function collect({ root, stateDir, git, gh, linear = {}, now = Date.now()
           ...(i.na ? { na: true } : {}),
           ...(i.lockedNow ? { lockedNow: true } : {}),
           ...(i.canvas ? { canvas: String(i.canvas).slice(0, 300) } : {}),
-          ...(i.topic ? { topic: String(i.topic).slice(0, 40) } : {}),
           ...(i.amends ? { amends: String(i.amends).slice(0, 20) } : {}),
           ...(i.note ? { note: String(i.note).slice(0, 80) } : {}),
           stage: String(i.stage ?? '').slice(0, 40),

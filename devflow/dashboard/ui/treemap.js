@@ -83,19 +83,7 @@ export function squareSize(n, w, h, head = 30) {
     const gp = t >= 9 ? 3 : 2;
     const cols = Math.max(1, Math.floor((w - 15 + gp) / (t + gp)));
     const rows = Math.ceil(n / cols);
-    if (rows * (t + gp) - gp <= h - head - 6) return { size: t, gap: gp, fits: true };
+    if (rows * (t + gp) - gp <= h - head - 6) return { size: t, gap: gp };
   }
-  return { size: 3, gap: 2, fits: false };
-}
-
-/** Topics below MIN_TOPIC_ITEMS fold into one "Smaller topics" tile so the treemap never fills with unreadable slivers. */
-export function mergeSmall(groups, other = 'Smaller topics') {
-  const out = new Map();
-  const rest = [];
-  for (const [k, l] of groups) {
-    if (l.length >= MIN_TOPIC_ITEMS) out.set(k, l);
-    else rest.push(...l);
-  }
-  if (rest.length) out.set(other, rest);
-  return out;
+  return { size: 3, gap: 2 };
 }

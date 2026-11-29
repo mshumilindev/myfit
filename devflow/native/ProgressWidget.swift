@@ -1,14 +1,14 @@
 import Cocoa
 
-// devflow-widget-rev: 123
+// devflow-widget-rev: 124
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 123
+let widgetRev = 124
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
 }
 
-struct Item { let id: String; let text: String; let status: String; let why: String; let evidence: String; let stage: String; let stale: Bool; var about = ""; var from = ""; var cid = ""; var na = false; var locked = false; var rechecking = false; var canvas = ""; var amends = ""; var topic = "" }
+struct Item { let id: String; let text: String; let status: String; let why: String; let evidence: String; let stage: String; let stale: Bool; var about = ""; var from = ""; var cid = ""; var na = false; var locked = false; var rechecking = false; var canvas = ""; var amends = "" }
 struct Card { let task: String; let pct: Int; let done: Int; let total: Int; let eta: String; let now: String; let items: [Item]; let at: Double; let source: String; let branch: String; var title = ""; var blurb = ""; var nextKind = ""; var nextLabel = ""; var nextPrompt = ""; var nextNote = ""; var nextStage = ""; var doingList: [(String, String, String)] = []; var questions: [Question] = []; var chat = ""; var doingPct: [Int] = [] }
 struct Question { let id: String; let text: String; let status: String; var options: [String] = []; var answer = ""; var item = ""; var askedAt = 0.0 }
 func parseQuestions(_ v: Any?) -> [Question] {
@@ -262,7 +262,7 @@ func loadSnapshot(fast: Bool = false) -> Snapshot {
         let src = str(o["source"])
         for t in (o["tasks"] as? [[String: Any]]) ?? [] {
             let items = ((t["blocks"] as? [[String: Any]]) ?? []).map {
-                Item(id: str($0["id"]), text: str($0["text"]), status: str($0["status"]), why: str($0["why"]), evidence: str($0["evidence"]), stage: str($0["stage"]), stale: ($0["stale"] as? Bool) ?? false, about: str($0["about"]), from: str($0["from"]), cid: str($0["cid"]), na: ($0["na"] as? Bool) ?? false, locked: ($0["lockedNow"] as? Bool) ?? false, rechecking: ($0["rechecking"] as? Bool) ?? false, canvas: str($0["canvas"]), amends: str($0["amends"]), topic: str($0["topic"]))
+                Item(id: str($0["id"]), text: str($0["text"]), status: str($0["status"]), why: str($0["why"]), evidence: str($0["evidence"]), stage: str($0["stage"]), stale: ($0["stale"] as? Bool) ?? false, about: str($0["about"]), from: str($0["from"]), cid: str($0["cid"]), na: ($0["na"] as? Bool) ?? false, locked: ($0["lockedNow"] as? Bool) ?? false, rechecking: ($0["rechecking"] as? Bool) ?? false, canvas: str($0["canvas"]), amends: str($0["amends"]))
             }
             snap.cards.append(Card(task: str(t["task"]), pct: num(t["pct"]), done: num(t["done"]), total: num(t["total"]),
                                    eta: str(t["eta"]), now: str(t["now"]), items: items, at: at, source: src, branch: str(t["branch"]), title: str(t["title"]), blurb: str(t["summary"]),
@@ -643,92 +643,6 @@ func statusName(_ s: String) -> String {
 }
 /// Display key of an item: a skipped step that is not needed for the task is its own status, "na".
 func statusKey(_ i: Item) -> String { i.status == "skipped" && i.na ? "na" : i.stale ? "rerun" : i.status }
-// ---------- Clusters (SPO-639 K.w): the dashboard treemap rules and layout (devflow/dashboard/ui/treemap.js) ----------
-let clusterMinItems = 60
-let clusterMinTopics = 2
-let clusterMinTopicItems = 4
-func clusterStage(_ it: Item) -> String {
-    let s = it.stage.isEmpty ? "Development" : it.stage
-    return s.hasPrefix("Development \u{00B7} ") ? "Development" : s
-}
-func clusterTopic(_ it: Item) -> String {
-    let p = "Development \u{00B7} "
-    if it.stage.hasPrefix(p) { return String(it.stage.dropFirst(p.count)) }
-    if !it.topic.isEmpty { return it.topic }
-    var id = it.id
-    if id.hasPrefix("qa.") || id.hasPrefix("dq.") { id = String(id.dropFirst(3)) }
-    return id.split(separator: ".").first.map(String.init) ?? it.id
-}
-func clusterPlainHeight(_ n: Int, _ width: CGFloat) -> CGFloat {
-    let cols = max(1, floor((width + 4) / 16))
-    return ceil(CGFloat(n) / cols) * 16
-}
-func clusterHeight(_ n: Int, _ width: CGFloat) -> CGFloat { max(110, (clusterPlainHeight(n, width) * 0.6).rounded()) }
-/// nil = a plain list; else the topics (topics below 4 items folded into "Smaller topics"), biggest first.
-func clusterPlan(_ items: [Item], _ width: CGFloat) -> [(String, [Item])]? {
-    let n = items.count
-    if n < clusterMinItems { return nil }
-    var order: [String] = []
-    var map: [String: [Item]] = [:]
-    for it in items { let k = clusterTopic(it); if map[k] == nil { order.append(k) }; map[k, default: []].append(it) }
-    let big = order.filter { (map[$0]?.count ?? 0) >= clusterMinTopicItems }
-    if big.count < clusterMinTopics { return nil }
-    if !(clusterPlainHeight(n, width) > clusterHeight(n, width) + 24) { return nil }
-    var out: [(String, [Item])] = big.map { ($0, map[$0] ?? []) }
-    let rest = order.filter { (map[$0]?.count ?? 0) < clusterMinTopicItems }.flatMap { map[$0] ?? [] }
-    if !rest.isEmpty { out.append(("Smaller topics", rest)) }
-    return out
-}
-func clusterSquarify(_ items: [(String, CGFloat)], _ W: CGFloat, _ H: CGFloat) -> [(String, NSRect)] {
-    let list = items.filter { $0.1 > 0 }.sorted { $0.1 > $1.1 }
-    let total = list.reduce(CGFloat(0)) { $0 + $1.1 }
-    let scale = (W * H) / max(total, 0.0001)
-    var rest: [(String, CGFloat)] = list.map { ($0.0, $0.1 * scale) }
-    var out: [(String, NSRect)] = []
-    var x: CGFloat = 0
-    var y: CGFloat = 0
-    var w = W
-    var hh = H
-    func worst(_ row: [(String, CGFloat)], _ side: CGFloat) -> CGFloat {
-        let s = row.reduce(CGFloat(0)) { $0 + $1.1 }
-        let mx = row.map { $0.1 }.max() ?? 1
-        let mn = row.map { $0.1 }.min() ?? 1
-        return max(side * side * mx / (s * s), s * s / (side * side * max(mn, 0.0001)))
-    }
-    while !rest.isEmpty {
-        let side = min(w, hh)
-        var row: [(String, CGFloat)] = [rest.removeFirst()]
-        while let nx = rest.first, worst(row + [nx], side) <= worst(row, side) { row.append(rest.removeFirst()) }
-        let s = row.reduce(CGFloat(0)) { $0 + $1.1 }
-        if w >= hh {
-            let cw = s / hh
-            var cy = y
-            for r in row { let rh = r.1 / cw; out.append((r.0, NSRect(x: x, y: cy, width: cw, height: rh))); cy += rh }
-            x += cw
-            w -= cw
-        } else {
-            let ch = s / w
-            var cx = x
-            for r in row { let rw = r.1 / ch; out.append((r.0, NSRect(x: cx, y: y, width: rw, height: ch))); cx += rw }
-            y += ch
-            hh -= ch
-        }
-    }
-    return out
-}
-/// Largest square (3...12 pt) at which n squares fit in a tile w x h below a header of `head`; nil when even 3 does not fit.
-func clusterSquare(_ n: Int, _ w: CGFloat, _ h: CGFloat, _ head: CGFloat) -> (CGFloat, CGFloat)? {
-    var t: CGFloat = 12
-    while t >= 3 {
-        let gp: CGFloat = t >= 9 ? 3 : 2
-        let cols = max(1, floor((w - 14 + gp) / (t + gp)))
-        let rows = ceil(CGFloat(n) / cols)
-        if rows * (t + gp) - gp <= h - head - 6 { return (t, gp) }
-        t -= 1
-    }
-    return nil
-}
-
 func colorOf(_ i: Item) -> NSColor { i.status == "skipped" && i.na ? color("na") : i.stale ? NSColor(srgbRed: 0.50, green: 0.64, blue: 0.56, alpha: 0.75) : color(i.status) }
 func statusLabel(_ i: Item) -> String { i.rechecking ? "Re-checking now" : i.locked ? "Locked" : i.status == "skipped" && i.na ? "Not needed" : i.stale ? "Done \u{00B7} outdated" : statusName(i.status) }
 
@@ -776,14 +690,13 @@ final class WidgetView: NSView {
     var cur: Card? { snap.cards.isEmpty ? nil : snap.cards[min(cardIdx, snap.cards.count - 1)] }
     var selected: (String, String)? = nil   // task id, item id
     /// 0...1, a slow breathing cycle: the item in progress pulses so "something is running" is visible at a glance.
-    var pulse: CGFloat { if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { return 0.5 }; return CGFloat(0.5 + 0.5 * sin(Date().timeIntervalSinceReferenceDate * 2 * Double.pi / 2.2)) }
+    var pulse: CGFloat { CGFloat(0.5 + 0.5 * sin(Date().timeIntervalSinceReferenceDate * 2 * Double.pi / 1.6)) }
     var hasDoing: Bool { snap.cards.contains { $0.items.contains { $0.status == "doing" || $0.rechecking } } }
     var toast = ""
     var progress: CGFloat = -1
     var copied = ""
     var showAll = false
     var toggledStages = Set<String>()
-    var openTopic: [String: String] = [:]  // K.w: the opened cluster of a category (drill-in), kept across refreshes
     var showPrompts = false
     var scrollY: CGFloat = 0
     var contentHeight: CGFloat = 0
@@ -1834,10 +1747,12 @@ final class WidgetView: NSView {
         let order = ["Spike", "Design", "Risk", "Plan", "Development", "Design QA", "Development QA", "Tests", "Quality gate", "CI", "Deploy test", "Deploy prod", "Legal"]
         let always: Set<String> = ["Spike", "Design", "Risk", "Plan", "Development", "Design QA", "Development QA", "Tests", "Quality gate", "CI", "Deploy test", "Deploy prod"]
         var groups = order.filter { g in always.contains(g) || c.items.contains { ($0.stage.isEmpty ? "Development" : $0.stage) == g } }
-        // every "Development \u{00B7} <feature>" stage is one Development category: its features are the topics of the cluster treemap (K.w)
-        for it in c.items { let g = clusterStage(it); if !groups.contains(g) { groups.append(g) } }
+        var feats: [String] = []
+        for it in c.items { let g = it.stage.isEmpty ? "Development" : it.stage; if g.hasPrefix("Development") && !feats.contains(g) && g != "Development" && g != "Development QA" { feats.append(g) } }
+        if let at = groups.firstIndex(of: "Development") { groups.insert(contentsOf: feats, at: at + 1) }
+        for it in c.items { let g = it.stage.isEmpty ? "Development" : it.stage; if !groups.contains(g) { groups.append(g) } }
         for g in groups {
-            let its = c.items.filter { clusterStage($0) == g }
+            let its = c.items.filter { ($0.stage.isEmpty ? "Development" : $0.stage) == g }
             let gd = its.filter { ($0.status == "done" && !$0.stale) || ($0.status == "skipped" && $0.na) }.count
             let full = gd == its.count && !its.isEmpty
             caps(fit(g, 11, true, w - 2 * pad - 60), pad, y, 11, 0.08, darkTheme ? 0.62 : 0.62, draw)
@@ -1845,97 +1760,11 @@ final class WidgetView: NSView {
             y += 20
             if its.isEmpty { text("not planned yet", pad, y - 2, 10, false, 0.4, draw); y += sq + 14; continue }
             let avail = w - 2 * pad
-            var shown = its
-            if let plan = clusterPlan(its, avail) {
-                if let open = openTopic[g], let list = plan.first(where: { $0.0 == open })?.1 {
-                    // drill-in: the classic squares of one topic, with a way back
-                    let bw = chip("\u{2190} " + g, pad, y - 4, h: 24, size: 11, draw) { self.openTopic[g] = nil; self.onChange() }
-                    text(fit(open, 11, true, w - 2 * pad - bw - 10), pad + bw + 10, y, 11, true, 0.7, draw)
-                    y += 28
-                    shown = list
-                } else {
-                    if openTopic[g] != nil { openTopic[g] = nil }
-                    let n = its.count
-                    let H = clusterHeight(n, avail)
-                    let tiles = clusterSquarify(plan.map { ($0.0, CGFloat(sqrt(Double($0.1.count)))) }, avail, H)
-                    let rankOf: [String: Int] = ["blocked": 0, "doing": 1, "todo": 2, "skipped": 3, "done": 4]
-                    for (key, t0) in tiles {
-                        let list = (plan.first { $0.0 == key }?.1 ?? []).sorted { (rankOf[$0.status] ?? 2) < (rankOf[$1.status] ?? 2) }
-                        let tr = NSRect(x: pad + t0.minX, y: y + t0.minY, width: max(0, t0.width - 3), height: max(0, t0.height - 3))
-                        if !draw { continue }
-                        let dn = list.filter { ($0.status == "done" && !$0.stale) || ($0.status == "skipped" && $0.na) }.count
-                        let live = list.contains { $0.status == "doing" || $0.rechecking }
-                        let bad = list.contains { $0.status == "blocked" || ($0.status == "skipped" && !$0.na) }
-                        let box = NSBezierPath(roundedRect: tr, xRadius: 6, yRadius: 6)
-                        let still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-                        if live && !still {
-                            // glow around the tile as in the board (0 0 18px 2px, up to 45%): an opaque shape casts the shadow from far left, clipped to the outside of the tile
-                            NSGraphicsContext.saveGraphicsState()
-                            let outside = NSBezierPath(rect: NSRect(x: tr.minX - 60, y: tr.minY - 60, width: tr.width + 120, height: tr.height + 120))
-                            outside.append(NSBezierPath(roundedRect: tr, xRadius: 6, yRadius: 6))
-                            outside.windingRule = .evenOdd
-                            outside.addClip()
-                            let sh = NSShadow()
-                            sh.shadowBlurRadius = 18
-                            sh.shadowOffset = NSSize(width: 10000, height: 0)
-                            sh.shadowColor = (bad ? color("blocked") : color("doing")).withAlphaComponent(0.45 * pulse)
-                            sh.set()
-                            NSColor.black.setFill()
-                            let away = AffineTransform(translationByX: -10000, byY: 0)
-                            let src = NSBezierPath(roundedRect: tr.insetBy(dx: -2, dy: -2), xRadius: 8, yRadius: 8)
-                            src.transform(using: away)
-                            src.fill()
-                            NSGraphicsContext.restoreGraphicsState()
-                        }
-                        (darkTheme ? NSColor.white : ink()).withAlphaComponent(0.05).setFill()
-                        box.fill()
-                        // almost transparent wash: blue while working, red when the cluster holds blocked or skipped items
-                        if bad { color("blocked").withAlphaComponent(live ? 0.14 + 0.12 * pulse : 0.14).setFill(); box.fill() }
-                        else if live { color("doing").withAlphaComponent(0.12 + 0.12 * pulse).setFill(); box.fill() }
-                        if bad { color("blocked").setStroke(); box.lineWidth = 1 }
-                        else if live { color("doing").setStroke(); box.lineWidth = 1 }
-                        else { ink().withAlphaComponent(0.2).setStroke(); box.lineWidth = 1 }
-                        box.stroke()
-                        if live && !still {
-                            // inner ring that pulses 55% to 95%, as the board's inset shadow
-                            let ring = NSBezierPath(roundedRect: tr.insetBy(dx: 1.5, dy: 1.5), xRadius: 4.5, yRadius: 4.5)
-                            (bad ? color("blocked") : color("doing")).blended(withFraction: 0.3, of: NSColor.white)!.withAlphaComponent(0.55 + 0.4 * pulse).setStroke()
-                            ring.lineWidth = 1
-                            ring.stroke()
-                        }
-                        NSGraphicsContext.saveGraphicsState()
-                        NSBezierPath(roundedRect: tr, xRadius: 6, yRadius: 6).addClip()
-                        let narrow = tr.width < 110
-                        let solo = narrow && tr.height < 50
-                        let head: CGFloat = solo ? 20 : (narrow ? 34 : 22)
-                        let cnt = "\(dn)/\(list.count)"
-                        if narrow {
-                            text(fit(key, 10.5, true, max(10, tr.width - 12)), tr.minX + 6, tr.minY + 5, 10.5, true, 0.85, true)
-                            if !solo { text(cnt, tr.minX + 6, tr.minY + 18, 10.5, false, 0.55, true) }
-                        } else {
-                            let cw = text(cnt, 0, tr.minY + 5, 10.5, false, 0.55, true, right: tr.maxX - 6)
-                            text(fit(key, 10.5, true, max(10, tr.width - 20 - cw)), tr.minX + 6, tr.minY + 5, 10.5, true, 0.85, true)
-                        }
-                        if !solo, let (sz, gp) = clusterSquare(list.count, tr.width, tr.height, head) {
-                            let cols = max(1, Int(floor((tr.width - 14 + gp) / (sz + gp))))
-                            for (k, it) in list.enumerated() {
-                                let r = NSRect(x: tr.minX + 7 + CGFloat(k % cols) * (sz + gp), y: tr.minY + head + CGFloat(k / cols) * (sz + gp), width: sz, height: sz)
-                                (it.status == "doing" ? color("doing") : colorOf(it)).setFill()
-                                NSBezierPath(roundedRect: r, xRadius: min(2, sz / 3), yRadius: min(2, sz / 3)).fill()
-                            }
-                        }
-                        NSGraphicsContext.restoreGraphicsState()
-                        hits.append(Hit(rect: tr) { self.openTopic[g] = key; self.onChange() })
-                    }
-                    y += H + 14
-                    continue
-                }
-            }
             let cols = max(1, Int(floor((avail + gap) / (sq + gap))))
             let gx: CGFloat = gap  // Main board: fixed 4 pt gap, left aligned (flex-wrap)
             var bx = pad
             var pulsing: [NSRect] = []
-            for it in shown {
+            for it in its {
                 if bx + sq > w - pad + 0.5 { bx = pad; y += sq + gx }
                 let r = NSRect(x: bx, y: y, width: sq, height: sq)
                 if draw {
@@ -2839,16 +2668,16 @@ final class App: NSObject {
         refresh()
         Timer.scheduledTimer(withTimeInterval: 4, repeats: true) { _ in self.refresh(); self.frontChanged() }
         // Pulse frame rate: only while something is in progress and the panel is on screen.
-        Timer.scheduledTimer(withTimeInterval: 0.08, repeats: true) { _ in
+        Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { _ in
             // a re-check shimmer redraws every 2nd tick (about 2.5 fps): the full layout is redrawn each time and 30+ shimmering squares stalled the main thread (R.87)
             self.pulseTick += 1
             let calm = self.view.snap.cards.contains { $0.items.contains { $0.rechecking } }
-            if calm && self.pulseTick % 6 != 0 { return }  // 0.08 s ticks: about 2 fps while shimmering, about 12 fps for a plain pulse
+            if calm && self.pulseTick % 2 != 0 { return }
             // the loading plaque grows and shrinks with its milestones: re-place the panel every tick while it shows (and once when it ends), otherwise it stays at a stale, cropped size
             let loadingNow = self.view.loadingNow
             if loadingNow || self.wasLoading { self.place() }
             self.wasLoading = loadingNow
-            if (self.view.hasDoing && (!NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || self.pulseTick % 25 == 0) || !loadFirstDone || !loadFailed.isEmpty) && self.panel.isVisible { self.view.needsDisplay = true }
+            if (self.view.hasDoing || !loadFirstDone || !loadFailed.isEmpty) && self.panel.isVisible { self.view.needsDisplay = true }
         }
     }
 
