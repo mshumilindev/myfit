@@ -482,6 +482,7 @@ func tcolor(_ s: String) -> NSColor {
         case "blocked": return NSColor(srgbRed: 1.0, green: 0.478, blue: 0.451, alpha: 1)
         case "skipped": return NSColor(srgbRed: 0.949, green: 0.722, blue: 0.294, alpha: 1)
         case "rerun": return NSColor(srgbRed: 0.604, green: 0.639, blue: 0.678, alpha: 1)
+        case "reverify": return NSColor(srgbRed: 0.30, green: 0.84, blue: 0.88, alpha: 1)
         case "na": return NSColor(srgbRed: 0.714, green: 0.694, blue: 0.929, alpha: 1)
         default: return NSColor(white: 0.7, alpha: 1)
         }
@@ -492,6 +493,7 @@ func tcolor(_ s: String) -> NSColor {
     case "blocked": return NSColor(srgbRed: 0.769, green: 0.208, blue: 0.18, alpha: 1)
     case "skipped": return NSColor(srgbRed: 0.659, green: 0.4, blue: 0.0, alpha: 1)
     case "rerun": return NSColor(srgbRed: 0.42, green: 0.447, blue: 0.502, alpha: 1)
+    case "reverify": return NSColor(srgbRed: 0.04, green: 0.46, blue: 0.52, alpha: 1)
     case "na": return NSColor(srgbRed: 0.349, green: 0.302, blue: 0.659, alpha: 1)
     default: return NSColor(white: 0.4, alpha: 1)
     }
@@ -706,7 +708,7 @@ final class WidgetView: NSView {
     var selected: (String, String)? = nil   // task id, item id
     /// 0...1, a slow breathing cycle: the item in progress pulses so "something is running" is visible at a glance.
     var pulse: CGFloat { CGFloat(0.5 + 0.5 * sin(Date().timeIntervalSinceReferenceDate * 2 * Double.pi / 1.6)) }
-    var hasDoing: Bool { snap.cards.contains { $0.items.contains { $0.status == "doing" || $0.rechecking } } }
+    var hasDoing: Bool { snap.cards.contains { $0.items.contains { $0.status == "doing" || $0.rechecking || $0.reverify } } }
     var toast = ""
     var progress: CGFloat = -1
     var copied = ""
@@ -1797,7 +1799,7 @@ final class WidgetView: NSView {
         if c.items.contains(where: { $0.stage == "Later" }) { groups.insert("Later", at: 0) }
         for g in groups {
             let its = c.items.filter { ($0.stage.isEmpty ? "Development" : $0.stage) == g }
-            let gd = its.filter { ($0.status == "done" && !$0.stale) || ($0.status == "skipped" && $0.na) }.count
+            let gd = its.filter { ($0.status == "done" && !$0.stale && !$0.reverify) || ($0.status == "skipped" && $0.na) }.count
             let full = gd == its.count && !its.isEmpty
             if g == "Later" { y += 16 }  // air above the Later panel
             if draw && fit(g, 11, true, w - 2 * pad - 60) != g { cutTips.append((NSRect(x: pad, y: y - 2, width: w - 2 * pad - 60, height: 18), g)) }
@@ -1821,11 +1823,15 @@ final class WidgetView: NSView {
             }
             var bx = pad
             var pulsing: [NSRect] = []
+            var pulsingRV: [NSRect] = []
             for it in (g == "Later" ? its.sorted { $0.lane < $1.lane } : its) {
                 if bx + sq > w - pad + 0.5 { bx = pad; y += sq + gx }
                 let r = NSRect(x: bx, y: y, width: sq, height: sq)
                 if draw {
-                    if it.status == "doing" {
+                    if it.reverify {
+                        pulsingRV.append(r)
+                        colorOf(it).setFill()
+                    } else if it.status == "doing" {
                         pulsing.append(r)
                         color("doing").setFill()
                     } else if it.status == "skipped" && it.na {
@@ -1916,6 +1922,25 @@ final class WidgetView: NSView {
                     NSColor(srgbRed: 0.36 + 0.16 * k, green: 0.66 + 0.14 * k, blue: 1, alpha: 0.75 + 0.25 * k).setFill()
                     NSBezierPath(roundedRect: r, xRadius: 3.5, yRadius: 3.5).fill()
                 }
+                // re-verifying: teal, a slower breathing halo and a turning circular arrow (owner 29.11)
+                let t = Date().timeIntervalSinceReferenceDate
+                let kv = CGFloat(0.5 + 0.5 * sin(t * 2 * Double.pi / 2.4))
+                for r in pulsingRV {
+                    let tc = NSColor(srgbRed: 0.10, green: 0.66, blue: 0.72, alpha: 1)
+                    tc.withAlphaComponent(0.30 * (1 - kv)).setFill()
+                    NSBezierPath(roundedRect: r.insetBy(dx: -3.5 * kv - 1, dy: -3.5 * kv - 1), xRadius: 5, yRadius: 5).fill()
+                    NSColor(srgbRed: 0.10 + 0.10 * kv, green: 0.66 + 0.14 * kv, blue: 0.72 + 0.12 * kv, alpha: 0.8 + 0.2 * kv).setFill()
+                    NSBezierPath(roundedRect: r, xRadius: 3.5, yRadius: 3.5).fill()
+                    let c = NSPoint(x: r.midX, y: r.midY)
+                    let rad = r.width * 0.26
+                    let a0 = CGFloat(t * 2.2).truncatingRemainder(dividingBy: 2 * .pi) * 180 / .pi
+                    let arc = NSBezierPath()
+                    arc.appendArc(withCenter: c, radius: rad, startAngle: a0, endAngle: a0 + 270)
+                    arc.lineWidth = 1.4
+                    arc.lineCapStyle = .round
+                    NSColor.white.withAlphaComponent(0.95).setStroke()
+                    arc.stroke()
+                }
             }
             y += sq + 14
             if g == "Later" { y += 14 }  // air below the Later panel
@@ -1936,6 +1961,8 @@ final class WidgetView: NSView {
             // outdated or blocked steps get a Re-run button of their own (owner 29.11): a local proof goes through recheck, CI and deploy through cpd
             let canRerun = (it.stale || it.status == "blocked") && !it.rerun.isEmpty
             if canRerun { ch += 8 + 32 }
+            let canReverify = it.status == "done" && !it.stale && (it.stage.hasPrefix("Development") || it.stage == "Design QA")
+            if canReverify { ch += 8 + 32 }
             ch += 16
             if draw {
                 surface(NSRect(x: pad, y: y, width: w - 2 * pad, height: ch), 16, 0.12, 0.05)
@@ -2021,6 +2048,22 @@ final class WidgetView: NSView {
                     let pp: String = "\(rtask): \(rid) (\(it.text)) is \(it.status == "blocked" ? "blocked" : "outdated"). \(how) Prove it with wf done --evidence, keep wf statuses current, and do not stop until it is closed."
                     chip(copied == "rp:" + rid ? sentMark() : "Copy prompt", bx, ry, h: 32, true) { self.sendToClaude(pp, "rp:" + rid) }
                 }
+                if canReverify {
+                    // verify again with the QA tools (owner 29.11): Design QA and Development QA in turn; dev, QA and Design QA squares go teal until each is proven again
+                    let vy = py + 8 + ((canFinish || hasLink) ? 40 : 0) + (canRerun ? 40 : 0)
+                    let vtask = sc.task, vid = it.id
+                    var vx = pad + 18
+                    if it.reverify {
+                        vx += chip("Re-verifying\u{2026}", vx, vy, tint: ov(0.35), h: 32, true) + 8
+                    } else {
+                        vx += chip(copied == "rv:" + vid ? sentMark() : "\u{21BB} Re-verify", vx, vy, filled: true, h: 32, true) {
+                            self.queueSend("reverify", task: vtask, text: "", stage: "", item: vid)
+                            self.showToast("Re-verification requested: " + vid)
+                        } + 8
+                    }
+                    let vp: String = "\(vtask): re-verify \(vid) (\(it.text)). First run wf reverify \(vid) so the development step, its live QA and the Design QA steps show as re-verifying. Then run Design QA and Development QA again, one after the other, with their own tools (pixel comparison against the approved boards, live screenshots on the running app, an independent verifier). Prove each with wf done --evidence, keep wf statuses current, and do not stop until all of them are done again."
+                    chip(copied == "rvp:" + vid ? sentMark() : "Copy prompt", vx, vy, h: 32, true) { self.sendToClaude(vp, "rvp:" + vid) }
+                }
             }
             y += ch + 16
         }
@@ -2065,11 +2108,13 @@ final class WidgetView: NSView {
         let moreLabel = showAll ? "Less" : "More"
         var counters: [(String, String)] = []
         if showMore, let c0 = cur {
-            let n = { (k: String) -> Int in c0.items.filter { $0.status == k && !$0.stale }.count }
+            let n = { (k: String) -> Int in c0.items.filter { $0.status == k && !$0.stale && !$0.reverify }.count }
             let rerunN = c0.items.filter { $0.stale }.count
             counters.append(("\(n("done")) done", "done"))
             if n("doing") > 0 { counters.append(("\(n("doing")) in progress", "doing")) }
             if rerunN > 0 { counters.append(("\(rerunN) re-run", "rerun")) }
+            let rvN = c0.items.filter { $0.reverify }.count
+            if rvN > 0 { counters.append(("\(rvN) re-verifying", "reverify")) }
             let recN = c0.items.filter { $0.rechecking }.count
             if recN > 0 { counters.append(("\(recN) re-checking", "doing")) }
             if n("blocked") > 0 { counters.append(("\(n("blocked")) blocked", "blocked")) }
@@ -2134,7 +2179,7 @@ final class WidgetView: NSView {
         }
         for st in order {
             let grp = c0.items.filter { ($0.stage.isEmpty ? "Development" : $0.stage) == st }
-            let doneN = grp.filter { ($0.status == "done" && !$0.stale) || ($0.status == "skipped" && $0.na) }.count
+            let doneN = grp.filter { ($0.status == "done" && !$0.stale && !$0.reverify) || ($0.status == "skipped" && $0.na) }.count
             let isOpen = (doneN < grp.count) != toggledStages.contains(st)
             let stName = st.isEmpty ? "Other" : st
             let head = (isOpen ? "\u{25BE} " : "\u{25B8} ") + stName + " \u{00B7} \(doneN)/\(grp.count)"
@@ -2858,7 +2903,7 @@ final class App: NSObject {
         for c in s.cards {
             for it in c.items {
                 if it.status == "blocked" { marks.insert("blk:\(c.task):\(it.id)"); texts["blk:\(c.task):\(it.id)"] = ("Blocked: \(c.task) \(it.id)", it.why) }
-                if it.status == "done" && !it.stale { marks.insert("done:\(c.task):\(it.id)") }
+                if it.status == "done" && !it.stale && !it.reverify { marks.insert("done:\(c.task):\(it.id)") }
             }
         }
         if let before = baseline {
