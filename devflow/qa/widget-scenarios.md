@@ -10,3 +10,5 @@ Commands: `tab N`, `scroll N|bottom`, `hover ID`, `click ID`, `tap X Y` (viewpor
 | S2 Not needed round trip (R.61/R.62) | S1 open | `tap 236 796; shot`, then `wf inbox` | button turns "Sending…" at once; state gets `na=true`; card says "Counts as done" |
 | S3 recheck motion (R.77) | `/tmp`-style marker in `recheck-running.json` with live pid | `frames 6` | squares shimmer between frames; widget stays responsive (R.87) |
 | S4 cold start plaque (LP.4) | restart widget | `shot` at each phase | plaque sits where the widget will appear, then swaps to the widget |
+
+After the last check send `off`: it deletes `~/.devflow/shot-on`, collapses the panel and clears the selection (owner 29.11: always restore the minimized view).
