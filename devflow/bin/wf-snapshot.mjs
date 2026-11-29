@@ -752,7 +752,7 @@ export function buildSnapshot({
     logo: logoOf('logo'),
     logoLight: logoOf('logoLight'),
   };
-  // watchdog liveness: the daemon's own heartbeat (the daemon republishes it every 10 min), so a dead one is visible
+  // watchdog liveness: the daemon's own heartbeat (the daemon publishes it every minute), so a dead one is visible
   let watchdog = null;
   try {
     const hb = JSON.parse(readFileSync(join(root, '.claude', 'state', 'watchdog.json'), 'utf8'));
