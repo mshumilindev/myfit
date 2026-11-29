@@ -6,7 +6,7 @@
  * publishes what changed. It keeps a heartbeat in the state directory so the widget and `wf status` can see it live.
  */
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import process from 'node:process';
@@ -64,7 +64,7 @@ export function autoNoteText(state, journalLines, now) {
     )
     .replace(/ \u00b7 auto: last wf activity .*? UTC$/, '')
     .trim();
-  // a card whose chat has not reported for STALE_CARD_MS says so itself, so a hanging card is never mistaken for live work
+  // a card whose chat has not reported for STALE_CARD_MIN says so itself, so a hanging card is never mistaken for live work
   // 5-minute steps: the mark changes rarely, so a stalled card never makes a publish every minute
   const idleMin = Math.floor((now - (it.noteAt ?? it.startedAt ?? last.ts)) / 300000) * 5;
   const stale = idleMin >= STALE_CARD_MIN ? `STALE ${idleMin}m no chat update \u00b7 ` : '';
@@ -130,7 +130,21 @@ async function main() {
   writeBeat(dir, { open: 0, stale: 0 });
   let lastRecheck = 0;
   let recheckChild = null;
+  // the daemon runs the code it started with: when its own sources change it exits and the next wf command starts a fresh one
+  const sources = [join(HERE, 'wf-watchdog.mjs'), join(HERE, '..', 'core', 'wf-core.mjs')];
+  const stamp = () =>
+    sources
+      .map((f) => {
+        try {
+          return statSync(f).mtimeMs;
+        } catch {
+          return 0;
+        }
+      })
+      .join(':');
+  const bootStamp = stamp();
   for (;;) {
+    if (stamp() !== bootStamp) break;
     let state = null;
     try {
       state = JSON.parse(readFileSync(join(dir, 'wf.json'), 'utf8'));
