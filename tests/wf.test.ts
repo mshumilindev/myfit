@@ -1002,3 +1002,33 @@ describe('Development QA runs in cycles until PASS (owner 29.11)', () => {
     ).toThrow(/Development QA/);
   });
 });
+
+describe('design gate: no canvas work outside a wf Design item in progress (owner 29.11)', () => {
+  // @ts-expect-error — plain .mjs without type declarations
+  const load = () => import('../devflow/core/wf-design-gate.mjs');
+  it('blocks a Design-type publish and canvas files without a doing Design item, allows other Artifact calls', async () => {
+    const { designGate } = await load();
+    const state = reduce(started(), {
+      type: 'add',
+      ts: T,
+      item: 'des.1',
+      kind: 'ac',
+      text: 'a design',
+    });
+    const call = {
+      tool: 'Artifact',
+      input: { type_url: 'https://claude.ai/artifact/QKN21svewxgyPb6SYRqWnd' },
+      state,
+    };
+    expect(designGate(call).block).toBe(true);
+    expect(
+      designGate({
+        ...call,
+        input: { file_path: '/x/project/Main.dc.html', files: ['/x/project/canvas.json'] },
+      }).block,
+    ).toBe(true);
+    expect(designGate({ ...call, input: { action: 'list' } }).block).toBe(false);
+    expect(designGate({ tool: 'Bash', input: {}, state }).block).toBe(false);
+    expect(designGate({ ...call, input: { file_path: '/x/page.html' } }).block).toBe(false);
+  });
+});
