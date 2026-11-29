@@ -577,3 +577,20 @@ describe('watchdog stays while work is open and stops when every category is clo
     expect(shouldRun(null)).toBe(false);
   });
 });
+
+describe('finished development makes the proofs downstream of it outdated', () => {
+  it('a done Development item stales an earlier done Tests item', async () => {
+    // @ts-expect-error plain mjs module
+    const { staleItems, reduce } = await import('../devflow/core/wf-core.mjs');
+    const base = {
+      task: { id: 'T' },
+      items: [
+        { id: 'dev', status: 'doing', stage: 'Development' },
+        { id: 't', status: 'done', stage: 'Tests', doneAt: 100, evidence: 'x' },
+      ],
+    };
+    expect(staleItems(base)).toEqual([]);
+    const next = reduce(base, { type: 'done', ts: 200, item: 'dev', evidence: 'ok' });
+    expect(staleItems(next).map((i: { id: string }) => i.id)).toEqual(['t']);
+  });
+});

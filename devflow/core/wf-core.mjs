@@ -551,6 +551,10 @@ export function reduce(state, event) {
       item.doneAt = event.ts;
       item.evidence = event.evidence;
       next.stall = 0;
+      // Finished development changes the code under every proof downstream of it (tests, gates, CI, deploys):
+      // those must be proven again, so a closed feature step makes them outdated just as a new step does.
+      if (!item.locked && !DOWNSTREAM_BASES.has(stageBaseOf(guessStage(item))))
+        next.lastAdd = Math.max(next.lastAdd ?? 0, event.ts);
       // The last open item of a category closed: the one moment a pause is allowed (the stop hook reads this).
       const mine = stageNameOf(item);
       if (!next.items.some((i) => stageNameOf(i) === mine && isOpen(i)))
