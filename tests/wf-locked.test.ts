@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- untyped ESM wf events */
 /** "bud" (blocked until done): locked items wait until every other item is closed. */
+import { writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { reduce, nextItem, progress, isLockedNow } from '../devflow/core/wf-core.mjs';
 import { budOf, budLabelOf } from '../devflow/core/wf-intake.mjs';
@@ -126,6 +127,11 @@ describe('there is always something in progress', () => {
     run(['doing', 'D1'], { dir });
     run(['done', 'D1', '--evidence', 'proof'], { dir });
     const read = () => JSON.parse(readFileSync(join(dir, 'wf.json'), 'utf8'));
+    // owner rule 29.11: a finished development item waits for Development QA PASS before the next one starts
+    expect(read().qaPending).toBe(true);
+    expect(read().items.filter((i: any) => i.status === 'doing')).toEqual([]);
+    writeFileSync(join(dir, 'wf.json'), JSON.stringify({ ...read(), qaPending: false }));
+    run(['doing', 'D2', '--note', 'auto-started after QA PASS'], { dir });
     let doing = read().items.filter((i: any) => i.status === 'doing');
     expect(doing.map((i: any) => i.id)).toEqual(['D2']);
     expect(doing[0].note).toMatch(/auto-started/);

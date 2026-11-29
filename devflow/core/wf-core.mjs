@@ -562,15 +562,19 @@ export function reduce(state, event) {
           `${item.id} потребує незалежної перевірки з вердиктом PASS (--verdict <файл>)`,
         );
       }
-      assertDevQaEvidence(item, event);
+      assertDevQaEvidence(item, event, next);
       item.status = 'done';
       item.doneAt = event.ts;
       item.evidence = event.evidence;
       next.stall = 0;
       // Finished development changes the code under every proof downstream of it (tests, gates, CI, deploys):
       // those must be proven again, so a closed feature step makes them outdated just as a new step does.
-      if (!item.locked && !DOWNSTREAM_BASES.has(stageBaseOf(guessStage(item))))
+      if (!item.locked && !DOWNSTREAM_BASES.has(stageBaseOf(guessStage(item)))) {
         next.lastAdd = Math.max(next.lastAdd ?? 0, event.ts);
+        // owner rule 29.11: every finished development item goes through Development QA before the next one starts
+        next.qaPending = true;
+      }
+      if (/^dev-qa\.3$/i.test(item.id)) next.qaPending = false;
       // The last open item of a category closed: the one moment a pause is allowed (the stop hook reads this).
       const mine = stageNameOf(item);
       if (!next.items.some((i) => stageNameOf(i) === mine && isOpen(i)))
@@ -746,7 +750,7 @@ export function reduce(state, event) {
  * Development QA is proven on the LIVE app, never on tests alone (owner, 29.11): the proof must name screenshots,
  * and the closing step must carry the independent verifier's PASS.
  */
-function assertDevQaEvidence(item, event) {
+function assertDevQaEvidence(item, event, state) {
   if (stageBaseOf(guessStage(item)) !== 'Development QA') return;
   const ev = String(event.evidence ?? '');
   if (!/screens?|screenshot|\.png|shots?/i.test(ev))
@@ -755,10 +759,47 @@ function assertDevQaEvidence(item, event) {
     );
   if (/^dev-qa\.3$/i.test(item.id) && !(/verif/i.test(ev) && /PASS/.test(ev)))
     throw new Error(`${item.id}: needs the independent verifier's PASS verdict in --evidence`);
+  if (/^dev-qa\.3$/i.test(item.id)) {
+    const last = state?.lastAdd ?? 0;
+    const stale = ['dev-qa.1', 'dev-qa.2'].filter((id) => {
+      const o = state.items.find((i) => i.id === id);
+      return !o || o.status !== 'done' || (o.doneAt ?? 0) < last;
+    });
+    if (stale.length)
+      throw new Error(
+        `${item.id}: first re-run ${stale.join(', ')} on the live app (they are outdated)`,
+      );
+  }
 }
 
 function gateOrder(state, item, event) {
   if (event.force === true) return;
+  const base = stageBaseOf(guessStage(item));
+  // Development QA is the quality brake after every development item (owner, 29.11, hard): the next development item,
+  // and every downstream proof, waits until the live QA of the previous one gave PASS (dev-qa.3).
+  if (state.qaPending && base !== 'Development QA' && !item.locked) {
+    throw new Error(
+      `${item.id}: Development QA ще не дало PASS для попереднього пункту розробки. Пройди dev-qa.1 → dev-qa.2 → dev-qa.3 на живому застосунку (скріни, верифікатор PASS), і лише потім наступний пункт.`,
+    );
+  }
+  if (base === 'Development QA') {
+    const stages = stageList(state.items).filter((st) => stageBaseOf(st) !== 'Development QA');
+    const before = stages.slice(
+      0,
+      stages.findIndex((st) => stageBaseOf(st) === 'Development'),
+    );
+    const open = state.items.filter(
+      (i) => before.includes(stageNameOf(i)) && isOpen(i) && !isHidden(i) && !i.locked,
+    );
+    if (open.length)
+      throw new Error(
+        `${item.id}: категорія «${stageNameOf(open[0])}» ще не закрита (${open
+          .map((i) => i.id)
+          .slice(0, 5)
+          .join(', ')}).`,
+      );
+    return;
+  }
   // a live run of a downstream stage is real work happening now: the widget must show it, not hide it behind the order
   if (event.live === true && DOWNSTREAM_BASES.has(stageBaseOf(guessStage(item)))) return;
   const b = blockingStage(state.items, item);

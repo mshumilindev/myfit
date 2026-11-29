@@ -619,7 +619,13 @@ describe('no downstream proof is re-closed while development is open', () => {
     );
     const fin = reduce(st, { type: 'done', ts: 5, item: 'dev', evidence: 'ok' });
     expect(openDevelopment(fin)).toEqual([]);
-    expect(() => reduce(fin, { type: 'done', ts: 9, item: 't', evidence: 'again' })).not.toThrow();
+    // and not before the live Development QA of that development gave PASS
+    expect(() => reduce(fin, { type: 'done', ts: 9, item: 't', evidence: 'again' })).toThrow(
+      /Development QA/,
+    );
+    expect(() =>
+      reduce({ ...fin, qaPending: false }, { type: 'done', ts: 9, item: 't', evidence: 'again' }),
+    ).not.toThrow();
   });
   it('requires a registered scheduled Watchdog before a turn may end', async () => {
     // @ts-expect-error plain mjs module
@@ -679,6 +685,35 @@ describe('Development QA is a category of its own, proven on the live app', () =
     expect(done('dev-qa.1', 'tests are green')).toThrow(/live app/);
     expect(done('dev-qa.1', 'live run, screenshots shots/1.png')).not.toThrow();
     expect(done('dev-qa.3', 'screenshots ok')).toThrow(/verifier/);
-    expect(done('dev-qa.3', 'verifier PASS, screenshots shots/2.png')).not.toThrow();
+    const fresh = {
+      task: { id: 'T' },
+      lastAdd: 5,
+      qaPending: true,
+      items: [
+        {
+          id: 'dev-qa.1',
+          status: 'done',
+          stage: 'Development QA',
+          doneAt: 10,
+          evidence: 'screenshots',
+        },
+        {
+          id: 'dev-qa.2',
+          status: 'done',
+          stage: 'Development QA',
+          doneAt: 10,
+          evidence: 'screenshots',
+        },
+        { id: 'dev-qa.3', status: 'doing', stage: 'Development QA' },
+      ],
+    };
+    const pass = 'verifier PASS, screenshots shots/2.png';
+    const out = reduce(fresh, { type: 'done', ts: 20, item: 'dev-qa.3', evidence: pass });
+    expect(out.qaPending).toBe(false);
+    // dev-qa.3 cannot pass while dev-qa.1/.2 are outdated
+    const old = { ...fresh, lastAdd: 15 };
+    expect(() => reduce(old, { type: 'done', ts: 20, item: 'dev-qa.3', evidence: pass })).toThrow(
+      /re-run/,
+    );
   });
 });

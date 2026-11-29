@@ -257,6 +257,11 @@ describe('outdated tests are open work', () => {
         .sort(),
     ).toEqual(['ci.1', 'tests.1']);
     expect(core.nextItem(st)?.id).toBe('tests.1');
+    // downstream proofs wait for Development QA PASS (owner rule 29.11)
+    expect(() =>
+      core.reduce(st, { type: 'done', ts: 8, item: 'tests.1', evidence: 'again' }),
+    ).toThrow(/Development QA/);
+    st = { ...st, qaPending: false };
     st = core.reduce(st, { type: 'done', ts: 8, item: 'tests.1', evidence: 'again' });
     expect(core.nextItem(st)).toBeNull();
   });

@@ -59,6 +59,11 @@ describe('stage order', () => {
     ]);
     s = reduce(s as never, { type: 'done', ts: 2, item: 'a1', evidence: 'x' } as never);
     expect(decideStop({ state: s as never, mtimeMs: Date.now() }).block).toBe(true);
+    // the next development item starts only after Development QA PASS (owner rule 29.11)
+    expect(() => reduce(s as never, { type: 'doing', ts: 3, item: 'a2' } as never)).toThrow(
+      /Development QA/,
+    );
+    s = { ...(s as object), qaPending: false };
     s = reduce(s as never, { type: 'doing', ts: 3, item: 'a2' } as never);
     s = reduce(s as never, { type: 'done', ts: 4, item: 'a2', evidence: 'x' } as never);
     expect((s as { boundary: { stage: string } }).boundary.stage).toBe('Development · A');
