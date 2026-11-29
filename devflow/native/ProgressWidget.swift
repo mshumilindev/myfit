@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 151
+// devflow-widget-rev: 152
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 151
+let widgetRev = 152
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -738,6 +738,16 @@ final class WidgetView: NSView {
     override var isFlipped: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
+    /// Text measurements are cached (R.146): every frame re-measured each label, and `fit` measured it again log(n) times, which made scrolling stutter
+    var measureCache: [String: CGFloat] = [:]
+    var fitCache: [String: String] = [:]
+    func cached(_ key: String, _ compute: () -> CGFloat) -> CGFloat {
+        if let v = measureCache[key] { return v }
+        if measureCache.count > 6000 { measureCache.removeAll(keepingCapacity: true) }
+        let v = compute()
+        measureCache[key] = v
+        return v
+    }
     func font(_ size: CGFloat, _ bold: Bool = false) -> NSFont { NSFont.systemFont(ofSize: size, weight: bold ? .semibold : .regular) }
     func attrs(_ size: CGFloat, _ bold: Bool, _ alpha: CGFloat, _ c: NSColor? = nil) -> [NSAttributedString.Key: Any] {
         [.font: font(size, bold), .foregroundColor: (c ?? ink()).withAlphaComponent(alpha)]
@@ -746,7 +756,7 @@ final class WidgetView: NSView {
     func text(_ s: String, _ x: CGFloat, _ y: CGFloat, _ size: CGFloat, _ bold: Bool, _ alpha: CGFloat, _ draw: Bool, right: CGFloat? = nil, c: NSColor? = nil) -> CGFloat {
         let a = attrs(size, bold, alpha, c)
         let ns = NSString(string: s)
-        let w = ns.size(withAttributes: a).width
+        let w = cached("t|\(size)|\(bold)|\(s)") { ns.size(withAttributes: a).width }
         if draw { ns.draw(at: NSPoint(x: right != nil ? right! - w : x, y: y), withAttributes: a) }
         return w
     }
@@ -758,9 +768,9 @@ final class WidgetView: NSView {
             a[.paragraphStyle] = ps
         }
         let ns = NSString(string: s)
-        let r = ns.boundingRect(with: NSSize(width: w, height: 600), options: [.usesLineFragmentOrigin], attributes: a)
-        if draw { ns.draw(with: NSRect(x: x, y: y, width: w, height: ceil(r.height)), options: [.usesLineFragmentOrigin], attributes: a) }
-        return ceil(r.height)
+        let rh = cached("w|\(w)|\(size)|\(bold)|\(lh)|\(s)") { ceil(ns.boundingRect(with: NSSize(width: w, height: 600), options: [.usesLineFragmentOrigin], attributes: a).height) }
+        if draw { ns.draw(with: NSRect(x: x, y: y, width: w, height: rh), options: [.usesLineFragmentOrigin], attributes: a) }
+        return rh
     }
     @discardableResult
     func pillWidth(_ label: String) -> CGFloat { chipWidth(label, "", 12) }
@@ -839,7 +849,7 @@ final class WidgetView: NSView {
         var a = attrs(size, true, alpha, c)
         a[.kern] = NSNumber(value: Double(kern * size))
         let ns = NSString(string: s.uppercased())
-        let cw = ns.size(withAttributes: a).width
+        let cw = cached("c|\(size)|\(kern)|\(s)") { ns.size(withAttributes: a).width }
         if draw { ns.draw(at: NSPoint(x: right != nil ? right! - cw : x, y: y), withAttributes: a) }
         return cw
     }
@@ -854,6 +864,14 @@ final class WidgetView: NSView {
         return ceil(r.height)
     }
     func fit(_ s: String, _ size: CGFloat, _ bold: Bool, _ maxW: CGFloat) -> String {
+        let fk = "\(size)|\(bold)|\(maxW)|\(s)"
+        if let hit = fitCache[fk] { return hit }
+        if fitCache.count > 4000 { fitCache.removeAll(keepingCapacity: true) }
+        let out = fitUncached(s, size, bold, maxW)
+        fitCache[fk] = out
+        return out
+    }
+    func fitUncached(_ s: String, _ size: CGFloat, _ bold: Bool, _ maxW: CGFloat) -> String {
         if text(s, 0, 0, size, bold, 1, false) <= maxW { return s }
         var lo = 0
         var hi = s.count
