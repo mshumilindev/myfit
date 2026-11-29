@@ -20,7 +20,7 @@ describe('watchdog liveness', () => {
     expect(isAlive(beat({ pid: 0, ts: Date.now(), finished: true }))).toBe(false);
     expect(isAlive(mkdtempSync(join(tmpdir(), 'wd-')))).toBe(false);
   });
-  it('the heartbeat is republished to the widget well inside its 25 min down threshold', () => {
-    expect(BEAT_PUBLISH_MS).toBeLessThanOrEqual(10 * 60_000);
+  it('the heartbeat is republished to the widget every minute, so >2 min of silence means down', () => {
+    expect(BEAT_PUBLISH_MS).toBeLessThanOrEqual(60_000);
   });
 });

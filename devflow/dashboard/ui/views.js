@@ -1827,7 +1827,7 @@ export function alerts(feed) {
           `No progress for ${mins(Math.round((Date.now() - i.lastMoveAt) / 60000))} while work is open (limit ${i.stallMinutes} min).`,
         )
       : null;
-  // the watchdog republishes its heartbeat every 10 min; 25 min of silence = it is down (the widget says the same)
+  // the watchdog publishes its heartbeat every minute; over 2 min of silence = it is down (the widget says the same)
   const wd = feed?.watchdog;
   const wdMin = wd?.ts && !wd.finished ? Math.round((Date.now() - wd.ts) / 60000) : 0;
   const wdOk =
@@ -1835,11 +1835,11 @@ export function alerts(feed) {
       ? h(
           'div',
           { class: 't-m', style: 'font-size:12px;padding:0 4px' },
-          wdMin > 25 ? '' : `watchdog ok \u00b7 heartbeat ${mins(Math.max(0, wdMin))} ago`,
+          wdMin > 2 ? '' : `watchdog ok \u00b7 heartbeat ${mins(Math.max(0, wdMin))} ago`,
         )
       : null;
   const wdDown =
-    wdMin > 25
+    wdMin > 2
       ? h(
           'div',
           {

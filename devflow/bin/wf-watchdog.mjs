@@ -25,7 +25,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const CYCLE_MS = 60_000;
 const RECHECK_EVERY_MS = 180_000;
 const NOTE_STALE_MS = 120_000;
-export const BEAT_PUBLISH_MS = 600_000;
+export const BEAT_PUBLISH_MS = 60_000;
 
 /** Open work the watchdog stays for: items still to do or in progress (locked and optional ones do not count). */
 export function openWork(state) {
@@ -245,7 +245,7 @@ async function main() {
         });
       }
       writeBeat(dir, { open: openWork(state), stale: state ? staleItems(state).length : 0 });
-      // every 10 min the heartbeat goes to the widget/dashboard (one tiny publish), so a dead watchdog shows itself
+      // every cycle (60 s) the heartbeat goes to the widget/dashboard, so a watchdog silent for over 2 min shows itself as down
       if (Date.now() - lastBeatPublish > BEAT_PUBLISH_MS) {
         lastBeatPublish = Date.now();
         spawn(process.execPath, [join(HERE, 'wf-publish.mjs')], {
