@@ -570,6 +570,8 @@ export function collect({ root, stateDir, git, gh, linear = {}, now = Date.now()
           kind: i.kind,
           stale: i.stale === true,
           ...(i.rechecking ? { rechecking: true } : {}),
+          ...(i.na ? { na: true } : {}),
+          ...(i.lockedNow ? { lockedNow: true } : {}),
           ...(i.note ? { note: String(i.note).slice(0, 80) } : {}),
           stage: String(i.stage ?? '').slice(0, 40),
           ...(i.from === 'owner' ? { from: 'owner' } : {}),
