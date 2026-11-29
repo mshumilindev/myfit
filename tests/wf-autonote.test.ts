@@ -103,6 +103,33 @@ describe('order: technical debt before new designs', () => {
   });
 });
 
+describe('blocked development holds designs back', () => {
+  it('a blocked Development or Development QA item keeps a design from being offered or started', async () => {
+    const { nextItem, reduce: red } = await import('../devflow/core/wf-core.mjs');
+    const s: any = {
+      task: { id: 'T', title: 't', ts: 1 },
+      items: [
+        { id: 'K.d', text: 'd', kind: 'step', status: 'todo', stage: 'Design' },
+        {
+          id: 'R.1',
+          text: 'r',
+          kind: 'step',
+          status: 'blocked',
+          stage: 'Development',
+          needs: 'access',
+          reason: 'needs the Mac',
+        },
+      ],
+      stall: 0,
+      parked: [],
+    };
+    expect(nextItem(s)).toBeNull();
+    expect(() => red(s, { type: 'doing', ts: 5, item: 'K.d' } as never)).toThrow(
+      /never starts while Development/,
+    );
+  });
+});
+
 describe('QA is never skipped or not needed', () => {
   it('skip and na on a QA item throw; unskip reopens it and clears na', () => {
     const s: any = {

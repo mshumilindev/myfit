@@ -352,7 +352,8 @@ const qaItemOf = (i) =>
 export const developmentOpen = (state) =>
   state.items.filter(
     (i) =>
-      (i.status === 'todo' || i.status === 'doing') &&
+      // a blocked one counts too (owner 29.11): probe and re-shoot it first; only if truly impossible, pause, never start a design
+      (i.status === 'todo' || i.status === 'doing' || i.status === 'blocked') &&
       !i.optional &&
       !isLockedNow(state.items, i) &&
       !waitingDesignQa(state.items, i) &&
