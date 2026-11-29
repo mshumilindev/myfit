@@ -150,3 +150,14 @@ describe('Design QA waits for the built feature (owner 29.11)', () => {
     expect(r.out).toMatch(/Design QA needs the built feature/);
   });
 });
+
+describe('next step never offers QA of an unfinished item (owner 29.11)', () => {
+  it('skips qa.<id> while its item is not done', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'wf-nx-'));
+    const wf = (...a: string[]) => run(a, { dir });
+    wf('start', 'T-4', 't', '--no-branch');
+    wf('add', 'N.1', '--kind', 'extra', '--text', 'build n');
+    wf('qa-sync');
+    expect(wf('status').out).not.toMatch(/наступне:\s+qa\.N\.1/);
+  });
+});

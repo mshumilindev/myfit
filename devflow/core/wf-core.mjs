@@ -427,6 +427,8 @@ export function nextItem(state) {
         stageNameOf(i) === st &&
         i.status === 'todo' &&
         !waitingDesignQa(state.items, i) &&
+        // the QA of an unfinished item is never the next step: its item has to be done first
+        !(isQaItem(i) && state.items.find((d) => d.id === i.qaOf)?.status !== 'done') &&
         !isHidden(i) &&
         !isLockedNow(state.items, i),
     );
