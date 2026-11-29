@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 101
+// devflow-widget-rev: 102
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 101
+let widgetRev = 102
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -2496,7 +2496,9 @@ final class App: NSObject {
             }
             if on != me.view.shotOpen { me.view.shotOpen = on; me.place() }
             let v = me.view
-            guard on, let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return }
+            // two full-size pictures on the UI thread freeze the widget: at most one pair every 20 s (owner 29.11)
+            guard on, Date().timeIntervalSince(me.lastShot) >= 20, let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return }
+            me.lastShot = Date()
             let keepScroll = v.scrollY
             v.scrollY = 0
             v.cacheDisplay(in: v.bounds, to: rep)
@@ -2590,6 +2592,7 @@ final class App: NSObject {
 
     var refreshing = false
     var launched = false
+    var lastShot = Date.distantPast
     func refresh() {
         if refreshing { return }
         refreshing = true
