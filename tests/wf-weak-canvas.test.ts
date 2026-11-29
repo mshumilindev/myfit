@@ -180,6 +180,35 @@ describe('development order is hard (owner 29.11)', () => {
     wf('switch', 'T-9');
     expect(wf('doing', 'D.2').code).not.toBe(0);
   });
+
+  it('QA of a finished item stays armed whatever is done to the item afterwards', () => {
+    const mk = () => {
+      const dir = mkdtempSync(join(tmpdir(), 'wf-arm-'));
+      const wf = (...a: string[]) => run(a, { dir });
+      wf('start', 'T-11', 't', '--no-branch');
+      wf('add', 'D.1', '--kind', 'extra', '--text', 'first build step');
+      wf('add', 'D.2', '--kind', 'extra', '--text', 'second build step');
+      wf('doing', 'D.1', '--force');
+      wf('done', 'D.1', '--evidence', 'x');
+      wf('qa-sync');
+      return wf;
+    };
+    let wf = mk();
+    wf('drop', 'D.1', '--force');
+    expect(wf('doing', 'D.2').code).not.toBe(0);
+    wf = mk();
+    wf('reopen', 'D.1', '--reason', 'x');
+    wf('unblock', 'D.1');
+    expect(wf('doing', 'D.2').code).not.toBe(0);
+    wf = mk();
+    wf('reopen', 'D.1', '--reason', 'x');
+    wf('skip', 'D.1', '--reason', 'nah');
+    expect(wf('doing', 'D.2').code).not.toBe(0);
+    wf = mk();
+    expect(
+      wf('add', 'qa.Z', '--kind', 'extra', '--stage', 'Development QA', '--text', 'x').code,
+    ).not.toBe(0);
+  });
 });
 
 describe('Design QA waits for the built feature (owner 29.11)', () => {

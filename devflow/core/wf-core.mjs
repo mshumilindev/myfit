@@ -367,6 +367,7 @@ const qaItemOf = (i) =>
         status: 'todo',
         stage: 'Development QA',
         qaOf: i.id,
+        ...(i.status === 'done' ? { armed: true } : {}),
       };
 /** Development work (and its live QA) still open: no new design may start while any exists (owner 29.11, categorical). */
 export const developmentOpen = (state) =>
@@ -386,7 +387,7 @@ export function qaOpenFor(state) {
       isQaItem(q) &&
       q.qaKind !== 'design' &&
       (q.status === 'todo' || q.status === 'doing') &&
-      holdsLine(state.items.find((d) => d.id === q.qaOf)),
+      (q.armed === true || holdsLine(state.items.find((d) => d.id === q.qaOf))),
   );
 }
 
@@ -405,7 +406,7 @@ export function qaHoldingLine(state) {
         q.status === 'doing' ||
         (q.status === 'blocked' &&
           !(q.needs === 'cpd' && /\b(cpd|deploy(ed|ment)?)\b/i.test(q.reason ?? '')))) &&
-      holdsLine(state.items.find((d) => d.id === q.qaOf)),
+      (q.armed === true || holdsLine(state.items.find((d) => d.id === q.qaOf))),
   );
 }
 
@@ -597,8 +598,8 @@ export function reduce(state, event) {
       if (next.items.some((i) => i.id === event.item))
         throw new Error(`item exists: ${event.item}`);
       if (
-        stageBaseOf(String(event.stage ?? '')) === 'Development QA' &&
-        !/^(qa|dq|dev-qa)\./.test(String(event.item))
+        stageBaseOf(String(event.stage ?? '')).toLowerCase() === 'development qa' &&
+        !/^dev-qa\./.test(String(event.item))
       )
         throw new Error(`${event.item}: only QA items live in Development QA (owner 29.11)`);
       next.items.push({
@@ -819,6 +820,8 @@ export function reduce(state, event) {
       item.doneAt = event.ts;
       item.evidence = event.evidence;
       next.stall = 0;
+      // the live QA of a finished item is armed for good: nothing done to the item afterwards (drop, reopen, unblock, skip) frees the line
+      for (const q of next.items) if (q.qaOf === item.id && q.qaKind !== 'design') q.armed = true;
       // Finished development changes the code under every proof downstream of it (tests, gates, CI, deploys):
       // those must be proven again, so a closed feature step makes them outdated just as a new step does.
       if (!item.locked && !DOWNSTREAM_BASES.has(stageBaseOf(guessStage(item)))) {
@@ -1015,7 +1018,7 @@ export function reduce(state, event) {
     case 'restage': {
       const item = findItem(next, event.item);
       if (
-        stageBaseOf(String(event.stage ?? '')) === 'Development QA' &&
+        stageBaseOf(String(event.stage ?? '')).toLowerCase() === 'development qa' &&
         !isQaItem(item) &&
         !/^dev-qa\./.test(item.id)
       )
