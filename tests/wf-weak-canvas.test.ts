@@ -131,6 +131,25 @@ describe('development order is hard (owner 29.11)', () => {
     expect(blocked.code).not.toBe(0);
     expect(blocked.out).toMatch(/live QA of the finished item is still open/);
   });
+
+  it('cannot dodge the order by blocking first, nor by a cpd block without a deploy reason', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'wf-ord2-'));
+    const wf = (...a: string[]) => run(a, { dir });
+    wf('start', 'T-7', 't', '--no-branch');
+    wf('add', 'D.1', '--kind', 'extra', '--text', 'first build step');
+    wf('add', 'D.2', '--kind', 'extra', '--text', 'second build step');
+    wf('doing', 'D.1', '--force');
+    wf('done', 'D.1', '--evidence', 'x');
+    wf('qa-sync');
+    wf('block', 'D.2', '--needs', 'access', '--reason', 'x');
+    expect(wf('doing', 'D.2').code).not.toBe(0);
+    wf('unblock', 'D.2');
+    wf('block', 'qa.D.1', '--needs', 'cpd', '--reason', 'waits');
+    expect(wf('doing', 'D.2').code).not.toBe(0);
+    wf('unblock', 'qa.D.1');
+    wf('block', 'qa.D.1', '--needs', 'cpd', '--reason', 'needs deploy to prod to prove it');
+    expect(wf('doing', 'D.2').code).toBe(0);
+  });
 });
 
 describe('Design QA waits for the built feature (owner 29.11)', () => {

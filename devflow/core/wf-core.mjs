@@ -398,7 +398,7 @@ export function qaHoldingLine(state) {
       q.qaKind !== 'design' &&
       (q.status === 'todo' ||
         q.status === 'doing' ||
-        (q.status === 'blocked' && q.needs !== 'cpd')) &&
+        (q.status === 'blocked' && !(q.needs === 'cpd' && /cpd|deploy|push|release|prod|ci\b/i.test(q.reason ?? '')))) &&
       state.items.find((d) => d.id === q.qaOf)?.status === 'done',
   );
 }
@@ -758,7 +758,8 @@ export function reduce(state, event) {
         throw new Error(
           `${item.id} is locked (bud): it starts only when all other work is closed. Close or skip the rest, or wf unlock ${item.id}.`,
         );
-      if (item.status === 'todo') gateOrder(next, item, event);
+      // blocking an item first and then starting it must not skip the order either (verifier finding, owner 29.11)
+      if (item.status === 'todo' || item.status === 'blocked') gateOrder(next, item, event);
       item.status = 'doing';
       // the live note belongs to the work being done: a new start clears the old one unless it brings its own
       if (typeof event.note === 'string' && event.note.trim())
