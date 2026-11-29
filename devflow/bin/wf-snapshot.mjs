@@ -163,7 +163,13 @@ export function staleIds(items, events) {
   );
   const out = new Set();
   for (const i of items) {
-    if (i.status !== 'done' || !DOWNSTREAM.has(stageOf(i)) || typeof i.qaOf === 'string') continue;
+    if (
+      i.status !== 'done' ||
+      !DOWNSTREAM.has(stageOf(i)) ||
+      typeof i.qaOf === 'string' ||
+      stageOf(i) === 'Development QA'
+    )
+      continue;
     // the item's own `doneAt` (kept by the reducer) wins over the journal, which also logs re-runs
     const doneTs =
       i.doneAt ?? [...events].reverse().find((e) => e.type === 'done' && e.item === i.id)?.ts;

@@ -147,8 +147,8 @@ describe('recheck is not held by an unstarted design', () => {
   });
 });
 
-describe('outdated generic Development QA is offered as work', () => {
-  it('nextItem returns a stale dev-qa step when nothing else is open', async () => {
+describe('generic Development QA never goes outdated (owner 29.11: "як qa може бути outdated?")', () => {
+  it('nextItem does not offer a finished dev-qa step again after later work', async () => {
     const { nextItem } = await import('../devflow/core/wf-core.mjs');
     const s: any = {
       task: { id: 'T', title: 't', ts: 1 },
@@ -167,7 +167,7 @@ describe('outdated generic Development QA is offered as work', () => {
       stall: 0,
       parked: [],
     };
-    expect((nextItem(s) as any)?.id).toBe('dev-qa.1');
+    expect((nextItem(s) as any)?.id).not.toBe('dev-qa.1');
   });
 });
 
@@ -353,7 +353,7 @@ describe('an unstarted design never holds back Development QA', () => {
 });
 
 describe('snapshot staleness equals the wf core', () => {
-  it('a finished development step makes dev-qa and tests outdated in both', async () => {
+  it('a finished development step makes tests outdated, never Development QA, in both', async () => {
     const { staleIds } = await import('../devflow/bin/wf-snapshot.mjs');
     const { staleItems } = await import('../devflow/core/wf-core.mjs');
     const items: any[] = [
@@ -374,7 +374,7 @@ describe('snapshot staleness equals the wf core', () => {
       .sort();
     const snap = [...staleIds(items, events)].sort();
     expect(snap).toEqual(core);
-    expect(core).toEqual(['dev-qa.1', 'tests.1']);
+    expect(core).toEqual(['tests.1']);
   });
 });
 

@@ -279,6 +279,8 @@ export function staleItems(state) {
       i.doneAt < last &&
       // a per-item live QA verifies only its own development item, so later work never makes it outdated (owner 29.11)
       !isQaItem(i) &&
+      // the generic dev-qa.1-3 steps are QA too: new work gets its own qa.<id>, so it never makes them outdated (owner 29.11: "як qa може бути outdated?")
+      stageBaseOf(guessStage(i)) !== 'Development QA' &&
       DOWNSTREAM_BASES.has(stageBaseOf(guessStage(i))),
   );
 }
@@ -1090,15 +1092,13 @@ function assertDevQaEvidence(item, event, state) {
   if ((/^dev-qa\.3$/i.test(item.id) || isQaItem(item)) && !(/verif/i.test(ev) && /PASS/.test(ev)))
     throw new Error(`${item.id}: needs the independent verifier's PASS verdict in --evidence`);
   if (/^dev-qa\.3$/i.test(item.id)) {
-    const last = state?.lastAdd ?? 0;
+    // later work never makes dev-qa.1/.2 outdated (owner 29.11): they only have to be done
     const stale = ['dev-qa.1', 'dev-qa.2'].filter((id) => {
       const o = state.items.find((i) => i.id === id);
-      return !o || o.status !== 'done' || (o.doneAt ?? 0) < last;
+      return !o || o.status !== 'done';
     });
     if (stale.length)
-      throw new Error(
-        `${item.id}: first re-run ${stale.join(', ')} on the live app (they are outdated)`,
-      );
+      throw new Error(`${item.id}: first finish ${stale.join(', ')} on the live app`);
   }
 }
 

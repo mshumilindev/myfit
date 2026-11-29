@@ -712,10 +712,10 @@ describe('Development QA is a category of its own, proven on the live app', () =
     const pass = 'verifier PASS, screenshots shots/2.png';
     const out = reduce(fresh, { type: 'done', ts: 20, item: 'dev-qa.3', evidence: pass });
     expect(out.qaPending).toBe(false);
-    // dev-qa.3 cannot pass while dev-qa.1/.2 are outdated
+    // later work never makes dev-qa.1/.2 outdated (owner 29.11: "як qa може бути outdated?"), so dev-qa.3 still passes
     const old = { ...fresh, lastAdd: 15 };
-    expect(() => reduce(old, { type: 'done', ts: 20, item: 'dev-qa.3', evidence: pass })).toThrow(
-      /re-run/,
+    expect(reduce(old, { type: 'done', ts: 20, item: 'dev-qa.3', evidence: pass }).qaPending).toBe(
+      false,
     );
   });
 });
