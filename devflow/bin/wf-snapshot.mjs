@@ -584,6 +584,42 @@ export function promptsOf(tasks, branches = []) {
   return out;
 }
 
+/**
+ * While `wf recheck` runs it lists the steps it is proving again; the widget animates exactly those squares.
+ * A marker older than 20 minutes or from a dead process is ignored (a crashed run must not animate forever).
+ */
+export function markRechecking(
+  tasks,
+  raw,
+  now,
+  alive = (pid) => {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  },
+) {
+  let rc;
+  try {
+    rc = raw ? JSON.parse(raw) : null;
+  } catch {
+    rc = null;
+  }
+  if (!rc || !Array.isArray(rc.ids) || now - Number(rc.at ?? 0) > 20 * 60000) return 0;
+  if (rc.pid && !alive(rc.pid)) return 0;
+  const ids = new Set(rc.ids);
+  let n = 0;
+  for (const t of tasks)
+    for (const b of t.blocks ?? [])
+      if (ids.has(b.id)) {
+        b.rechecking = true;
+        n += 1;
+      }
+  return n;
+}
+
 export function buildSnapshot({
   root = process.env.CLAUDE_PROJECT_DIR ?? process.cwd(),
   now = Date.now(),
@@ -658,6 +694,7 @@ export function buildSnapshot({
     const f = typeof cfg[key] === 'string' && cfg[key] ? cfg[key] : '';
     return f && existsSync(join(root, f)) ? `logo/${basename(f)}` : '';
   };
+  markRechecking(tasks, readFirst(root, 'recheck-running.json'), now);
   const project = {
     name: String(cfg.brand ?? basename(root)),
     logo: logoOf('logo'),

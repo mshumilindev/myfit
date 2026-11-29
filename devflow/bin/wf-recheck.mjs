@@ -214,6 +214,34 @@ function saveCache(cache) {
   renameSync(tmp, CACHE_FILE);
 }
 
+const MARKER = join(STATE_DIR, 'recheck-running.json');
+
+/** Tells the widget which squares are being proven right now (it animates them); removed when the run ends. */
+function setMarker(ids) {
+  try {
+    mkdirSync(STATE_DIR, { recursive: true });
+    writeFileSync(MARKER, JSON.stringify({ pid: process.pid, at: Date.now(), ids }));
+  } catch {
+    /* best-effort */
+  }
+}
+function clearMarker() {
+  try {
+    writeFileSync(MARKER, JSON.stringify({ pid: 0, at: 0, ids: [] }));
+  } catch {
+    /* best-effort */
+  }
+}
+
+function publishSoon(root) {
+  const here = dirname(fileURLToPath(import.meta.url));
+  spawn(process.execPath, [join(here, 'wf-publish.mjs')], {
+    cwd: root,
+    detached: true,
+    stdio: 'ignore',
+  }).unref();
+}
+
 function exec(cmd) {
   return new Promise((resolve) => {
     const chunks = [];
@@ -251,6 +279,9 @@ export async function recheck(argv = process.argv) {
   const { run } = await import('./wf.mjs');
   const wf = (args) => run(args);
   const refused = [];
+  setMarker(
+    GROUPS.flatMap((g) => g.ids).filter((id) => stale.has(id) && (!only || only.includes(id))),
+  );
   const stamp = new Date().toISOString().slice(0, 16);
   const cache = loadCache();
   const log = (s) => process.stdout.write(`${s}\n`);
@@ -331,10 +362,12 @@ export async function recheck(argv = process.argv) {
     }
   };
 
+  if (work.length) publishSoon(ROOT);
   const light = work.filter((w) => !w.g.heavy).map((w) => () => runOne(w));
   const heavy = work.filter((w) => w.g.heavy).map((w) => () => runOne(w));
   await pool(light, 2);
   await pool(heavy, 1);
+  clearMarker();
 
   saveCache(cache);
   for (const r of refused) log(`refused: ${r}`);

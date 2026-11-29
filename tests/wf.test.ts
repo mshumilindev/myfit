@@ -632,3 +632,20 @@ describe('no downstream proof is re-closed while development is open', () => {
     ).not.toMatch(/НЕМАЄ/);
   });
 });
+
+describe('widget marks the squares a running recheck is proving', () => {
+  it('flags listed steps only while the marker is fresh and its process alive', async () => {
+    // @ts-expect-error plain mjs module
+    const { markRechecking } = await import('../devflow/bin/wf-snapshot.mjs');
+    const mk = () => [{ blocks: [{ id: 'a' }, { id: 'b' }] }];
+    const now = 1_000_000_000;
+    const raw = JSON.stringify({ pid: 5, at: now - 1000, ids: ['a'] });
+    const t = mk();
+    expect(markRechecking(t, raw, now, () => true)).toBe(1);
+    expect(t[0].blocks).toEqual([{ id: 'a', rechecking: true }, { id: 'b' }]);
+    expect(markRechecking(mk(), raw, now, () => false)).toBe(0);
+    expect(markRechecking(mk(), raw, now + 21 * 60000, () => true)).toBe(0);
+    expect(markRechecking(mk(), 'not json', now, () => true)).toBe(0);
+    expect(markRechecking(mk(), JSON.stringify({ pid: 0, at: 0, ids: [] }), now)).toBe(0);
+  });
+});

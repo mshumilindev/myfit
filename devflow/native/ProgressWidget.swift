@@ -2,13 +2,13 @@ import Cocoa
 
 // devflow-widget-rev: 92
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 98
+let widgetRev = 99
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
 }
 
-struct Item { let id: String; let text: String; let status: String; let why: String; let evidence: String; let stage: String; let stale: Bool; var about = ""; var from = ""; var cid = ""; var na = false; var locked = false }
+struct Item { let id: String; let text: String; let status: String; let why: String; let evidence: String; let stage: String; let stale: Bool; var about = ""; var from = ""; var cid = ""; var na = false; var locked = false; var rechecking = false }
 struct Card { let task: String; let pct: Int; let done: Int; let total: Int; let eta: String; let now: String; let items: [Item]; let at: Double; let source: String; let branch: String; var title = ""; var blurb = ""; var nextKind = ""; var nextLabel = ""; var nextPrompt = ""; var nextNote = ""; var nextStage = ""; var doingList: [(String, String, String)] = []; var questions: [Question] = []; var chat = ""; var doingPct: [Int] = [] }
 struct Question { let id: String; let text: String; let status: String; var options: [String] = []; var answer = ""; var item = ""; var askedAt = 0.0 }
 func parseQuestions(_ v: Any?) -> [Question] {
@@ -254,7 +254,7 @@ func loadSnapshot(fast: Bool = false) -> Snapshot {
         let src = str(o["source"])
         for t in (o["tasks"] as? [[String: Any]]) ?? [] {
             let items = ((t["blocks"] as? [[String: Any]]) ?? []).map {
-                Item(id: str($0["id"]), text: str($0["text"]), status: str($0["status"]), why: str($0["why"]), evidence: str($0["evidence"]), stage: str($0["stage"]), stale: ($0["stale"] as? Bool) ?? false, about: str($0["about"]), from: str($0["from"]), cid: str($0["cid"]), na: ($0["na"] as? Bool) ?? false, locked: ($0["lockedNow"] as? Bool) ?? false)
+                Item(id: str($0["id"]), text: str($0["text"]), status: str($0["status"]), why: str($0["why"]), evidence: str($0["evidence"]), stage: str($0["stage"]), stale: ($0["stale"] as? Bool) ?? false, about: str($0["about"]), from: str($0["from"]), cid: str($0["cid"]), na: ($0["na"] as? Bool) ?? false, locked: ($0["lockedNow"] as? Bool) ?? false, rechecking: ($0["rechecking"] as? Bool) ?? false)
             }
             snap.cards.append(Card(task: str(t["task"]), pct: num(t["pct"]), done: num(t["done"]), total: num(t["total"]),
                                    eta: str(t["eta"]), now: str(t["now"]), items: items, at: at, source: src, branch: str(t["branch"]), title: str(t["title"]), blurb: str(t["summary"]),
@@ -635,9 +635,10 @@ func statusName(_ s: String) -> String {
 /// Display key of an item: a skipped step that is not needed for the task is its own status, "na".
 func statusKey(_ i: Item) -> String { i.status == "skipped" && i.na ? "na" : i.stale ? "rerun" : i.status }
 func colorOf(_ i: Item) -> NSColor { i.status == "skipped" && i.na ? color("na") : i.stale ? NSColor(srgbRed: 0.50, green: 0.64, blue: 0.56, alpha: 0.75) : color(i.status) }
-func statusLabel(_ i: Item) -> String { i.locked ? "Locked" : i.status == "skipped" && i.na ? "Not needed" : i.stale ? "Done \u{00B7} outdated" : statusName(i.status) }
+func statusLabel(_ i: Item) -> String { i.rechecking ? "Re-checking now" : i.locked ? "Locked" : i.status == "skipped" && i.na ? "Not needed" : i.stale ? "Done \u{00B7} outdated" : statusName(i.status) }
 
 func explain(_ i: Item) -> String {
+    if i.rechecking { return "Re-check is running right now: this step is being proven again by its real command. " + (i.evidence.isEmpty ? "" : "Last proof: " + i.evidence) }
     if !i.about.isEmpty { return i.about }
     switch i.status {
     case "done":
@@ -676,7 +677,7 @@ final class WidgetView: NSView {
     var selected: (String, String)? = nil   // task id, item id
     /// 0...1, a slow breathing cycle: the item in progress pulses so "something is running" is visible at a glance.
     var pulse: CGFloat { CGFloat(0.5 + 0.5 * sin(Date().timeIntervalSinceReferenceDate * 2 * Double.pi / 1.6)) }
-    var hasDoing: Bool { snap.cards.contains { $0.items.contains { $0.status == "doing" } } }
+    var hasDoing: Bool { snap.cards.contains { $0.items.contains { $0.status == "doing" || $0.rechecking } } }
     var toast = ""
     var progress: CGFloat = -1
     var copied = ""
@@ -1778,6 +1779,18 @@ final class WidgetView: NSView {
                         (darkTheme ? NSColor.white.withAlphaComponent(0.75) : ink()).setStroke()
                         cross.stroke()
                     }
+                    if it.rechecking {
+                        // re-check running: a travelling shimmer over the square (phase shifted per square) and a marching dashed ring
+                        let t = Date().timeIntervalSinceReferenceDate
+                        let ph = CGFloat(0.5 + 0.5 * sin(t * 2 * Double.pi / 0.9 - Double(r.minX + r.minY * 3) / 28))
+                        NSColor(srgbRed: 0.62, green: 0.86, blue: 1, alpha: 0.18 + 0.52 * ph).setFill()
+                        NSBezierPath(roundedRect: r, xRadius: 3.5, yRadius: 3.5).fill()
+                        let rp = NSBezierPath(roundedRect: r.insetBy(dx: 0.5, dy: 0.5), xRadius: 3.5, yRadius: 3.5)
+                        rp.lineWidth = 1.3
+                        rp.setLineDash([3, 2.5], count: 2, phase: CGFloat(t * 9))
+                        NSColor(srgbRed: 0.45, green: 0.78, blue: 1, alpha: 0.95).setStroke()
+                        rp.stroke()
+                    }
                     if it.status == "skipped" && !it.na && pendingNA(c.task, it.id) {
                         // "Not needed" sent, waiting for the snapshot to confirm: dashed outline
                         let dp = NSBezierPath(roundedRect: r.insetBy(dx: 0.5, dy: 0.5), xRadius: 3.5, yRadius: 3.5)
@@ -1923,6 +1936,8 @@ final class WidgetView: NSView {
             counters.append(("\(n("done")) done", "done"))
             if n("doing") > 0 { counters.append(("\(n("doing")) in progress", "doing")) }
             if rerunN > 0 { counters.append(("\(rerunN) re-run", "rerun")) }
+            let recN = c0.items.filter { $0.rechecking }.count
+            if recN > 0 { counters.append(("\(recN) re-checking", "doing")) }
             if n("blocked") > 0 { counters.append(("\(n("blocked")) blocked", "blocked")) }
             if n("skipped") > 0 { counters.append(("\(n("skipped")) skipped", "skipped")) }
         }
