@@ -57,9 +57,9 @@ export const labelOf = (text) => `Owner request: ${text.slice(0, 90)}`;
  * A bug/fix/test/deploy marker keeps it Development even when it mentions UI words.
  */
 const DESIGN =
-  /(дизайн|design|концепт|макет|mock-?up|wireframe|канвас|canvas|design lab|ховер|hover|анімац|animation|вигляд|виглядат|стиль|стилі|шрифт|іконк|кольор|відступ|розкладк|кластер|ui|ux|treemap|кіт|компонент)/i;
+  /(дизайн|design|концепт|макет|mock-?up|wireframe|канвас|canvas|design lab|ховер|hover|анімац|animation|вигляд|виглядат|стиль|стилі|шрифт|іконк|кольор|відступ|розкладк|кластер|\bui\b|\bux\b|treemap|\bкіт\b|компонент)/i;
 const DEV_MARKER =
-  /(виправ|fix|баг|bug|помилк|не працю|зламан|тест|tests?|коміт|деплой|cpd|push|рефактор|watchdog|вотчдог|wf|хук|hook)/i;
+  /(виправ|\bfix\b|баг|\bbug\b|помилк|не працю|зламан|тест\b|\btests?\b|коміт|деплой|\bcpd\b|\bpush\b|рефактор|watchdog|вотчдог|\bwf\b|хук|hook)/i;
 export const stageOfMessage = (text) =>
   DESIGN.test(text) && !DEV_MARKER.test(text) ? 'Design' : 'Development';
 
