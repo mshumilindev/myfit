@@ -1827,7 +1827,24 @@ export function alerts(feed) {
           `No progress for ${mins(Math.round((Date.now() - i.lastMoveAt) / 60000))} while work is open (limit ${i.stallMinutes} min).`,
         )
       : null;
-  return [ciBanner(feed), stall];
+  // the watchdog republishes its heartbeat every 10 min; 25 min of silence = it is down (the widget says the same)
+  const wd = feed?.watchdog;
+  const wdMin = wd?.ts && !wd.finished ? Math.round((Date.now() - wd.ts) / 60000) : 0;
+  const wdDown =
+    wdMin > 25
+      ? h(
+          'div',
+          {
+            class: 'card',
+            role: 'alert',
+            style:
+              'padding:14px 18px;border-color:#e5534b;display:flex;gap:12px;align-items:center',
+          },
+          h('span', { class: 'pill p' }, 'WATCHDOG DOWN'),
+          `No heartbeat for ${mins(wdMin)}. Any wf command revives it; the session wake-up chain does it within 10 minutes.`,
+        )
+      : null;
+  return [ciBanner(feed), wdDown, stall];
 }
 
 export function taskView(t, tab, selectTab, snap, feed) {

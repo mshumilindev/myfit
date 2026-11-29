@@ -25,6 +25,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const CYCLE_MS = 60_000;
 const RECHECK_EVERY_MS = 180_000;
 const NOTE_STALE_MS = 120_000;
+export const BEAT_PUBLISH_MS = 600_000;
 
 /** Open work the watchdog stays for: items still to do or in progress (locked and optional ones do not count). */
 export function openWork(state) {
@@ -165,6 +166,7 @@ async function main() {
   process.on('uncaughtException', (e) => logLine(dir, `uncaught: ${e?.stack ?? e}`));
   process.on('unhandledRejection', (e) => logLine(dir, `unhandled: ${e}`));
   let lastRecheck = 0;
+  let lastBeatPublish = 0;
   let recheckChild = null;
   // the daemon runs the code it started with: when its own sources change it exits and the next wf command starts a fresh one
   const sources = [join(HERE, 'wf-watchdog.mjs'), join(HERE, '..', 'core', 'wf-core.mjs')];
@@ -243,6 +245,14 @@ async function main() {
         });
       }
       writeBeat(dir, { open: openWork(state), stale: state ? staleItems(state).length : 0 });
+      // every 10 min the heartbeat goes to the widget/dashboard (one tiny publish), so a dead watchdog shows itself
+      if (Date.now() - lastBeatPublish > BEAT_PUBLISH_MS) {
+        lastBeatPublish = Date.now();
+        spawn(process.execPath, [join(HERE, 'wf-publish.mjs')], {
+          cwd: root,
+          stdio: 'ignore',
+        }).unref();
+      }
     } catch (e) {
       logLine(dir, `cycle: ${e?.stack ?? e}`);
     }

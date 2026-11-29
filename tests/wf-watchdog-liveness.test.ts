@@ -1,0 +1,26 @@
+/** Owner 29.11: the watchdog must never be silently dead: a stale heartbeat is "not alive", and it is republished often enough to show. */
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { BEAT_PUBLISH_MS, heartbeatFile, isAlive } from '../devflow/bin/wf-watchdog.mjs';
+
+const beat = (o: object) => {
+  const d = mkdtempSync(join(tmpdir(), 'wd-'));
+  writeFileSync(heartbeatFile(d), JSON.stringify(o));
+  return d;
+};
+
+describe('watchdog liveness', () => {
+  it('a live pid with a fresh beat is alive', () => {
+    expect(isAlive(beat({ pid: process.pid, ts: Date.now() }))).toBe(true);
+  });
+  it('a stale beat, a finished or handover beat, or no file is not alive', () => {
+    expect(isAlive(beat({ pid: process.pid, ts: Date.now() - 5 * 60_000 }))).toBe(false);
+    expect(isAlive(beat({ pid: 0, ts: Date.now(), finished: true }))).toBe(false);
+    expect(isAlive(mkdtempSync(join(tmpdir(), 'wd-')))).toBe(false);
+  });
+  it('the heartbeat is republished to the widget well inside its 25 min down threshold', () => {
+    expect(BEAT_PUBLISH_MS).toBeLessThanOrEqual(10 * 60_000);
+  });
+});
