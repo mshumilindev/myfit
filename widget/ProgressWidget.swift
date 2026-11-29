@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 114
+// devflow-widget-rev: 115
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 114
+let widgetRev = 115
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -1016,6 +1016,20 @@ final class WidgetView: NSView {
         DispatchQueue.main.asyncAfter(deadline: .now() + 6) { if self.toast == shown { self.toast = ""; self.onChange() } }
     }
     func sentMark() -> String { "Copied \u{2713}" }
+    /// First https link inside a canvas field (the field may hold a link plus board ids).
+    func firstURL(_ s: String) -> String? {
+        for part in s.split(whereSeparator: { $0 == " " || $0 == "\n" }) where part.hasPrefix("https://") { return String(part) }
+        return nil
+    }
+    func copyLink(_ url: String, _ label: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(url, forType: .string)
+        copied = label
+        toast = "Design link copied"
+        onChange()
+        let shown = toast
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { if self.toast == shown { self.toast = "" }; self.copied = ""; self.onChange() }
+    }
     func copyText(_ s: String, _ label: String) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(s, forType: .string)
@@ -1888,6 +1902,10 @@ final class WidgetView: NSView {
                     let prompt: String = head + tail + " Reopen skipped items that are still needed, prove each with wf done --evidence, add anything new to wf, and do not stop or ask until the task is 100% done."
                     let label: String = it.status == "skip" || it.status == "skipped" ? "Copy reopen prompt" : "Copy finish prompt"
                     let fw = chip(copied == "ex:one" ? sentMark() : label, pad + 18, py + 8, filled: true, h: 32, true) { self.sendToClaude(prompt, "ex:one") }
+                    if it.status != "skip" && it.status != "skipped", let dl = self.firstURL(it.canvas) {
+                        let did = "dl:" + it.id
+                        chip(copied == did ? sentMark() : "Copy design link", pad + 18 + fw + 8, py + 8, h: 32, true) { self.copyLink(dl, did) }
+                    }
                     if (it.status == "skip" || it.status == "skipped") && !it.na {
                         let nsel = sc.task, nid = it.id
                         if pendingNA(nsel, nid) {
