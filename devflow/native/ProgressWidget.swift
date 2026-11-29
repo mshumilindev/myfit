@@ -1,6 +1,6 @@
 import Cocoa
 
-// devflow-widget-rev: 172
+// devflow-widget-rev: 173
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
 let widgetRev = 172
 func revOf(_ src: String) -> Int {
@@ -2261,10 +2261,11 @@ final class WidgetView: NSView {
             }
             if bk >= 0 && collapsedBlocks.contains(bk) { continue }
             if g == "Later" { y += 16 }  // air above the Later panel
-            let ind: CGFloat = g == "Later" ? 0 : 38
+            let ind: CGFloat = g == "Later" ? 14 : 38
+            let rIn: CGFloat = g == "Later" ? 14 : 0  // the Later panel sits on the page margins, its content is inset inside it
             if draw && fit(g, 11, true, w - 2 * pad - 60 - ind) != g { cutTips.append((NSRect(x: pad + ind, y: y - 2, width: w - 2 * pad - 60 - ind, height: 18), g)) }
             caps(fit(g, 11, true, w - 2 * pad - 60 - ind), pad + ind, y, 11, 0.08, darkTheme ? 0.62 : 0.62, draw)
-            text("\(gd)/\(its.count)", 0, y, 11.5, true, full ? 1 : 0.55, draw, right: w - pad, c: full ? tcolor("done") : nil)
+            text("\(gd)/\(its.count)", 0, y, 11.5, true, full ? 1 : 0.55, draw, right: w - pad - rIn, c: full ? tcolor("done") : nil)
             y += 20
             if its.isEmpty { text("not planned yet", pad + ind, y - 2, 10, false, 0.4, draw); y += sq + 14; continue }
             if g != "Later" {
@@ -2290,7 +2291,7 @@ final class WidgetView: NSView {
                 }
                 y += 8
             }
-            let avail = w - 2 * pad - ind
+            let avail = w - 2 * pad - ind - rIn
             let cols = max(1, Int(floor((avail + gap) / (sq + gap))))
             let gx: CGFloat = gap  // Main board: fixed 4 pt gap, left aligned (flex-wrap)
             if g == "Later" {
@@ -2298,7 +2299,7 @@ final class WidgetView: NSView {
                 let rows = (its.count + cols - 1) / cols
                 let bh = CGFloat(rows) * sq + CGFloat(max(0, rows - 1)) * gx
                 if draw {
-                    let panel = NSRect(x: pad - 8, y: y - 32, width: w - 2 * pad + 16, height: 32 + bh + 12)
+                    let panel = NSRect(x: pad, y: y - 32, width: w - 2 * pad, height: 32 + bh + 12)
                     let pp = NSBezierPath(roundedRect: panel, xRadius: 12, yRadius: 12)
                     NSColor(srgbRed: 0.62, green: 0.50, blue: 0.95, alpha: darkTheme ? 0.10 : 0.09).setFill(); pp.fill()
                     NSColor(srgbRed: 0.62, green: 0.50, blue: 0.95, alpha: 0.38).setStroke(); pp.lineWidth = 1; pp.stroke()
@@ -2308,7 +2309,7 @@ final class WidgetView: NSView {
             var pulsing: [NSRect] = []
             var pulsingRV: [NSRect] = []
             for it in (g == "Later" ? its.sorted { $0.lane < $1.lane } : its) {
-                if bx + sq > w - pad + 0.5 { bx = pad + ind; y += sq + gx }
+                if bx + sq > w - pad - rIn + 0.5 { bx = pad + ind; y += sq + gx }
                 let r = NSRect(x: bx, y: y, width: sq, height: sq)
                 if draw {
                     if it.reverify {
