@@ -102,3 +102,32 @@ export const ownerMessages = (transcript, since) =>
   [...queuedMessages(transcript, since), ...turnPrompts(transcript, since)].sort((x, y) =>
     x.ts.localeCompare(y.ts),
   );
+
+const tokens = (t) =>
+  new Set(
+    String(t)
+      .toLowerCase()
+      .replace(/^owner request:\s*/, '')
+      .split(/[^\p{L}\p{N}]+/u)
+      .filter((w) => w.length >= 5)
+      .map((w) => w.slice(0, 5)),
+  );
+
+/**
+ * A follow-up to work that is still open does not get a square of its own: it is folded into the newest open owner item
+ * it shares a topic word with (owner, 29.11: "do not make a task for every sneeze"). Returns that item or null.
+ */
+export function mergeHost(items, text) {
+  const mine = tokens(text);
+  if (!mine.size) return null;
+  const hosts = items
+    .filter((i) => /^R\.\d+$/.test(i.id) && (i.status === 'doing' || i.status === 'todo'))
+    .sort((a, b) => Number(b.id.slice(2)) - Number(a.id.slice(2)));
+  return hosts.find((h) => [...tokens(h.text)].some((w) => mine.has(w))) ?? null;
+}
+
+/** The host text after folding a follow-up in (kept within the 300-character item limit). */
+export function mergedText(hostText, followUp) {
+  const add = String(followUp).replace(/\s+/g, ' ').trim().slice(0, 70);
+  return `${hostText} + ${add}`.slice(0, 300);
+}

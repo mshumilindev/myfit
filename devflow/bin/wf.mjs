@@ -41,6 +41,8 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   labelOf,
+  mergeHost,
+  mergedText,
   ownerMessages,
   budOf,
   budLabelOf,
@@ -655,6 +657,13 @@ export function intakeFromTranscript({ dir = defaultDir(), transcript = newestTr
       const bud = budOf(m.text);
       const label = bud ? budLabelOf(bud) : labelOf(m.text);
       if (!worthAdding(m.text) || known.has(label)) continue;
+      const host = bud ? null : mergeHost(state.items, m.text);
+      if (host) {
+        host.text = mergedText(host.text, m.text);
+        run(['retext', host.id, host.text], { dir });
+        known.add(label);
+        continue;
+      }
       const prefix = bud ? 'L' : 'R';
       do n += 1;
       while (state.items.some((i) => i.id === `${prefix}.${n}`));
