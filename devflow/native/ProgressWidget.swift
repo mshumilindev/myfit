@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 167
+// devflow-widget-rev: 168
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 167
+let widgetRev = 168
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -2191,24 +2191,37 @@ final class WidgetView: NSView {
         }
         func blockItems(_ b: Int) -> [Item] { c.items.filter { it in let g = it.stage.isEmpty ? "Development" : it.stage; return g != "Later" && blockOf(g) == b } }
         var lastBlock = -1
-        var railEnd: CGFloat = 0
+        var railTopY: CGFloat = 0
+        func closeRail(_ endY: CGFloat) {
+            guard railTopY > 0, draw else { return }
+            let rl = NSBezierPath()
+            rl.move(to: NSPoint(x: 13, y: railTopY)); rl.line(to: NSPoint(x: 13, y: endY))
+            rl.lineWidth = 1.5
+            ov(0.22).setStroke()
+            rl.stroke()
+            railTopY = 0
+        }
         for g in groups {
             let its = c.items.filter { ($0.stage.isEmpty ? "Development" : $0.stage) == g }
             let gd = its.filter { ($0.status == "done" && !$0.stale && !$0.reverify) || ($0.status == "skipped" && $0.na) }.count
             let full = gd == its.count && !its.isEmpty
             let bk = g == "Later" ? -2 : blockOf(g)
-            var railTop = railEnd > 0 && bk == lastBlock ? railEnd : y - 6
             if bk >= 0 && bk != lastBlock {
+                closeRail(y - 6)
                 lastBlock = bk
                 let bi = blockItems(bk)
                 let bdone = bi.filter { ($0.status == "done" && !$0.stale && !$0.reverify) || ($0.status == "skipped" && $0.na) }.count
                 let bpct = bi.isEmpty ? 0 : bdone * 100 / bi.count
                 let bst: NSColor = bdone == bi.count && !bi.isEmpty ? color("done") : (bi.contains { $0.status == "doing" } ? color("doing") : ov(0.45))
-                y += 8
+                y += 14
                 if draw {
-                    let cx: CGFloat = 13, cy = y + 13
+                    let cx: CGFloat = 14, cy = y + 14
                     bst.withAlphaComponent(0.25).setFill()
-                    NSBezierPath(ovalIn: NSRect(x: cx - 11, y: cy - 11, width: 22, height: 22)).fill()
+                    NSBezierPath(ovalIn: NSRect(x: cx - 13, y: cy - 13, width: 26, height: 26)).fill()
+                    let ring = NSBezierPath(ovalIn: NSRect(x: cx - 13, y: cy - 13, width: 26, height: 26))
+                    ring.lineWidth = 1.2
+                    bst.withAlphaComponent(0.7).setStroke()
+                    ring.stroke()
                     bst.setStroke()
                     let ic = NSBezierPath()
                     ic.lineWidth = 1.8; ic.lineCapStyle = .round; ic.lineJoinStyle = .round
@@ -2220,12 +2233,11 @@ final class WidgetView: NSView {
                     default: ic.appendOval(in: NSRect(x: cx - 1.5, y: cy - 1.5, width: 3, height: 3))
                     }
                     ic.stroke()
-                    _ = caps(blockNames[bk].uppercased(), pad + 14, y + 6, 12.5, 0.12, 1, true, c: bst)
-                    _ = text("\(bpct)%", 0, y + 5, 13, true, 1, true, right: w - pad, c: bst)
-                    railTop = cy + 11
+                    let nw = text(blockNames[bk], pad + 20, y + 5, 16, true, 1, true)
+                    _ = text("\(bpct)%", pad + 20 + nw + 8, y + 8, 12, true, 1, true, c: bst)
+                    railTopY = cy + 14
                 }
-                y += 34
-                if !draw { railTop = y }
+                y += 36
             }
             if g == "Later" { y += 16 }  // air above the Later panel
             if draw && fit(g, 11, true, w - 2 * pad - 60) != g { cutTips.append((NSRect(x: pad, y: y - 2, width: w - 2 * pad - 60, height: 18), g)) }
@@ -2399,16 +2411,9 @@ final class WidgetView: NSView {
             }
             y += sq + 14
             if g == "Later" { y += 14 }  // air below the Later panel
-            if draw && bk >= 0 {
-                let rl = NSBezierPath()
-                rl.move(to: NSPoint(x: 13, y: railTop)); rl.line(to: NSPoint(x: 13, y: y))
-                rl.lineWidth = 2
-                ov(0.18).setStroke()
-                rl.stroke()
-            }
-            railEnd = bk >= 0 ? y : 0
             if let s = selected, s.0 == c.task, its.contains(where: { $0.id == s.1 }) { openDetails() }
         }
+        closeRail(y)
         y += 2
         if !detailsShown { openDetails() }
 
