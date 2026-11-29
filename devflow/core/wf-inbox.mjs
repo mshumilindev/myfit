@@ -1,6 +1,6 @@
 /**
  * Owner queue inbox. The widget on the owner's Mac commits small JSON files to the wf-state branch:
- *   inbox/<task>/<id>.json  {v:1, id, op: enqueue|edit|move|up|cancel|na|answer|dismiss, task, text?, stage?, item?, ts}
+ *   inbox/<task>/<id>.json  {v:1, id, op: enqueue|edit|move|up|cancel|na|answer|dismiss|rerun, task, text?, stage?, item?, ts}
  * This module is pure: it turns such files into wf events for the active task. Anything malformed is ignored, text is
  * only ever data (cleaned and capped, never executed), and every event carries `ref` so a repeat is a no-op.
  */
@@ -19,6 +19,7 @@ const OPS = {
   na: 'na',
   answer: 'answer',
   dismiss: 'dismissq',
+  rerun: 'rerunreq',
 };
 
 /** @param {{path:string, body:string}[]} files @param {any} state @param {number} now */

@@ -4,6 +4,7 @@
  * `node devflow/bin/wf-snapshot.mjs > snapshot.json` feeds the Progress panel and the wf-state publisher.
  * Always English; paths come from devflow.config.json.
  */
+import { LOCAL_PROOF } from './wf-recheck.mjs';
 import { existsSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { basename, dirname, join } from 'node:path';
@@ -367,6 +368,10 @@ export function summarize(
         : {}),
       // a step waiting for the owner's cpd is outdated too: it is run again by cpd (owner 29.11)
       stale: stale.has(i.id) || (i.status === 'blocked' && i.needs === 'cpd'),
+      // what the Re-run button does: a local command can prove it again (recheck), or only a real cpd run can
+      ...(stale.has(i.id) || i.status === 'blocked'
+        ? { rerun: LOCAL_PROOF.has(i.id) ? 'recheck' : 'cpd' }
+        : {}),
       ...(i.from === 'owner' ? { from: 'owner' } : {}),
       ...(i.na ? { na: true } : {}),
       ...(i.locked ? { locked: true, lockedNow: waiting.has(i.id) } : {}),

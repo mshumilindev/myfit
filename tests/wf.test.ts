@@ -551,6 +551,14 @@ describe('wf recheck only re-proves what a local command can prove', () => {
     expect(CI_ONLY).toContain('gate.5');
   });
 
+  it('LOCAL_PROOF holds only what a local command proves, so the watchdog never spins on CI/deploy', async () => {
+    // @ts-expect-error plain mjs module
+    const { LOCAL_PROOF } = await import('../devflow/bin/wf-recheck.mjs');
+    for (const id of ['gate.1', 'gate.3', 'tests.1']) expect(LOCAL_PROOF.has(id)).toBe(true);
+    for (const id of ['ci.1', 'deploy-test.1', 'deploy-prod.1', 'gate.5', 'gate.13', 'W5'])
+      expect(LOCAL_PROOF.has(id)).toBe(false);
+  });
+
   it('never runs the full suite for CI or deploy steps that only a real cpd proves', async () => {
     // @ts-expect-error plain mjs module
     const { GROUPS } = await import('../devflow/bin/wf-recheck.mjs');

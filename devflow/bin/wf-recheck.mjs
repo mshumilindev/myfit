@@ -131,6 +131,8 @@ export const GROUPS = [
 // CI and deploy steps are never historic (owner 29.11): a green deploy of an older commit says nothing about the code
 // written since, so they are reopened to wait for a real cpd instead of being carried over as done.
 export const HISTORIC = ['F', 'F2', 'W1', 'G.1'];
+/** Ids a local command here can prove again (the Re-run button and the watchdog go through recheck only for these). */
+export const LOCAL_PROOF = new Set([...GROUPS.flatMap((g) => g.ids), ...HISTORIC]);
 /** Stage names a pushed commit alone can prove. */
 export const CPD_STAGES = ['CI', 'Deploy test', 'Deploy prod'];
 /** Local gates that exist only in CI and need a pushed commit. */

@@ -105,6 +105,16 @@ describe('inbox ingest', () => {
     expect((ev[0] as any).text).toBe('Pin stays');
   });
 
+  it('rerun op becomes a rerunreq event that changes nothing but is journaled (owner 29.11)', () => {
+    const s: any = state([
+      { id: 'G.1', text: 'g', kind: 'step', status: 'done', stage: 'Quality gate', outdated: true },
+    ]);
+    const ev = eventsFromInbox([file({ id: 'r1', op: 'rerun', item: 'G.1' })], s);
+    expect(ev.map((e: any) => [e.type, e.item, e.ref])).toEqual([['rerunreq', 'G.1', 'r1']]);
+    const out: any = reduce(s, ev[0] as never);
+    expect(out.items[0]).toMatchObject({ status: 'done', outdated: true });
+  });
+
   it('na op maps to a na event for a skipped item and is applied once', () => {
     const s: any = state([
       { id: 'X.1', text: 'x', kind: 'step', status: 'skipped', stage: 'Tests' },

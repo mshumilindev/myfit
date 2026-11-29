@@ -1,14 +1,14 @@
 import Cocoa
 
-// devflow-widget-rev: 135
+// devflow-widget-rev: 136
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 135
+let widgetRev = 136
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
 }
 
-struct Item { let id: String; let text: String; let status: String; let why: String; let evidence: String; let stage: String; let stale: Bool; var about = ""; var from = ""; var cid = ""; var na = false; var locked = false; var rechecking = false; var canvas = ""; var amends = ""; var lane = "" }
+struct Item { let id: String; let text: String; let status: String; let why: String; let evidence: String; let stage: String; let stale: Bool; var about = ""; var from = ""; var cid = ""; var na = false; var locked = false; var rechecking = false; var canvas = ""; var amends = ""; var lane = ""; var rerun = "" }
 struct Card { let task: String; let pct: Int; let done: Int; let total: Int; let eta: String; let now: String; let items: [Item]; let at: Double; let source: String; let branch: String; var title = ""; var blurb = ""; var nextKind = ""; var nextLabel = ""; var nextPrompt = ""; var nextNote = ""; var nextStage = ""; var doingList: [(String, String, String)] = []; var questions: [Question] = []; var chat = ""; var doingPct: [Int] = [] }
 struct Question { let id: String; let text: String; let status: String; var options: [String] = []; var answer = ""; var item = ""; var askedAt = 0.0 }
 func parseQuestions(_ v: Any?) -> [Question] {
@@ -271,7 +271,7 @@ func loadSnapshot(fast: Bool = false) -> Snapshot {
         if let wd = o["watchdog"] as? [String: Any], let wts = (wd["ts"] as? NSNumber)?.doubleValue, (wd["finished"] as? Bool) != true { wdBest = max(wdBest, wts) }
         for t in (o["tasks"] as? [[String: Any]]) ?? [] {
             let items = ((t["blocks"] as? [[String: Any]]) ?? []).map {
-                Item(id: str($0["id"]), text: str($0["text"]), status: str($0["status"]), why: str($0["why"]), evidence: str($0["evidence"]), stage: str($0["stage"]), stale: ($0["stale"] as? Bool) ?? false, about: str($0["about"]), from: str($0["from"]), cid: str($0["cid"]), na: ($0["na"] as? Bool) ?? false, locked: ($0["lockedNow"] as? Bool) ?? false, rechecking: ($0["rechecking"] as? Bool) ?? false, canvas: str($0["canvas"]), amends: str($0["amends"]), lane: str($0["lane"]))
+                Item(id: str($0["id"]), text: str($0["text"]), status: str($0["status"]), why: str($0["why"]), evidence: str($0["evidence"]), stage: str($0["stage"]), stale: ($0["stale"] as? Bool) ?? false, about: str($0["about"]), from: str($0["from"]), cid: str($0["cid"]), na: ($0["na"] as? Bool) ?? false, locked: ($0["lockedNow"] as? Bool) ?? false, rechecking: ($0["rechecking"] as? Bool) ?? false, canvas: str($0["canvas"]), amends: str($0["amends"]), lane: str($0["lane"]), rerun: str($0["rerun"]))
             }
             snap.cards.append(Card(task: str(t["task"]), pct: num(t["pct"]), done: num(t["done"]), total: num(t["total"]),
                                    eta: str(t["eta"]), now: str(t["now"]), items: items, at: at, source: src, branch: str(t["branch"]), title: str(t["title"]), blurb: str(t["summary"]),
@@ -1915,6 +1915,9 @@ final class WidgetView: NSView {
             ch += h1 + 8 + h2
             let hasLink: Bool = self.firstURL(it.canvas) != nil
             if canFinish || hasLink { ch += 8 + 32 }
+            // outdated or blocked steps get a Re-run button of their own (owner 29.11): a local proof goes through recheck, CI and deploy through cpd
+            let canRerun = (it.stale || it.status == "blocked") && !it.rerun.isEmpty
+            if canRerun { ch += 8 + 32 }
             ch += 16
             if draw {
                 surface(NSRect(x: pad, y: y, width: w - 2 * pad, height: ch), 16, 0.12, 0.05)
@@ -1973,6 +1976,26 @@ final class WidgetView: NSView {
                     // a finished design keeps its link button (owner 29.11): done items open the canvas too
                     let did = "dl:" + it.id
                     chip(copied == did ? sentMark() : "Copy design link", pad + 18, py + 8, filled: true, h: 32, true) { self.copyLink(dl, did) }
+                }
+                if canRerun {
+                    let ry = py + 8 + ((canFinish || hasLink) ? 40 : 0)
+                    let rtask = sc.task, rid = it.id
+                    var bx = pad + 18
+                    if it.rerun == "cpd" {
+                        // CI and deploy steps are proven only by a real cpd run: hand the owner's word over
+                        bx += chip(copied == "cpd:" + rid ? sentMark() : "Copy cpd", bx, ry, filled: true, h: 32, true) { self.sendToClaude("cpd", "cpd:" + rid) } + 8
+                    } else if it.rechecking {
+                        bx += chip("Re-checking\u{2026}", bx, ry, tint: ov(0.35), h: 32, true) + 8
+                    } else {
+                        bx += chip(copied == "rerun:" + rid ? sentMark() : "\u{21BB} Re-run", bx, ry, filled: true, h: 32, true) {
+                            self.queueSend("rerun", task: rtask, text: "", stage: "", item: rid)
+                            self.showToast("Re-run requested: " + rid)
+                        } + 8
+                    }
+                    // the same step as a prompt for Claude (owner 29.11: the button must also give a prompt to copy)
+                    let how: String = it.rerun == "cpd" ? "It is a CI/deploy step: it is proven only by a real cpd run, so prepare everything for cpd and tell the owner what is left." : "Run it again with wf recheck --only \(rid) --no-cache (or the real command), fix the cause if it fails."
+                    let pp: String = "\(rtask): \(rid) (\(it.text)) is \(it.status == "blocked" ? "blocked" : "outdated"). \(how) Prove it with wf done --evidence, keep wf statuses current, and do not stop until it is closed."
+                    chip(copied == "rp:" + rid ? sentMark() : "Copy prompt", bx, ry, h: 32, true) { self.sendToClaude(pp, "rp:" + rid) }
                 }
             }
             y += ch + 16

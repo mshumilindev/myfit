@@ -19,6 +19,7 @@ import { fileURLToPath } from 'node:url';
 import process from 'node:process';
 import { createHash } from 'node:crypto';
 import { isLockedNow, staleItems } from '../core/wf-core.mjs';
+import { LOCAL_PROOF } from './wf-recheck.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 // one cycle a minute (owner 29.11): cheap local checks only, nothing is fetched or woken when the state did not change
@@ -234,7 +235,8 @@ async function main() {
       if (
         state &&
         idle &&
-        staleItems(state).length &&
+        // only what recheck can really prove here: CI and deploy steps wait for cpd and must not keep it spinning
+        staleItems(state).some((i) => LOCAL_PROOF.has(i.id)) &&
         Date.now() - lastRecheck > RECHECK_EVERY_MS
       ) {
         lastRecheck = Date.now();

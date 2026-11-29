@@ -542,6 +542,25 @@ export function run(argv, { dir = defaultDir(), now = Date.now() } = {}) {
       try {
         withLock(dir, () => apply(dir, ev, { flags: {} }));
         applied += 1;
+        // Re-run pressed in the widget: prove that step again now, without the cache (detached, the inbox never waits)
+        if (ev.type === 'rerunreq') {
+          const root = process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
+          spawn(
+            process.execPath,
+            [
+              join(dirname(fileURLToPath(import.meta.url)), 'wf-recheck.mjs'),
+              '--only',
+              ev.item,
+              '--no-cache',
+            ],
+            {
+              cwd: root,
+              stdio: 'ignore',
+              detached: true,
+              env: { ...process.env, CLAUDE_PROJECT_DIR: root },
+            },
+          ).unref();
+        }
       } catch {
         /* a refused operation (item already started, etc.) is consumed by the next ingest through `applied` only if it ran */
       }

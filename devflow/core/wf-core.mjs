@@ -10,6 +10,7 @@ export const KINDS = ['ac', 'step', 'extra'];
 export const CHAT_RE = /^https:\/\/claude\.ai\/(code\/session_|chat\/)[A-Za-z0-9_-]{6,80}$/;
 export const NEEDS = ['design', 'cpd', 'access', 'legal', 'irreversible'];
 const EVENT_TYPES = [
+  'rerunreq',
   'start',
   'summary',
   'chat',
@@ -131,6 +132,7 @@ export function validateEvent(event) {
       'note',
       'reuse',
       'reopen',
+      'rerunreq',
       'na',
       'retext',
       'drop',
@@ -985,6 +987,11 @@ function reduceCore(state, event) {
         askedAt: event.ts,
       });
       return { ...next, questions: list };
+    }
+    case 'rerunreq': {
+      // the owner pressed Re-run on an outdated or blocked step: the journal keeps the request, wf inbox starts the re-proof
+      findItem(next, event.item);
+      return next;
     }
     case 'answer':
     case 'dismissq': {
