@@ -194,7 +194,7 @@ describe('development order is hard (owner 29.11)', () => {
       return wf;
     };
     let wf = mk();
-    wf('drop', 'D.1', '--force');
+    expect(wf('drop', 'D.1', '--force').code).not.toBe(0);
     expect(wf('doing', 'D.2').code).not.toBe(0);
     wf = mk();
     wf('reopen', 'D.1', '--reason', 'x');

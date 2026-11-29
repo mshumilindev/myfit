@@ -989,6 +989,14 @@ export function reduce(state, event) {
         throw new Error(
           `${item.id} is done with proof; it cannot be dropped (owner may pass --force for an abandoned idea)`,
         );
+      // the subject of an open live QA is not dropped either (it would orphan the QA and free the line)
+      if (
+        next.items.some((q) => isQaItem(q) && q.qaOf === item.id && q.status !== 'done') &&
+        !(typeof event.ownerWord === 'string' && event.ownerWord.trim().length >= 5)
+      )
+        throw new Error(
+          `${item.id}: its live QA is still open; drop needs --owner "<owner's words>"`,
+        );
       // an open QA item is never dropped to free the line: only with the owner's own words (verifier finding, owner 29.11)
       if (
         isQaItem(item) &&
