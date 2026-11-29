@@ -294,10 +294,19 @@ const STAGES = [
   'Deploy prod',
 ];
 
-/** Cluster of an item: explicit `cluster`; otherwise finished work folds into one row and open work stays visible. */
-function clusterOf(i, state) {
+/**
+ * Topic of an item (SPO-639 K.d): explicit `cluster`, else the feature of its category ("Development · Widget queue"),
+ * else the id root (qa.R.93 and dq.K.d belong to R and K). Only topics with 2+ items become a cluster chip.
+ */
+function topicOf(i) {
   if (i.cluster) return i.cluster;
-  return ['done', 'na'].includes(state) ? 'Finished' : 'Open now';
+  const feat = /^Development · (.+)$/.exec(i.stage ?? '')?.[1];
+  if (feat) return feat;
+  return (
+    String(i.id)
+      .replace(/^(qa|dq)\./, '')
+      .split('.')[0] || String(i.id)
+  );
 }
 
 /** The widget's square grid: one square per item, grouped by category, hover/focus shows what it is and why. */
@@ -337,10 +346,10 @@ function squareGrid(t) {
             .join('\n'),
           'aria-label': `${i.id} ${i.status}`,
         });
-      // concept (SPO-639 K.d): a stage is a list of cluster rows; a finished cluster is one line, an open one shows its squares
+      // concept (SPO-639 K.d): clusters live INSIDE the category's flow of squares, as compact chips next to single squares
       const groups = new Map();
       for (const i of its) {
-        const k = clusterOf(i, cls(i));
+        const k = topicOf(i);
         if (!groups.has(k)) groups.set(k, []);
         groups.get(k).push(i);
       }
@@ -354,34 +363,40 @@ function squareGrid(t) {
         na: 6,
         done: 7,
       };
-      const rows = [...groups.entries()].map(([name, list]) => {
+      const flow = [];
+      for (const [name, list] of groups) {
+        // a category with one topic needs no chip (its title already is the topic); a lone item stays a square
+        if (list.length < 2 || groups.size < 2) {
+          for (const i of list) flow.push(sq(i));
+          continue;
+        }
         const d = list.filter((i) => ['done', 'na'].includes(cls(i))).length;
         const worst = list
           .map((i) => (cls(i) === 'na' ? 'done' : cls(i)))
           .sort((a, b) => rank[a] - rank[b])[0];
         const open = d < list.length;
-        const bar = h(
-          'i',
-          { class: 'cl-bar' },
-          h('i', {
-            class: `cl-fill s-${worst}`,
-            style: `width:${Math.round((100 * d) / list.length)}%`,
-          }),
-        );
-        return h(
+        const chip = h(
           'div',
-          { class: `cl ${open ? 'cl-open' : 'cl-done'}` },
+          { class: `cl-chip s-${worst}${open ? ' is-open' : ''}`, tabindex: '0', role: 'button' },
           h(
             'div',
-            { class: 'cl-h' },
-            h('span', { class: `sq s-${worst}` }),
+            { class: 'cl-top' },
             h('span', { class: 'cl-n' }, name),
-            bar,
             h('span', { class: 't-m' }, `${d}/${list.length}`),
           ),
-          open ? h('div', { class: 'sq-row' }, list.map(sq)) : null,
+          h(
+            'i',
+            { class: 'cl-bar' },
+            h('i', {
+              class: `cl-fill s-${worst}`,
+              style: `width:${Math.round((100 * d) / list.length)}%`,
+            }),
+          ),
+          h('div', { class: 'cl-in sq-row' }, list.map(sq)),
         );
-      });
+        chip.addEventListener('click', () => chip.classList.toggle('is-open'));
+        flow.push(chip);
+      }
       return h(
         'div',
         { class: 'sq-cat' },
@@ -391,7 +406,7 @@ function squareGrid(t) {
           h('span', null, g),
           h('span', { class: 't-m' }, `${done}/${its.length}`),
         ),
-        h('div', { class: 'cl-list' }, rows),
+        h('div', { class: 'sq-row cl-flow' }, flow),
       );
     }),
   );

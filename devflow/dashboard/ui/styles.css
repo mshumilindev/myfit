@@ -1706,27 +1706,44 @@ body {
   }
 }
 
-/* cluster rows (SPO-639 K.d concept) */
-.cl-list {
+/* cluster chips inside a category's flow (SPO-639 K.d concept) */
+.cl-flow {
+  align-items: flex-start;
+}
+.cl-chip {
   display: grid;
+  gap: 4px;
+  width: 128px;
+  padding: 5px 7px;
+  border: 1px solid var(--line, #3a3a48);
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 11px;
+}
+.cl-chip.is-open {
+  flex: 1 1 100%;
+  width: auto;
+}
+.cl-top {
+  display: flex;
+  justify-content: space-between;
   gap: 6px;
 }
-.cl-h {
-  display: grid;
-  grid-template-columns: 12px minmax(0, 1fr) 90px 44px;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
+.cl-n {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.cl-open .sq-row {
-  margin: 6px 0 4px 20px;
+.cl-in {
+  display: none;
+  margin-top: 2px;
 }
-.cl-done {
-  opacity: 0.75;
+.cl-chip.is-open .cl-in {
+  display: flex;
 }
 .cl-bar {
   display: block;
-  height: 4px;
+  height: 3px;
   border-radius: 2px;
   background: var(--line, #3a3a48);
   overflow: hidden;
