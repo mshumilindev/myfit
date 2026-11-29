@@ -11,7 +11,13 @@ const CLI = join(__dirname, '..', 'devflow', 'bin', 'wf.mjs');
 function project() {
   const dir = mkdtempSync(join(tmpdir(), 'wf-e2e-'));
   mkdirSync(join(dir, '.claude', 'state'), { recursive: true });
-  const env = { ...process.env, CLAUDE_PROJECT_DIR: dir, VITEST: '', WF_NO_DAEMON: '1' };
+  const env = {
+    ...process.env,
+    CLAUDE_PROJECT_DIR: dir,
+    VITEST: '',
+    WF_NO_WATCHDOG: '1',
+    WF_PUBLISH: '0',
+  };
   const run = (...args: string[]) =>
     spawnSync(process.execPath, [CLI, ...args], { cwd: dir, env, encoding: 'utf8' });
   const state = (): any =>
