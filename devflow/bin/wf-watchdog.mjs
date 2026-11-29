@@ -38,6 +38,46 @@ export function openWork(state) {
   return open.length;
 }
 
+/**
+ * Start-of-life triage (owner 30.11): the first thing a fresh watchdog does is a short status analysis, so a restart
+ * never leaves the card pretending work is running. Pure: returns lines, empty when everything is in order.
+ */
+export function triage(state, now = Date.now()) {
+  if (!state?.task || !Array.isArray(state.items)) return [];
+  const out = [];
+  const doing = state.items.filter((i) => i.status === 'doing');
+  const min = (t) => Math.round((now - t) / 60000);
+  if (doing.length === 0 && openWork(state) > 0)
+    out.push('NOTHING DOING: open work exists, take the next item from `wf status` now');
+  if (doing.length > 1) out.push(`${doing.length} DOING: keep exactly one, close or park the rest`);
+  for (const i of doing) {
+    const at = i.noteAt ?? i.startedAt;
+    if (!at || min(at) >= STALE_CARD_MIN)
+      out.push(
+        `STALE DOING ${i.id}: no chat update for ${at ? min(at) + ' min' : 'ever'}, finish it (wf done) or refresh the note`,
+      );
+    else if (i.pct === undefined || i.pct === null)
+      out.push(`NO PROGRESS ${i.id}: report wf note --pct`);
+  }
+  const stale = staleItems(state);
+  const local = stale.filter((i) => LOCAL_PROOF.has(i.id));
+  if (local.length)
+    out.push(
+      `RE-VERIFY ${local.length}: wf recheck proves ${local
+        .map((i) => i.id)
+        .slice(0, 6)
+        .join(', ')}`,
+    );
+  const bad = state.items.filter(
+    (i) => i.status === 'blocked' && (!i.reason || i.needs === 'access'),
+  );
+  if (bad.length)
+    out.push(
+      `BLOCKED without reason or on access: ${bad.map((i) => i.id).join(', ')} (check, unblock)`,
+    );
+  return out;
+}
+
 /** Whether the watchdog should keep running: open work, or outdated steps a local command can still prove. */
 export function shouldRun(state) {
   return openWork(state) > 0 || (state?.task ? staleItems(state).length > 0 : false);
@@ -166,6 +206,14 @@ async function main() {
   // never die from one bad cycle (owner 29.11: the watchdog must work 24/7)
   process.on('uncaughtException', (e) => logLine(dir, `uncaught: ${e?.stack ?? e}`));
   process.on('unhandledRejection', (e) => logLine(dir, `unhandled: ${e}`));
+  try {
+    const st = JSON.parse(readFileSync(join(dir, 'wf.json'), 'utf8'));
+    const lines = triage(st);
+    writeFileSync(join(dir, 'triage.txt'), lines.join('\n') + '\n');
+    logLine(dir, `start triage: ${lines.length ? lines.join(' | ') : 'in order'}`);
+  } catch {
+    /* best-effort */
+  }
   let lastRecheck = 0;
   let lastBeatPublish = 0;
   let recheckChild = null;

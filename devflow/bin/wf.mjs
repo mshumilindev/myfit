@@ -42,7 +42,7 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { uptime as osUptime } from 'node:os';
-import { ensureWatchdog, isAlive } from './wf-watchdog.mjs';
+import { ensureWatchdog, isAlive, triage } from './wf-watchdog.mjs';
 import {
   labelOf,
   mergeHost,
@@ -894,6 +894,14 @@ if (process.argv[1] && basename(process.argv[1]) === 'wf.mjs') {
   if (bnote) console.log(bnote);
   if (code === 0) publishInBackground(process.argv[2]);
   (code === 0 ? console.log : console.error)(out);
+  if (code === 0 && (argv[0] === 'status' || argv[0] === undefined)) {
+    try {
+      const st = JSON.parse(readFileSync(join(defaultDir(), 'wf.json'), 'utf8'));
+      for (const l of triage(st)) console.log(`triage:      ${l}`);
+    } catch {
+      /* best-effort */
+    }
+  }
   // a fresh container kills the daemon, the Monitor and any in-session timers: say so, the chat must re-arm them
   if (code === 0 && (argv[0] === 'status' || argv[0] === undefined) && osUptime() < 900)
     console.log(
