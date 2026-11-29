@@ -1818,7 +1818,8 @@ final class WidgetView: NSView {
             }
             y += nh + 16
         }
-        for (cidx, nc) in (c.doingList.count > 1 ? [] : cardsToDraw).enumerated() {
+        let singleCards: [(String, String, String, String, String)] = c.doingList.count > 1 ? [] : cardsToDraw
+        for (cidx, nc) in singleCards.enumerated() {
             let nkey = "next:" + c.task + ":\(cidx)"
             var nlabel = "Copy prompt"
             if nc.0 == "cpd" { nlabel = copied == nkey ? sentMark() : "Run cpd" } else if copied == nkey { nlabel = sentMark() }
