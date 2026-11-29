@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 118
+// devflow-widget-rev: 119
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 118
+let widgetRev = 119
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -775,7 +775,7 @@ final class WidgetView: NSView {
     var cur: Card? { snap.cards.isEmpty ? nil : snap.cards[min(cardIdx, snap.cards.count - 1)] }
     var selected: (String, String)? = nil   // task id, item id
     /// 0...1, a slow breathing cycle: the item in progress pulses so "something is running" is visible at a glance.
-    var pulse: CGFloat { CGFloat(0.5 + 0.5 * sin(Date().timeIntervalSinceReferenceDate * 2 * Double.pi / 2.4)) }
+    var pulse: CGFloat { if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { return 0.5 }; return CGFloat(0.5 + 0.5 * sin(Date().timeIntervalSinceReferenceDate * 2 * Double.pi / 2.4)) }
     var hasDoing: Bool { snap.cards.contains { $0.items.contains { $0.status == "doing" || $0.rechecking } } }
     var toast = ""
     var progress: CGFloat = -1
@@ -1871,8 +1871,8 @@ final class WidgetView: NSView {
                         // almost transparent wash: blue while working, red when the cluster holds blocked or skipped items
                         if bad { color("blocked").withAlphaComponent(live ? 0.06 + 0.12 * pulse : 0.10).setFill(); box.fill() }
                         else if live { color("doing").withAlphaComponent(0.03 + 0.11 * pulse).setFill(); box.fill() }
-                        if bad { color("blocked").withAlphaComponent(live ? 0.5 + 0.5 * pulse : 1).setStroke(); box.lineWidth = live ? 1.5 : 1 }
-                        else if live { color("doing").withAlphaComponent(0.5 + 0.5 * pulse).setStroke(); box.lineWidth = 1.5 }
+                        if bad { color("blocked").withAlphaComponent(live ? 0.5 + 0.5 * pulse : 1).setStroke(); box.lineWidth = 1 }
+                        else if live { color("doing").withAlphaComponent(0.5 + 0.5 * pulse).setStroke(); box.lineWidth = 1 }
                         else { ink().withAlphaComponent(0.2).setStroke(); box.lineWidth = 1 }
                         box.stroke()
                         NSGraphicsContext.saveGraphicsState()
@@ -2820,7 +2820,7 @@ final class App: NSObject {
             let loadingNow = self.view.loadingNow
             if loadingNow || self.wasLoading { self.place() }
             self.wasLoading = loadingNow
-            if (self.view.hasDoing || !loadFirstDone || !loadFailed.isEmpty) && self.panel.isVisible { self.view.needsDisplay = true }
+            if (self.view.hasDoing && (!NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || self.pulseTick % 25 == 0) || !loadFirstDone || !loadFailed.isEmpty) && self.panel.isVisible { self.view.needsDisplay = true }
         }
     }
 
