@@ -2928,7 +2928,7 @@ final class App: NSObject {
             // only the animated squares are repainted (R.142); a full repaint stays for the loading plaque, the start-up and a view that has not drawn yet
             if !self.view.animRects.isEmpty && loadFirstDone && loadFailed.isEmpty && !loadingNow {
                 for r in self.view.animRects { self.view.setNeedsDisplay(r) }
-            } else if !loadFirstDone || !loadFailed.isEmpty {
+            } else if !loadFirstDone || !loadFailed.isEmpty || loadingNow {
                 self.view.needsDisplay = true
             }
         }
