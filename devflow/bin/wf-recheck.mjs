@@ -11,7 +11,7 @@
  *  - steps close in-process (no process per step), and the result is published once at the end.
  * Steps that only a pushed commit can prove (CI, deploys, CI-only gates) are never closed here: they wait for cpd.
  * Historic facts (an earlier CI run, a review document) are carried over with a stated reason, never re-run.
- * Usage: node devflow/bin/wf-recheck.mjs [--only gate.1,gate.2] [--full] [--no-cache]
+ * Usage: node devflow/bin/wf-recheck.mjs [--only gate.1,gate.2] [--full] [--cached]
  */
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -223,7 +223,8 @@ async function recheckRun(argv) {
   const argOnly = argv.indexOf('--only');
   const only = argOnly > 0 ? String(argv[argOnly + 1]).split(',') : null;
   const forceFull = argv.includes('--full');
-  const noCache = argv.includes('--no-cache');
+  // owner 29.11: an outdated step is closed only by a real run on the current code; the cache closes it only on explicit --cached
+  const noCache = !argv.includes('--cached');
   const started = Date.now();
   const state = JSON.parse(readFileSync(join(STATE_DIR, 'wf.json'), 'utf8'));
   const stale = new Set(staleItems(state).map((i) => i.id));
@@ -313,7 +314,7 @@ async function recheckRun(argv) {
     let scope = '';
     if (g.incremental && !forceFull && prev?.manifest) {
       const plan = vitestPlan(changedPaths(prev.manifest, manifest), g.cmd);
-      if (plan.cmd === null) {
+      if (plan.cmd === null && !noCache) {
         cache[g.key] = { hash, at: stamp, line: prev.line, manifest };
         close(
           ids,
@@ -322,9 +323,10 @@ async function recheckRun(argv) {
         for (const id of ids) log(`${id}: PASS (${plan.scope})`);
         return;
       }
-      cmd = plan.cmd;
+      // plan.cmd === null means nothing test-relevant changed; without --cached that is still no proof, so run the full command
+      cmd = plan.cmd ?? g.cmd;
       scope = plan.scope;
-      if (plan.scanning) {
+      if (plan.scanning && plan.cmd !== null) {
         const guards = Object.keys(manifest).filter(
           (f) => /^tests\/[^/]+\.test\.[jt]sx?$/.test(f) && SCANNING_TEST_RE.test(f),
         );
