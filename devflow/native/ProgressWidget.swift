@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 152
+// devflow-widget-rev: 154
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 152
+let widgetRev = 154
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -1761,7 +1761,22 @@ final class WidgetView: NSView {
                     g.move(to: NSPoint(x: tile.midX + 1.5, y: tile.midY - 4.5)); g.line(to: NSPoint(x: tile.midX + 6, y: tile.midY)); g.line(to: NSPoint(x: tile.midX + 1.5, y: tile.midY + 4.5))
                 }
                 g.stroke()
-                caps((nc.0 == "doing" ? "IN PROGRESS" : "NEXT STEP") + (nc.4.isEmpty ? "" : " \u{00B7} " + nc.4) + (c.runTotal > 1 ? " \u{00B7} \(c.runDone)/\(c.runTotal)" : ""), ix + 38, y + 14 + 8, 10.5, 0.1, 1, true, c: kc)
+                // owner 29.11: a long header wraps to a second line (head + count, then the category) instead of running off the card
+                let headA = (nc.0 == "doing" ? "IN PROGRESS" : "NEXT STEP") + (c.runTotal > 1 ? " \u{00B7} \(c.runDone)/\(c.runTotal)" : "")
+                let catA = nc.4
+                let capsW = tw - 38
+                let oneLine = headA + (catA.isEmpty ? "" : " \u{00B7} " + catA)
+                if catA.isEmpty || caps(oneLine, 0, 0, 10.5, 0.1, 1, false) <= capsW {
+                    if draw { caps(oneLine, ix + 38, y + 14 + 8, 10.5, 0.1, 1, true, c: kc) }
+                } else {
+                    var cut = catA
+                    while cut.count > 1 && caps(cut + "\u{2026}", 0, 0, 10.5, 0.1, 1, false) > capsW { cut.removeLast() }
+                    if cut != catA { cut += "\u{2026}" }
+                    if draw {
+                        caps(headA, ix + 38, y + 14 + 2, 10.5, 0.1, 1, true, c: kc)
+                        caps(cut, ix + 38, y + 14 + 16, 10.5, 0.1, 0.8, true, c: kc)
+                    }
+                }
                 var ty = y + 14 + 28 + 10
                 if titleLine != nc.1 { cutTips.append((NSRect(x: ix, y: ty, width: tw, height: th), nc.1)) }
                 _ = wrapped(titleLine, ix, ty, tw, 14, 1, true, bold: true)
@@ -2620,7 +2635,10 @@ final class WidgetView: NSView {
         return y + 16
     }
 
+    /// time of the last scroll: animation ticks stay quiet while the owner scrolls, so the shimmer never competes with scrolling (R.147)
+    var lastScrollAt = Date.distantPast
     override func scrollWheel(with event: NSEvent) {
+        lastScrollAt = Date()
         let maxScroll = max(0, contentHeight - bounds.height)
         scrollY = min(max(0, scrollY - event.scrollingDeltaY), maxScroll)
         needsDisplay = true
@@ -2949,6 +2967,7 @@ final class App: NSObject {
             if loadingNow || self.wasLoading { self.place() }
             self.wasLoading = loadingNow
             guard self.panel.isVisible else { return }
+            if Date().timeIntervalSince(self.view.lastScrollAt) < 0.3 { return }
             // only the animated squares are repainted (R.142); a full repaint stays for the loading plaque, the start-up and a view that has not drawn yet
             if !self.view.animRects.isEmpty && loadFirstDone && loadFailed.isEmpty && !loadingNow {
                 for r in self.view.animRects { self.view.setNeedsDisplay(r) }
