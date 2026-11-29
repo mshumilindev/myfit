@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   MIN_ITEMS,
+  mergeSmall,
   shouldCluster,
   squarify,
   squareSize,
@@ -43,5 +44,15 @@ describe('treemap clusters (owner 29.11)', () => {
     const big = squareSize(140, 270, 150).size;
     expect(small).toBeGreaterThan(big);
     expect(big).toBeGreaterThanOrEqual(3);
+  });
+  it('folds topics below 4 items into one Other tile and keeps every item', () => {
+    const m = mergeSmall(groups(50, 9, 3, 1, 2));
+    expect([...m.keys()]).toEqual(['t0', 't1', 'Other']);
+    expect(m.get('Other')).toHaveLength(6);
+    const total = [...m.values()].reduce((s: number, l: number[]) => s + l.length, 0);
+    expect(total).toBe(65);
+  });
+  it('adds no Other tile when every topic is big enough', () => {
+    expect([...mergeSmall(groups(8, 5)).keys()]).toEqual(['t0', 't1']);
   });
 });
