@@ -1980,17 +1980,22 @@ final class WidgetView: NSView {
                 if canRerun {
                     let ry = py + 8 + ((canFinish || hasLink) ? 40 : 0)
                     let rtask = sc.task, rid = it.id
+                    var bx = pad + 18
                     if it.rerun == "cpd" {
                         // CI and deploy steps are proven only by a real cpd run: hand the owner's word over
-                        chip(copied == "cpd:" + rid ? sentMark() : "Copy cpd", pad + 18, ry, filled: true, h: 32, true) { self.sendToClaude("cpd", "cpd:" + rid) }
+                        bx += chip(copied == "cpd:" + rid ? sentMark() : "Copy cpd", bx, ry, filled: true, h: 32, true) { self.sendToClaude("cpd", "cpd:" + rid) } + 8
                     } else if it.rechecking {
-                        chip("Re-checking\u{2026}", pad + 18, ry, tint: ov(0.35), h: 32, true)
+                        bx += chip("Re-checking\u{2026}", bx, ry, tint: ov(0.35), h: 32, true) + 8
                     } else {
-                        chip(copied == "rerun:" + rid ? sentMark() : "\u{21BB} Re-run", pad + 18, ry, filled: true, h: 32, true) {
+                        bx += chip(copied == "rerun:" + rid ? sentMark() : "\u{21BB} Re-run", bx, ry, filled: true, h: 32, true) {
                             self.queueSend("rerun", task: rtask, text: "", stage: "", item: rid)
                             self.showToast("Re-run requested: " + rid)
-                        }
+                        } + 8
                     }
+                    // the same step as a prompt for Claude (owner 29.11: the button must also give a prompt to copy)
+                    let how: String = it.rerun == "cpd" ? "It is a CI/deploy step: it is proven only by a real cpd run, so prepare everything for cpd and tell the owner what is left." : "Run it again with wf recheck --only \(rid) --no-cache (or the real command), fix the cause if it fails."
+                    let pp: String = "\(rtask): \(rid) (\(it.text)) is \(it.status == "blocked" ? "blocked" : "outdated"). \(how) Prove it with wf done --evidence, keep wf statuses current, and do not stop until it is closed."
+                    chip(copied == "rp:" + rid ? sentMark() : "Copy prompt", bx, ry, h: 32, true) { self.sendToClaude(pp, "rp:" + rid) }
                 }
             }
             y += ch + 16
