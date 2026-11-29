@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- untyped ESM wf state */
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -55,5 +55,21 @@ describe('watchdog liveness (owner 29.11: 24/7, never silently dead)', () => {
     expect(isAlive(dir)).toBe(false);
     writeFileSync(heartbeatFile(dir), JSON.stringify({ pid: process.pid, ts: Date.now() }));
     expect(isAlive(dir)).toBe(true);
+  });
+});
+
+describe('bud items get no QA square (owner 29.11)', () => {
+  it('does not create a live-QA item for an item whose text is a bud', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'wf-bud-'));
+    const wf = (...a: string[]) => run(a, { dir });
+    wf('start', 'T-9', 't', '--no-branch');
+    wf('add', 'B.1', '--kind', 'extra', '--text', 'bud: continuous self-improvement');
+    wf('add', 'B.2', '--kind', 'extra', '--text', 'a normal development step');
+    wf('qa-sync');
+    const ids = JSON.parse(readFileSync(join(dir, 'wf.json'), 'utf8')).items.map(
+      (i: { id: string }) => i.id,
+    );
+    expect(ids).toContain('qa.B.2');
+    expect(ids).not.toContain('qa.B.1');
   });
 });

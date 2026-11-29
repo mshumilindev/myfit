@@ -326,8 +326,14 @@ export const isQaItem = (i) => typeof i.qaOf === 'string';
 /** A Design QA square whose design is not finished yet: visible at once, but it holds nothing back. */
 const waitingDesignQa = (items, i) =>
   i.qaKind === 'design' && items.find((d) => d.id === i.qaOf)?.status !== 'done';
+// a bud (a deferred idea the owner files with "bud:" or talks about as a bud) is never QA'd: nothing is built for it yet (owner 29.11)
+const isBudText = (i) => /\bbud\b/i.test(String(i.text ?? ''));
 const devEligible = (i) =>
-  !i.locked && !i.optional && !isQaItem(i) && stageBaseOf(guessStage(i)) === 'Development';
+  !i.locked &&
+  !i.optional &&
+  !isQaItem(i) &&
+  !isBudText(i) &&
+  stageBaseOf(guessStage(i)) === 'Development';
 const designEligible = (i) =>
   !i.locked && !i.optional && !isQaItem(i) && stageBaseOf(guessStage(i)) === 'Design';
 /** Every development item gets its Development QA square, every design item its Design QA square, the moment it exists (owner 29.11). */
