@@ -1032,3 +1032,15 @@ describe('design gate: no canvas work outside a wf Design item in progress (owne
     expect(designGate({ ...call, input: { file_path: '/x/page.html' } }).block).toBe(false);
   });
 });
+
+describe('skipping a development item drops its never-run QA square (owner 29.11)', () => {
+  it('removes qa.<id> of a skipped item, keeps QA of others', () => {
+    let s = withItems();
+    s = reduce(s, { type: 'qapolicy', ts: T, since: 0 });
+    const had = s.items.filter((i: { qaOf?: string }) => i.qaOf === 'b').length;
+    expect(had).toBe(1);
+    s = reduce(s, { type: 'skip', ts: T, item: 'b', reason: 'merged into c' });
+    expect(s.items.some((i: { qaOf?: string }) => i.qaOf === 'b')).toBe(false);
+    expect(s.items.some((i: { qaOf?: string }) => i.qaOf === 'c')).toBe(true);
+  });
+});

@@ -979,6 +979,11 @@ function reduceCore(state, event) {
       if (event.na === true) item.na = true;
       else delete item.na;
       delete item.needs;
+      // its live-QA square never ran and never will: it goes with the skipped item (owner 29.11: QA either exists and is proven, or does not exist)
+      if (!isQaItem(item))
+        next.items = next.items.filter(
+          (q) => !(isQaItem(q) && q.qaOf === item.id && q.status === 'todo' && !q.note),
+        );
       return next;
     }
     case 'reopen': {
@@ -1157,8 +1162,9 @@ function reduceCore(state, event) {
             isQaItem(q) &&
             q.status === 'todo' &&
             !q.note &&
-            subject(q)?.status === 'done' &&
-            (subject(q).doneAt ?? event.ts) < cut
+            // a QA of a skipped item must not exist (owner 29.11: never skipped QA, so none for work that never ran)
+            (subject(q)?.status === 'skipped' ||
+              (subject(q)?.status === 'done' && (subject(q).doneAt ?? event.ts) < cut))
           ),
       );
       next.lastDropped = before - next.items.length;
