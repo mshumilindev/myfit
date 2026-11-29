@@ -2954,7 +2954,7 @@ final class WidgetView: NSView {
 
     /// Layout guard (owner 00:35): texts that overlap each other are listed in ~/.devflow/shots/overlap.txt on every frame of a self-shot ("0 overlaps" = clean).
     func writeOverlapReport() {
-        var hits: [String] = []
+        var found: [String] = []
         let t = frameText
         for i in 0..<t.count {
             for j in (i + 1)..<max(i + 1, t.count) {
@@ -2962,10 +2962,10 @@ final class WidgetView: NSView {
                 let ix = a.0.intersection(b.0)
                 if ix.isNull || ix.width < 3 || ix.height < 4 { continue }
                 if a.0 == b.0 && a.1 == b.1 { continue }
-                hits.append("\(a.1.prefix(40)) <> \(b.1.prefix(40)) @ y=\(Int(ix.minY))")
+                found.append("\(a.1.prefix(40)) <> \(b.1.prefix(40)) @ y=\(Int(ix.minY))")
             }
         }
-        let body = "\(hits.count) overlaps\n" + hits.prefix(40).joined(separator: "\n") + "\n"
+        let body = "\(found.count) overlaps\n" + found.prefix(40).joined(separator: "\n") + "\n"
         let path = NSHomeDirectory() + "/.devflow/shots/overlap.txt"
         if (try? String(contentsOfFile: path, encoding: .utf8)) != body { try? body.write(toFile: path, atomically: true, encoding: .utf8) }
     }
