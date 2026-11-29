@@ -805,6 +805,10 @@ function reduceCore(state, event) {
       if (!(isQaItem(item) || /^dev-qa\.\d$/i.test(item.id)))
         throw new Error(`${item.id}: qa cycles apply to Development QA items only`);
       if (item.status === 'done') throw new Error(`${item.id}: already closed`);
+      if (item.status !== 'doing')
+        throw new Error(
+          `${item.id}: start it first (wf doing ${item.id}); cycles run on the QA item in progress`,
+        );
       const verdict = String(event.verdict ?? '').toUpperCase();
       if (!['PASS', 'FAIL'].includes(verdict))
         throw new Error('qa-cycle needs --verdict PASS or FAIL');
