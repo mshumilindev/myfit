@@ -1,14 +1,14 @@
 import Cocoa
 
-// devflow-widget-rev: 139
+// devflow-widget-rev: 140
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 139
+let widgetRev = 140
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
 }
 
-struct Item { let id: String; let text: String; let status: String; let why: String; let evidence: String; let stage: String; let stale: Bool; var about = ""; var from = ""; var cid = ""; var na = false; var locked = false; var rechecking = false; var canvas = ""; var amends = ""; var lane = ""; var rerun = "" }
+struct Item { let id: String; let text: String; let status: String; let why: String; let evidence: String; let stage: String; let stale: Bool; var about = ""; var from = ""; var cid = ""; var na = false; var locked = false; var rechecking = false; var canvas = ""; var amends = ""; var lane = ""; var rerun = ""; var reverify = false }
 struct Card { let task: String; let pct: Int; let done: Int; let total: Int; let eta: String; let now: String; let items: [Item]; let at: Double; let source: String; let branch: String; var title = ""; var blurb = ""; var nextKind = ""; var nextLabel = ""; var nextPrompt = ""; var nextNote = ""; var nextStage = ""; var doingList: [(String, String, String)] = []; var questions: [Question] = []; var chat = ""; var doingPct: [Int] = [] }
 struct Question { let id: String; let text: String; let status: String; var options: [String] = []; var answer = ""; var item = ""; var askedAt = 0.0 }
 func parseQuestions(_ v: Any?) -> [Question] {
@@ -271,7 +271,7 @@ func loadSnapshot(fast: Bool = false) -> Snapshot {
         if let wd = o["watchdog"] as? [String: Any], let wts = (wd["ts"] as? NSNumber)?.doubleValue, (wd["finished"] as? Bool) != true { wdBest = max(wdBest, wts) }
         for t in (o["tasks"] as? [[String: Any]]) ?? [] {
             let items = ((t["blocks"] as? [[String: Any]]) ?? []).map {
-                Item(id: str($0["id"]), text: str($0["text"]), status: str($0["status"]), why: str($0["why"]), evidence: str($0["evidence"]), stage: str($0["stage"]), stale: ($0["stale"] as? Bool) ?? false, about: str($0["about"]), from: str($0["from"]), cid: str($0["cid"]), na: ($0["na"] as? Bool) ?? false, locked: ($0["lockedNow"] as? Bool) ?? false, rechecking: ($0["rechecking"] as? Bool) ?? false, canvas: str($0["canvas"]), amends: str($0["amends"]), lane: str($0["lane"]), rerun: str($0["rerun"]))
+                Item(id: str($0["id"]), text: str($0["text"]), status: str($0["status"]), why: str($0["why"]), evidence: str($0["evidence"]), stage: str($0["stage"]), stale: ($0["stale"] as? Bool) ?? false, about: str($0["about"]), from: str($0["from"]), cid: str($0["cid"]), na: ($0["na"] as? Bool) ?? false, locked: ($0["lockedNow"] as? Bool) ?? false, rechecking: ($0["rechecking"] as? Bool) ?? false, canvas: str($0["canvas"]), amends: str($0["amends"]), lane: str($0["lane"]), rerun: str($0["rerun"]), reverify: ($0["reverify"] as? Bool) ?? false)
             }
             snap.cards.append(Card(task: str(t["task"]), pct: num(t["pct"]), done: num(t["done"]), total: num(t["total"]),
                                    eta: str(t["eta"]), now: str(t["now"]), items: items, at: at, source: src, branch: str(t["branch"]), title: str(t["title"]), blurb: str(t["summary"]),
@@ -652,9 +652,9 @@ func statusName(_ s: String) -> String {
     }
 }
 /// Display key of an item: a skipped step that is not needed for the task is its own status, "na".
-func statusKey(_ i: Item) -> String { i.status == "skipped" && i.na ? "na" : i.stale ? "rerun" : i.status }
-func colorOf(_ i: Item) -> NSColor { i.status == "skipped" && i.na ? color("na") : i.stale ? NSColor(srgbRed: 0.50, green: 0.64, blue: 0.56, alpha: 0.75) : color(i.status) }
-func statusLabel(_ i: Item) -> String { i.rechecking ? "Re-checking now" : i.locked ? "Locked" : i.status == "skipped" && i.na ? "Not needed" : i.stale ? (i.status == "done" ? "Done \u{00B7} outdated" : "Outdated \u{00B7} waits for cpd") : statusName(i.status) }
+func statusKey(_ i: Item) -> String { i.reverify ? "reverify" : i.status == "skipped" && i.na ? "na" : i.stale ? "rerun" : i.status }
+func colorOf(_ i: Item) -> NSColor { i.reverify ? NSColor(srgbRed: 0.10, green: 0.66, blue: 0.72, alpha: 1) : i.status == "skipped" && i.na ? color("na") : i.stale ? NSColor(srgbRed: 0.50, green: 0.64, blue: 0.56, alpha: 0.75) : color(i.status) }
+func statusLabel(_ i: Item) -> String { i.reverify ? "Re-verifying" : i.rechecking ? "Re-checking now" : i.locked ? "Locked" : i.status == "skipped" && i.na ? "Not needed" : i.stale ? (i.status == "done" ? "Done \u{00B7} outdated" : "Outdated \u{00B7} waits for cpd") : statusName(i.status) }
 
 func explain(_ i: Item) -> String {
     if i.stage == "Later" && !i.lane.isEmpty { return "Category: " + i.lane + ". " + explainBase(i) }
