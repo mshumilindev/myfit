@@ -16,6 +16,7 @@ import {
   stageBaseOf,
   guessStage,
   isLockedNow,
+  nextItem,
 } from '../core/wf-core.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -168,7 +169,19 @@ const NEEDS_CPD = new Set(['CI', 'Deploy test', 'Deploy prod']);
  * Work first (anything open before CI/Deploy), then `cpd` (the owner's word), then owner-blocked steps, then wrap-up.
  * @param {string} task @param {any[]} items @param {Set<string>} stale
  */
-export function nextStepOf(task, items, stale) {
+/** The step wf itself would start next (same rules as `wf status`), or null when nothing is open. */
+function pickNext(task, allItems) {
+  try {
+    const qaPerItem = allItems.some((i) => i.qaOf);
+    return (
+      nextItem({ task: { id: task }, items: allItems, parked: [], stall: 0, qaPerItem }) ?? null
+    );
+  } catch {
+    return null;
+  }
+}
+
+export function nextStepOf(task, items, stale, pick = null) {
   // what is being done right now wins over what comes next, with its live description
   const cur = items.find((i) => i.status === 'doing');
   if (cur) {
@@ -180,6 +193,17 @@ export function nextStepOf(task, items, stale) {
       label: clipDots(`${cur.id} ${cur.text ?? ''}`, 120),
       note: clip(cur.note ?? '', 160),
       prompt: `${task}: step ${cur.id} (${clip(cur.text, 120)}) is in progress${cur.note ? `: ${clip(cur.note, 160)}` : ''}. Continue it, prove it with wf done ${cur.id} --evidence "<command|file|link>", then take the next open step. Do not stop or ask for confirmation.`,
+    };
+  }
+  // the card shows exactly what wf itself would start (technical debt first, new designs last): the same pick as `wf status`
+  if (pick && !NEEDS_CPD.has(stageBaseOf(stageOf(pick)))) {
+    const st = stageOf(pick);
+    return {
+      kind: 'work',
+      stage: clip(st, 40),
+      id: clip(pick.id, 20),
+      label: clip(`${st}: ${pick.id} ${pick.text ?? ''}`, 200),
+      prompt: `${task}: do the next step now. Stage ${st}, step ${pick.id}: ${clip(pick.text, 160)}. Do it, prove it with wf done ${pick.id} --evidence "<command|file|link>", then take the next open step. Do not stop or ask for confirmation; skip anything blocked on cpd and name it at the end.`,
     };
   }
   const open = (i) =>
@@ -281,6 +305,7 @@ export function summarize(
       task,
       items.filter((i) => !waiting.has(i.id)),
       stale,
+      pickNext(task, allItems),
     ),
     // every step in progress gets its own card with its live note
     doingCards: items

@@ -310,12 +310,8 @@ export function blockingStage(items, item) {
         !isHidden(i) &&
         !i.locked &&
         !waitingDesignQa(items, i) &&
-        // technical debt first (owner 29.11): a design not yet started never holds back development work
-        !(
-          stageBaseOf(st) === 'Design' &&
-          stageBaseOf(mine) === 'Development' &&
-          i.status === 'todo'
-        ) &&
+        // technical debt first (owner 29.11): a design not yet started never holds back any later work (development, its QA)
+        !(stageBaseOf(st) === 'Design' && stageBaseOf(mine) !== 'Design' && i.status === 'todo') &&
         i.id !== item.id,
     );
     if (open.length) return { stage: st, ids: open.map((i) => i.id) };
@@ -999,7 +995,9 @@ function gateOrder(state, item, event) {
         isOpen(i) &&
         !isHidden(i) &&
         !i.locked &&
-        !waitingDesignQa(state.items, i),
+        !waitingDesignQa(state.items, i) &&
+        // an unstarted new design never holds back QA of finished development (technical debt first)
+        !(stageBaseOf(stageNameOf(i)) === 'Design' && i.status === 'todo'),
     );
     if (open.length)
       throw new Error(

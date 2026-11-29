@@ -239,3 +239,38 @@ describe('canvas link in the item description', () => {
     expect(t.startsWith('Canvas: Dev Console boards 3-5. ')).toBe(true);
   });
 });
+
+describe('widget next step follows wf order', () => {
+  it('names development QA, not a new design, while tech debt is open', async () => {
+    const { nextStepOf } = await import('../devflow/bin/wf-snapshot.mjs');
+    const items: any[] = [
+      { id: 'K.d', text: 'k', kind: 'step', status: 'todo', stage: 'Design' },
+      {
+        id: 'qa.R.1',
+        text: 'q',
+        kind: 'step',
+        status: 'todo',
+        stage: 'Development QA',
+        qaOf: 'R.1',
+      },
+    ];
+    const next: any = nextStepOf('T', items, new Set(), items[1]);
+    expect(next.id).toBe('qa.R.1');
+  });
+});
+
+describe('an unstarted design never holds back Development QA', () => {
+  it('doing works on a QA item while a new design is still todo', () => {
+    const s: any = {
+      task: { id: 'T', title: 't', ts: 1 },
+      items: [
+        { id: 'K.d', text: 'k', kind: 'step', status: 'todo', stage: 'Design' },
+        { id: 'dev-qa.3', text: 'q', kind: 'step', status: 'todo', stage: 'Development QA' },
+      ],
+      stall: 0,
+      parked: [],
+    };
+    const r: any = reduce(s, { type: 'doing', ts: 5, item: 'dev-qa.3' } as never);
+    expect(r.items.find((i: any) => i.id === 'dev-qa.3').status).toBe('doing');
+  });
+});
