@@ -423,6 +423,13 @@ export function nextItem(state) {
     const q = qaOpenFor(state).find((x) => x.status === 'todo');
     if (q) return q;
   }
+  // a re-verification the owner asked for never waits behind new work (it used to hang for hours): it is next right after
+  // what is in progress, development first, then its QA, then Design QA (owner 29.11)
+  const rvRank = (i) => (isQaItem(i) ? 1 : stageBaseOf(guessStage(i)) === 'Design QA' ? 2 : 0);
+  const rvFirst = state.items
+    .filter((i) => i.status === 'done' && i.reverify === true)
+    .sort((a, b) => rvRank(a) - rvRank(b))[0];
+  if (rvFirst) return rvFirst;
   // a blocker probe (a hard or possibly blocking place) runs before anything else: if it blocks, `wf block` says so at once
   const probe = state.items.find(
     (i) => i.probe && i.status === 'todo' && !isHidden(i) && !isLockedNow(state.items, i),
@@ -1335,6 +1342,12 @@ export function renderStatus(state) {
       .map(
         (i) =>
           `! ${i.id}: прогрес кроку не звітовано, смужка в віджеті порожня: wf note ${i.id} "<що робиться>" --pct <0-100>`,
+      ),
+    ...state.items
+      .filter((i) => i.status === 'done' && i.reverify === true)
+      .map(
+        (i) =>
+          `! ${i.id}: re-verifying ${Math.max(0, Math.round((Date.now() - (i.reverifyAt ?? Date.now())) / 60000))} min: this is next, prove it now (wf done ${i.id} --evidence …)`,
       ),
     `наступне:    ${nextItem(state)?.id ?? '—'}`,
     ...(state.items.some((i) => i.from === 'owner' && i.status === 'todo')

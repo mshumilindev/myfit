@@ -1604,7 +1604,11 @@ export function reverifyCard(t) {
     h(
       'p',
       { class: 't-m' },
-      'Development, live QA and Design QA are proven again, one after the other.',
+      `Development, live QA and Design QA are proven again, one after the other${
+        items.some((i) => typeof i.reverifyAt === 'number')
+          ? ` \u00b7 waiting ${Math.max(0, Math.round((Date.now() - Math.min(...items.filter((i) => typeof i.reverifyAt === 'number').map((i) => i.reverifyAt))) / 60000))} min`
+          : ''
+      }.`,
     ),
   );
   c.classList.add('rv');

@@ -400,7 +400,12 @@ export function summarize(
         : {}),
       // a step waiting for the owner's cpd is outdated too: it is run again by cpd (owner 29.11)
       stale: stale.has(i.id) || (i.status === 'blocked' && i.needs === 'cpd'),
-      ...(i.status === 'done' && i.reverify === true ? { reverify: true } : {}),
+      ...(i.status === 'done' && i.reverify === true
+        ? {
+            reverify: true,
+            ...(typeof i.reverifyAt === 'number' ? { reverifyAt: i.reverifyAt } : {}),
+          }
+        : {}),
       // what the Re-run button does: a local command can prove it again (recheck), or only a real cpd run can
       ...(stale.has(i.id) || i.status === 'blocked'
         ? { rerun: LOCAL_PROOF.has(i.id) ? 'recheck' : 'cpd' }

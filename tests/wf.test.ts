@@ -650,6 +650,23 @@ describe('reverify flags a finished dev item, its live QA and Design QA at once 
   });
 });
 
+describe('re-verification never waits behind new work (owner 29.11)', () => {
+  it('nextItem returns the re-verifying step even while other development is still open', async () => {
+    // @ts-expect-error plain mjs module
+    const { reduce, nextItem, renderStatus } = await import('../devflow/core/wf-core.mjs');
+    let st = { task: null, items: [], stall: 0 };
+    const ev = (e: object) => (st = reduce(st, { ts: 1000, ...e }));
+    ev({ type: 'start', task: 'T-1', title: 't' });
+    ev({ type: 'add', item: 'A.1', kind: 'step', text: 'old work', stage: 'Development · Old' });
+    ev({ type: 'add', item: 'A.2', kind: 'step', text: 'new work', stage: 'Development · New' });
+    ev({ type: 'doing', item: 'A.1' });
+    ev({ type: 'done', item: 'A.1', evidence: 'proof one' });
+    ev({ type: 'reverify', item: 'A.1' });
+    expect(nextItem(st)?.id).toBe('A.1');
+    expect(renderStatus(st)).toMatch(/A\.1: re-verifying \d+ min/);
+  });
+});
+
 describe('run progress counts the owner run and names what is up next (owner 29.11)', () => {
   it('counts open owner requests plus those finished in the last hour, skips QA, locked and old ones', async () => {
     // @ts-expect-error plain mjs module
