@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 142
+// devflow-widget-rev: 143
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 142
+let widgetRev = 143
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -1807,6 +1807,29 @@ final class WidgetView: NSView {
             text("\(gd)/\(its.count)", 0, y, 11.5, true, full ? 1 : 0.55, draw, right: w - pad, c: full ? tcolor("done") : nil)
             y += 20
             if its.isEmpty { text("not planned yet", pad, y - 2, 10, false, 0.4, draw); y += sq + 14; continue }
+            if g != "Later" {
+                // category progress bar (owner 29.11): done share in green, then in progress (blue) and re-verifying (teal) as segments
+                if draw {
+                    let bw = w - 2 * pad
+                    let track = NSRect(x: pad, y: y - 2, width: bw, height: 4)
+                    ov(darkTheme ? 0.10 : 0.12).setFill()
+                    NSBezierPath(roundedRect: track, xRadius: 2, yRadius: 2).fill()
+                    let n = CGFloat(its.count)
+                    var sx = pad
+                    let segs: [(Int, NSColor)] = [
+                        (gd, color("done")),
+                        (its.filter { $0.reverify }.count, colorOf(Item(id: "", text: "", status: "done", why: "", evidence: "", stage: "", stale: false, reverify: true))),
+                        (its.filter { $0.status == "doing" }.count, color("doing")),
+                    ]
+                    for sg in segs where sg.0 > 0 {
+                        let sw = bw * CGFloat(sg.0) / n
+                        sg.1.setFill()
+                        NSBezierPath(roundedRect: NSRect(x: sx, y: y - 2, width: max(4, sw), height: 4), xRadius: 2, yRadius: 2).fill()
+                        sx += sw
+                    }
+                }
+                y += 8
+            }
             let avail = w - 2 * pad
             let cols = max(1, Int(floor((avail + gap) / (sq + gap))))
             let gx: CGFloat = gap  // Main board: fixed 4 pt gap, left aligned (flex-wrap)
