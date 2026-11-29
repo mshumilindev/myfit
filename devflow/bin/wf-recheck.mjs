@@ -28,8 +28,8 @@ const HEAP = { ...process.env, NODE_OPTIONS: '--max-old-space-size=6000' };
 const SRC = ['*.ts', '*.tsx', '*.js', '*.mjs', '*.cjs', '*.json'];
 const TOOLING = ['package.json', 'package-lock.json', 'tsconfig*.json', '*.config.*'];
 
-const ESLINT_CACHE = '.claude/state/.eslintcache';
-const PRETTIER_CACHE = '.claude/state/.prettiercache';
+const ESLINT_CACHE = join('.claude', 'state', '.eslintcache');
+const PRETTIER_CACHE = join('.claude', 'state', '.prettiercache');
 
 /** Test ids one full vitest run proves (each is "the suite passes" for its own stage). */
 const TEST_IDS = ['A.1', 'W13', 'W25', 'tests.1', 'W2', 'W3', 'W10', 'D', 'gate.4', 'gate.10'];

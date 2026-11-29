@@ -562,3 +562,18 @@ describe('wf recheck only re-proves what a local command can prove', () => {
     expect(inc.scanning).toBe(true);
   });
 });
+
+describe('watchdog stays while work is open and stops when every category is closed', () => {
+  it('counts open work, ignoring locked, optional, blocked and finished items', async () => {
+    // @ts-expect-error plain mjs module
+    const { openWork, shouldRun } = await import('../devflow/bin/wf-watchdog.mjs');
+    const mk = (items: object[]) => ({ task: { id: 'T' }, items });
+    const done = { id: 'a', status: 'done', stage: 'Tests', evidence: 'x', doneAt: 1 };
+    expect(openWork(mk([done, { id: 'b', status: 'doing' }]))).toBe(1);
+    expect(openWork(mk([done, { id: 'c', status: 'todo', optional: true }]))).toBe(0);
+    expect(openWork(mk([done, { id: 'd', status: 'blocked', needs: 'cpd' }]))).toBe(0);
+    expect(shouldRun(mk([{ id: 'b', status: 'todo' }]))).toBe(true);
+    expect(shouldRun(mk([done]))).toBe(false);
+    expect(shouldRun(null)).toBe(false);
+  });
+});

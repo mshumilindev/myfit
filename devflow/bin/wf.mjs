@@ -39,6 +39,7 @@ import {
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ensureWatchdog, isAlive } from './wf-watchdog.mjs';
 import {
   labelOf,
   mergeHost,
@@ -704,10 +705,15 @@ if (process.argv[1] && basename(process.argv[1]) === 'wf.mjs') {
   if (filed.length)
     console.log(`wf: filed ${filed.length} new owner message(s): ${filed.join(', ')}`);
   const { code, out } = run(argv);
+  if (code === 0 && argv[0] !== 'help') ensureWatchdog(defaultDir(), ROOT);
   if (code === 0 && ['start', 'also'].includes(argv[0])) seedPipeline();
   const bnote = code === 0 ? branchStep(argv) : '';
   if (bnote) console.log(bnote);
   if (code === 0) publishInBackground(process.argv[2]);
   (code === 0 ? console.log : console.error)(out);
+  if (code === 0 && (argv[0] === 'status' || argv[0] === undefined))
+    console.log(
+      `watchdog:    ${isAlive(defaultDir()) ? 'alive' : 'not running (starts with the next wf command while work is open)'}`,
+    );
   process.exit(code);
 }

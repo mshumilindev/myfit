@@ -1,0 +1,129 @@
+#!/usr/bin/env node
+/**
+ * Watchdog: the always-on guard of the wf state. It starts with every new task (and is revived by any wf command while
+ * work is open) and does not stop until every category of the task is closed, whatever else is typed in the chat.
+ * Every cycle it files the owner's widget queue (inbox), re-proves outdated steps (wf recheck, never two at once) and
+ * publishes what changed. It keeps a heartbeat in the state directory so the widget and `wf status` can see it live.
+ */
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import process from 'node:process';
+import { isLockedNow, staleItems } from '../core/wf-core.mjs';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const CYCLE_MS = 20_000;
+const RECHECK_EVERY_MS = 180_000;
+
+/** Open work the watchdog stays for: items still to do or in progress (locked and optional ones do not count). */
+export function openWork(state) {
+  if (!state?.task || !Array.isArray(state.items)) return 0;
+  const open = state.items.filter(
+    (i) =>
+      (i.status === 'todo' && !i.optional && !isLockedNow(state.items, i)) || i.status === 'doing',
+  );
+  return open.length;
+}
+
+/** Whether the watchdog should keep running: open work, or outdated steps a local command can still prove. */
+export function shouldRun(state) {
+  return openWork(state) > 0 || (state?.task ? staleItems(state).length > 0 : false);
+}
+
+export function heartbeatFile(dir) {
+  return join(dir, 'watchdog.json');
+}
+
+export function isAlive(dir) {
+  try {
+    const { pid } = JSON.parse(readFileSync(heartbeatFile(dir), 'utf8'));
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Starts the watchdog detached unless one is alive already or there is nothing to watch. Never throws. */
+export function ensureWatchdog(dir, root = process.cwd()) {
+  try {
+    if (process.env.WF_STATE_DIR || process.env.VITEST || process.env.WF_NO_WATCHDOG) return false;
+    if (isAlive(dir)) return false;
+    const state = JSON.parse(readFileSync(join(dir, 'wf.json'), 'utf8'));
+    if (!shouldRun(state)) return false;
+    const p = spawn(process.execPath, [join(HERE, 'wf-watchdog.mjs')], {
+      cwd: root,
+      detached: true,
+      stdio: 'ignore',
+      env: { ...process.env, CLAUDE_PROJECT_DIR: root },
+    });
+    p.unref();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function writeBeat(dir, extra) {
+  const tmp = `${heartbeatFile(dir)}.${process.pid}.tmp`;
+  writeFileSync(tmp, JSON.stringify({ pid: process.pid, ts: Date.now(), ...extra }));
+  renameSync(tmp, heartbeatFile(dir));
+}
+
+async function main() {
+  const root = process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
+  const dir = join(root, '.claude', 'state');
+  if (isAlive(dir)) return;
+  writeBeat(dir, { open: 0, stale: 0 });
+  let lastRecheck = 0;
+  let recheckChild = null;
+  for (;;) {
+    let state = null;
+    try {
+      state = JSON.parse(readFileSync(join(dir, 'wf.json'), 'utf8'));
+    } catch {
+      /* a half-written state is read again next cycle */
+    }
+    if (state && !shouldRun(state)) break;
+    let applied = 0;
+    try {
+      const r = spawnSync(process.execPath, [join(HERE, 'wf.mjs'), 'inbox'], {
+        cwd: root,
+        encoding: 'utf8',
+        env: { ...process.env, CLAUDE_PROJECT_DIR: root },
+      });
+      applied = Number(/(\d+) applied/.exec(r.stdout ?? '')?.[1] ?? 0);
+    } catch {
+      /* best-effort */
+    }
+    if (applied)
+      spawn(process.execPath, [join(HERE, 'wf-publish.mjs')], {
+        cwd: root,
+        stdio: 'ignore',
+      }).unref();
+    const idle = !recheckChild || recheckChild.exitCode !== null;
+    if (state && idle && staleItems(state).length && Date.now() - lastRecheck > RECHECK_EVERY_MS) {
+      lastRecheck = Date.now();
+      recheckChild = spawn(process.execPath, [join(HERE, 'wf-recheck.mjs')], {
+        cwd: root,
+        stdio: 'ignore',
+        env: { ...process.env, CLAUDE_PROJECT_DIR: root },
+      });
+    }
+    writeBeat(dir, { open: openWork(state), stale: state ? staleItems(state).length : 0 });
+    await new Promise((r) => setTimeout(r, CYCLE_MS));
+  }
+  try {
+    writeFileSync(heartbeatFile(dir), JSON.stringify({ pid: 0, ts: Date.now(), finished: true }));
+  } catch {
+    /* best-effort */
+  }
+}
+
+if (
+  process.argv[1] &&
+  existsSync(process.argv[1]) &&
+  fileURLToPath(import.meta.url) === process.argv[1]
+)
+  await main();
