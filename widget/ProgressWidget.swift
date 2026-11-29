@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 136
+// devflow-widget-rev: 137
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 136
+let widgetRev = 137
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -718,6 +718,12 @@ final class WidgetView: NSView {
     var hits: [Hit] = []
     var squares: [(NSRect, Item)] = []
     var hover: Item? = nil
+    /// Text cut with an ellipsis registers its full form here while drawing; hovering it shows the whole text (owner 29.11).
+    var cutTips: [(NSRect, String)] = []
+    var cutHover: (NSRect, String)? = nil
+    /// A tapped square asks the next draw to scroll its details card into view (owner 29.11).
+    var pendingScroll = false
+    var detailRect: NSRect = .zero
     var hCache: [String: CGFloat] = [:]
     var hoverRect = NSRect.zero
     var hoverHit = NSRect.zero
@@ -849,6 +855,13 @@ final class WidgetView: NSView {
             if text(String(s.prefix(mid)) + "\u{2026}", 0, 0, size, bold, 1, false) <= maxW { lo = mid } else { hi = mid - 1 }
         }
         return String(s.prefix(lo)) + "\u{2026}"
+    }
+    /// Draws one line cut to maxW and remembers the full text for a hover tooltip when it had to be cut.
+    @discardableResult
+    func cutText(_ s: String, _ x: CGFloat, _ y: CGFloat, _ size: CGFloat, _ bold: Bool, _ alpha: CGFloat, _ maxW: CGFloat, c: NSColor? = nil) -> CGFloat {
+        let f = fit(s, size, bold, maxW)
+        if f != s { cutTips.append((NSRect(x: x, y: y - 2, width: maxW, height: size + 6), s)) }
+        return text(f, x, y, size, bold, alpha, true, c: c)
     }
     /// Card surface of the design: soft white gradient on the night panel, white card with a hairline on the day panel.
     func surface(_ r: NSRect, _ radius: CGFloat, _ a1: CGFloat, _ a2: CGFloat) {
@@ -1253,7 +1266,7 @@ final class WidgetView: NSView {
                 NSBezierPath(rect: NSRect(x: pad + 20, y: ry, width: w - 2 * pad - 36, height: 1)).fill()
                 color("todo").setFill()
                 NSBezierPath(roundedRect: NSRect(x: pad + 20, y: ry + 15, width: 10, height: 10), xRadius: 3, yRadius: 3).fill()
-                text(fit(it.text, 12.5, true, tw), pad + 38, ry + 6, 12.5, true, 1, true)
+                cutText(it.text, pad + 38, ry + 6, 12.5, true, 1, tw)
                 text(fit(it.id + " \u{00B7} " + it.stage, 10.5, false, tw), pad + 38, ry + 22, 10.5, false, 0.5, true)
                 text("queued", 0, ry + 13, 10, true, 1, true, right: w - pad - 16, c: nextCap())
                 let id = it.id
@@ -1720,9 +1733,10 @@ final class WidgetView: NSView {
                 g.stroke()
                 caps((nc.0 == "doing" ? "IN PROGRESS" : "NEXT STEP") + (nc.4.isEmpty ? "" : " \u{00B7} " + nc.4), ix + 38, y + 14 + 8, 10.5, 0.1, 1, true, c: kc)
                 var ty = y + 14 + 28 + 10
+                if titleLine != nc.1 { cutTips.append((NSRect(x: ix, y: ty, width: tw, height: th), nc.1)) }
                 _ = wrapped(titleLine, ix, ty, tw, 14, 1, true, bold: true)
                 ty += th
-                if tn > 0 { ty += 4; _ = wrapped(noteLine, ix, ty, tw, 12, 0.7, true); ty += tn }
+                if tn > 0 { ty += 4; if noteLine != nc.2 { cutTips.append((NSRect(x: ix, y: ty, width: tw, height: tn), nc.2)) }; _ = wrapped(noteLine, ix, ty, tw, 12, 0.7, true); ty += tn }
                 if nc.0 == "doing" {
                     let track = NSRect(x: ix, y: ty + 8, width: tw, height: 4)
                     NSColor.white.withAlphaComponent(darkTheme ? 0.14 : 0.10).setFill()
@@ -1884,7 +1898,7 @@ final class WidgetView: NSView {
                     }
                     squares.append((r.insetBy(dx: -1.5, dy: -1.5), it))
                     hits.append(Hit(rect: r.insetBy(dx: -1.5, dy: -1.5)) {
-                        if let cur = self.selected, cur.0 == c.task, cur.1 == it.id { self.selected = nil } else { self.selected = (c.task, it.id) }
+                        if let cur = self.selected, cur.0 == c.task, cur.1 == it.id { self.selected = nil } else { self.selected = (c.task, it.id); self.pendingScroll = true }
                         self.onChange()
                     })
                 }
@@ -1910,9 +1924,10 @@ final class WidgetView: NSView {
             let tw = w - 2 * pad - 36
             let h1 = wrapped(it.text, 0, 0, tw, 13, 1, false, bold: true)
             let h2 = wrapped(explain(it), 0, 0, tw, 12, 0.62, false, lh: 1.22)
+            let capH: CGFloat = 16
             let canFinish = it.status != "done"
             var ch: CGFloat = 16 + 24 + 8
-            ch += h1 + 8 + h2
+            ch += capH + h1 + 8 + capH + h2
             let hasLink: Bool = self.firstURL(it.canvas) != nil
             if canFinish || hasLink { ch += 8 + 32 }
             // outdated or blocked steps get a Re-run button of their own (owner 29.11): a local proof goes through recheck, CI and deploy through cpd
@@ -1925,9 +1940,15 @@ final class WidgetView: NSView {
                 NSBezierPath(roundedRect: NSRect(x: pad + 18, y: y + 16 + 7, width: 10, height: 10), xRadius: 3, yRadius: 3).fill()
                 text("\(it.id) \u{00B7} \(it.from == "owner" && it.status == "todo" ? "Queued from you" : statusLabel(it))", pad + 36, y + 16 + 4, 13, true, 1, true, c: tcolor(statusKey(it)))
                 chip("\u{2715}", 0, y + 16, h: 24, right: w - pad - 18, true) { self.selected = nil; self.onChange() }
+                detailRect = NSRect(x: pad, y: y, width: w - 2 * pad, height: ch)
                 var py = y + 16 + 24 + 8
+                // what the task was first, then what was done (owner 29.11)
+                _ = text("TASK", pad + 18, py, 9.5, true, 0.45, true)
+                py += capH
                 _ = wrapped(it.text, pad + 18, py, tw, 13, 1, true, bold: true)
                 py += h1 + 8
+                _ = text(it.status == "done" ? "WHAT WAS DONE" : "STATE", pad + 18, py, 9.5, true, 0.45, true)
+                py += capH
                 _ = wrapped(explain(it), pad + 18, py, tw, 12, 0.62, true, lh: 1.22)
                 py += h2
                 if it.from == "owner" && it.status == "todo" {
@@ -2143,7 +2164,7 @@ final class WidgetView: NSView {
                     let line = "\(it.id) \u{00B7} \(statusLabel(it))"
                     let lw = text(line, pad + 17, y + 8, 12, true, 1, true, c: tcolor(statusKey(it)))
                     let maxW = w - 2 * pad - 17 - lw - 8
-                    text(fit(it.text, 12, false, maxW), pad + 17 + lw + 8, y + 8, 12, false, 0.7, true)
+                    cutText(it.text, pad + 17 + lw + 8, y + 8, 12, false, 0.7, maxW)
                     if wh > 0 { _ = wrapped(why, pad + 17, y + 8 + 15 + 3, w - 2 * pad - 17, 11, 0.45, true, lh: 1.15) }
                 }
                 y += rowH
@@ -2500,7 +2521,16 @@ final class WidgetView: NSView {
         path.lineWidth = 1.5
         path.stroke()
         NSGraphicsContext.current?.cgContext.translateBy(x: 0, y: -scrollY)
+        cutTips = []
+        detailRect = .zero
         contentHeight = render(bounds.width, true)
+        if pendingScroll, detailRect != .zero {
+            pendingScroll = false
+            let top = detailRect.minY - 70
+            let bottom = detailRect.maxY + 16 - bounds.height
+            scrollY = min(max(0, min(top, max(bottom, 0))), max(0, contentHeight - bounds.height))
+            needsDisplay = true
+        }
         if composer { hover = nil; hoverRect = .zero; drawComposer() } else if let f = field, !f.isHidden { f.isHidden = true }
         if !toast.isEmpty && !collapsed {
             let bh = toastHeight(bounds.width - 28 + 28)
@@ -2511,7 +2541,9 @@ final class WidgetView: NSView {
             NSBezierPath(roundedRect: hoverHit, xRadius: 6, yRadius: 6).fill()
         }
         if let it = hover {
-            var why = explain(it); if why.count > 240 { why = String(why.prefix(240)) + "\u{2026}" }
+            // hover is the short version; the full text opens on click (owner 29.11)
+            var why = explain(it); if why.count > 90 { why = String(why.prefix(90)) + "\u{2026}" }
+            why += "  Click for details."
             let tw: CGFloat = 300
             let h1 = wrapped(it.text, 0, 0, tw - 32, 12.5, 0.95, false)
             let h2 = wrapped(why, 0, 0, tw - 32, 12, 0.62, false)
@@ -2528,6 +2560,17 @@ final class WidgetView: NSView {
             text("\(it.id) \u{00B7} \(statusLabel(it))", bx + 32, by + 14, 12.5, true, 1, true, c: colorOf(it).blended(withFraction: 0.3, of: NSColor.white) ?? colorOf(it))
             _ = wrapped(it.text, bx + 16, by + 38, tw - 32, 12.5, 0.95, true)
             _ = wrapped(why, bx + 16, by + 38 + h1 + 8, tw - 32, 12, 0.62, true)
+        } else if let ch = cutHover {
+            let tw: CGFloat = min(320, bounds.width - 16)
+            let hh = wrapped(ch.1, 0, 0, tw - 24, 12.5, 0.95, false) + 24
+            let bx = min(max(8, ch.0.midX - tw / 2), bounds.width - tw - 8)
+            var by = ch.0.maxY + 6
+            if by + hh > contentHeight + 4 && ch.0.minY - hh - 6 > 0 { by = ch.0.minY - hh - 6 }
+            let box = NSRect(x: bx, y: by, width: tw, height: hh)
+            tipBg().setFill()
+            let bp = NSBezierPath(roundedRect: box, xRadius: 12, yRadius: 12); bp.fill()
+            NSColor(srgbRed: 0.63, green: 0.51, blue: 0.94, alpha: 0.5).setStroke(); bp.lineWidth = 1; bp.stroke()
+            _ = wrapped(ch.1, bx + 12, by + 12, tw - 24, 12.5, 0.95, true)
         }
     }
 
@@ -2607,6 +2650,8 @@ final class WidgetView: NSView {
             if over == .zero { NSCursor.arrow.set() } else { NSCursor.pointingHand.set() }
             needsDisplay = true
         }
+        let cutFound = composer ? nil : cutTips.last { $0.0.contains(p) }
+        if cutFound?.1 != cutHover?.1 { cutHover = cutFound; needsDisplay = true }
         let found = composer ? nil : squares.first { $0.0.contains(p) }
         if found?.1.id != hover?.id || (found == nil) != (hover == nil) {
             hover = found?.1
@@ -2627,6 +2672,7 @@ final class WidgetView: NSView {
             if let f = self.window?.frame, f.contains(NSEvent.mouseLocation) { return }
             if self.hovering { self.hovering = false; self.onChange() }
         }
+        cutHover = nil
         if hover != nil || hoverHit != .zero { hover = nil; hoverHit = .zero; NSCursor.arrow.set(); needsDisplay = true }
     }
 }
