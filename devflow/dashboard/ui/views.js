@@ -752,7 +752,32 @@ export function queueCard(t) {
   );
 }
 
-function overview(t) {
+function weakCard(weak) {
+  if (!weak?.length) return null;
+  const open = weak.filter((w) => w.status === 'open').length;
+  return card(
+    'Weak spots',
+    `${open} open \u00b7 ${weak.length - open} fixed`,
+    h(
+      'div',
+      { class: 'tbl' },
+      weak
+        .slice()
+        .reverse()
+        .map((w) =>
+          h(
+            'div',
+            { class: 'row', style: 'grid-template-columns:60px 70px minmax(0,1fr)' },
+            h('span', { class: 'pill n' }, w.id),
+            h('span', { class: 't-m' }, w.status),
+            h('span', { class: 't-m' }, w.fix ? `${w.text} \u2192 ${w.fix}` : w.text),
+          ),
+        ),
+    ),
+  );
+}
+
+function overview(t, feed) {
   return [
     h(
       'div',
@@ -780,6 +805,7 @@ function overview(t) {
     ...(designLinks(t)
       ? [card('Design links', 'canvases of the design items', designLinks(t))]
       : []),
+    ...(weakCard(feed?.weak) ? [weakCard(feed.weak)] : []),
     card('Stages', 'from start to deploy, always shown', stageStrip(t)),
     card('Progress by section', `${t.plan.done}/${t.plan.total}`, chapters(t)),
     card(
@@ -1780,7 +1806,7 @@ export function alerts(feed) {
 export function taskView(t, tab, selectTab, snap, feed) {
   const body =
     tab === 'overview'
-      ? overview(t)
+      ? overview(t, feed)
       : tab === 'plan'
         ? plan(t)
         : tab === 'pauses'

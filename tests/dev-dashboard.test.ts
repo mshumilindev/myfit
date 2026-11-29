@@ -668,7 +668,7 @@ describe('widget feed for the dashboard (SPO-639 V.61)', () => {
       widgetFeed(() => {
         throw new Error('no ref');
       }),
-    ).toEqual({ branches: [], prompts: [], pipeline: [], insights: null, next: {} });
+    ).toEqual({ branches: [], prompts: [], pipeline: [], insights: null, weak: [], next: {} });
   });
 });
 

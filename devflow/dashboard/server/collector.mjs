@@ -379,7 +379,7 @@ export function publishedTasks(git) {
  * @param {(...a: string[]) => string} git
  */
 export function widgetFeed(git) {
-  const empty = { branches: [], prompts: [], pipeline: [], insights: null, next: {} };
+  const empty = { branches: [], prompts: [], pipeline: [], insights: null, weak: [], next: {} };
   const ref = `origin/${CONFIG.publish?.branch ?? 'wf-state'}`;
   const dir = CONFIG.publish?.dir ?? 'wf';
   try {
@@ -411,6 +411,7 @@ export function widgetFeed(git) {
       prompts: arr(best.prompts),
       pipeline: arr(best.pipeline),
       insights: best.insights && typeof best.insights === 'object' ? best.insights : null,
+      weak: arr(best.weak),
       next,
     };
   } catch {
