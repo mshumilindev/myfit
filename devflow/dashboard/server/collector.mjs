@@ -385,7 +385,6 @@ export function widgetFeed(git) {
     prompts: [],
     pipeline: [],
     insights: null,
-    watchdog: null,
     weak: [],
     next: {},
   };
