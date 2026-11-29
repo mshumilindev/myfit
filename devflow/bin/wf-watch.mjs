@@ -11,7 +11,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import process from 'node:process';
-import { fingerprint, isAlive, openWork } from './wf-watchdog.mjs';
+import { ensureWatchdog, fingerprint, isAlive, openWork } from './wf-watchdog.mjs';
 
 const MINUTE = 60_000;
 
@@ -50,6 +50,8 @@ async function main() {
     } catch {
       /* half-written: look again next minute */
     }
+    // the watcher is the second life of the daemon: dead watchdog with open work is revived at once, then reported
+    if (state && !isAlive(dir)) ensureWatchdog(dir, root);
     const { line, next } = signal(prev, Date.now(), { state, alive: isAlive(dir) });
     if (line) console.log(line);
     prev = next;

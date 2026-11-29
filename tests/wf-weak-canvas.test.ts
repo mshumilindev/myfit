@@ -39,3 +39,21 @@ describe('a design never closes without its canvas link', () => {
     expect(wf('block', 'D.1', '--needs', 'design', '--reason', 'owner approves').code).toBe(0);
   });
 });
+
+describe('watchdog liveness (owner 29.11: 24/7, never silently dead)', () => {
+  it('pid 0, a stale beat and a missing file are not alive; a fresh live pid is', async () => {
+    const { mkdtempSync, writeFileSync } = await import('node:fs');
+    const { isAlive, heartbeatFile } = await import('../devflow/bin/wf-watchdog.mjs');
+    const dir = mkdtempSync(join(tmpdir(), 'wfa-'));
+    expect(isAlive(dir)).toBe(false);
+    writeFileSync(heartbeatFile(dir), JSON.stringify({ pid: 0, ts: Date.now() }));
+    expect(isAlive(dir)).toBe(false);
+    writeFileSync(
+      heartbeatFile(dir),
+      JSON.stringify({ pid: process.pid, ts: Date.now() - 10 * 60_000 }),
+    );
+    expect(isAlive(dir)).toBe(false);
+    writeFileSync(heartbeatFile(dir), JSON.stringify({ pid: process.pid, ts: Date.now() }));
+    expect(isAlive(dir)).toBe(true);
+  });
+});

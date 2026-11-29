@@ -6,7 +6,14 @@
  * publishes what changed. It keeps a heartbeat in the state directory so the widget and `wf status` can see it live.
  */
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  existsSync,
+  readFileSync,
+  renameSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import process from 'node:process';
@@ -89,7 +96,10 @@ export function heartbeatFile(dir) {
 
 export function isAlive(dir) {
   try {
-    const { pid } = JSON.parse(readFileSync(heartbeatFile(dir), 'utf8'));
+    const { pid, ts } = JSON.parse(readFileSync(heartbeatFile(dir), 'utf8'));
+    // pid 0 (finished / handover) must never count: process.kill(0, 0) signals the own process group and succeeds.
+    // A live pid with a stale beat is a hung daemon: not alive either, so the next wf command or watcher revives it.
+    if (!Number.isInteger(pid) || pid <= 0 || Date.now() - Number(ts) > 4 * 60_000) return false;
     process.kill(pid, 0);
     return true;
   } catch {
@@ -123,11 +133,37 @@ function writeBeat(dir, extra) {
   renameSync(tmp, heartbeatFile(dir));
 }
 
+function logLine(dir, msg) {
+  try {
+    appendFileSync(join(dir, 'watchdog.log'), `${new Date().toISOString()} ${msg}\n`);
+  } catch {
+    /* best-effort */
+  }
+}
+
+/** Starts a fresh daemon from the current sources (used when the sources changed): no gap until the next wf command. */
+function respawn(root) {
+  try {
+    const p = spawn(process.execPath, [join(HERE, 'wf-watchdog.mjs')], {
+      cwd: root,
+      detached: true,
+      stdio: 'ignore',
+      env: { ...process.env, CLAUDE_PROJECT_DIR: root },
+    });
+    p.unref();
+  } catch {
+    /* the next wf command or the watcher revives it */
+  }
+}
+
 async function main() {
   const root = process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
   const dir = join(root, '.claude', 'state');
   if (isAlive(dir)) return;
   writeBeat(dir, { open: 0, stale: 0 });
+  // never die from one bad cycle (owner 29.11: the watchdog must work 24/7)
+  process.on('uncaughtException', (e) => logLine(dir, `uncaught: ${e?.stack ?? e}`));
+  process.on('unhandledRejection', (e) => logLine(dir, `unhandled: ${e}`));
   let lastRecheck = 0;
   let recheckChild = null;
   // the daemon runs the code it started with: when its own sources change it exits and the next wf command starts a fresh one
@@ -144,58 +180,72 @@ async function main() {
       .join(':');
   const bootStamp = stamp();
   for (;;) {
-    if (stamp() !== bootStamp) break;
-    let state = null;
+    if (stamp() !== bootStamp) {
+      // sources changed: hand over to a fresh daemon right now instead of waiting for a wf command
+      writeFileSync(heartbeatFile(dir), JSON.stringify({ pid: 0, ts: Date.now(), handover: true }));
+      respawn(root);
+      return;
+    }
     try {
-      state = JSON.parse(readFileSync(join(dir, 'wf.json'), 'utf8'));
-    } catch {
-      /* a half-written state is read again next cycle */
+      let state = null;
+      try {
+        state = JSON.parse(readFileSync(join(dir, 'wf.json'), 'utf8'));
+      } catch {
+        /* a half-written state is read again next cycle */
+      }
+      if (state && !shouldRun(state)) break;
+      let applied = 0;
+      try {
+        const r = spawnSync(process.execPath, [join(HERE, 'wf.mjs'), 'inbox'], {
+          cwd: root,
+          encoding: 'utf8',
+          env: { ...process.env, CLAUDE_PROJECT_DIR: root },
+        });
+        applied = Number(/(\d+) applied/.exec(r.stdout ?? '')?.[1] ?? 0);
+      } catch {
+        /* best-effort */
+      }
+      if (applied)
+        spawn(process.execPath, [join(HERE, 'wf-publish.mjs')], {
+          cwd: root,
+          stdio: 'ignore',
+        }).unref();
+      try {
+        const lines = readFileSync(join(dir, 'wf-events.jsonl'), 'utf8')
+          .split('\n')
+          .filter(Boolean)
+          .slice(-60);
+        const live = autoNoteText(state, lines, Date.now());
+        if (live)
+          spawnSync(
+            process.execPath,
+            [join(HERE, 'wf.mjs'), 'note', live.item, live.text, '--auto'],
+            {
+              cwd: root,
+              env: { ...process.env, CLAUDE_PROJECT_DIR: root },
+            },
+          );
+      } catch {
+        /* best-effort */
+      }
+      const idle = !recheckChild || recheckChild.exitCode !== null;
+      if (
+        state &&
+        idle &&
+        staleItems(state).length &&
+        Date.now() - lastRecheck > RECHECK_EVERY_MS
+      ) {
+        lastRecheck = Date.now();
+        recheckChild = spawn(process.execPath, [join(HERE, 'wf-recheck.mjs')], {
+          cwd: root,
+          stdio: 'ignore',
+          env: { ...process.env, CLAUDE_PROJECT_DIR: root },
+        });
+      }
+      writeBeat(dir, { open: openWork(state), stale: state ? staleItems(state).length : 0 });
+    } catch (e) {
+      logLine(dir, `cycle: ${e?.stack ?? e}`);
     }
-    if (state && !shouldRun(state)) break;
-    let applied = 0;
-    try {
-      const r = spawnSync(process.execPath, [join(HERE, 'wf.mjs'), 'inbox'], {
-        cwd: root,
-        encoding: 'utf8',
-        env: { ...process.env, CLAUDE_PROJECT_DIR: root },
-      });
-      applied = Number(/(\d+) applied/.exec(r.stdout ?? '')?.[1] ?? 0);
-    } catch {
-      /* best-effort */
-    }
-    if (applied)
-      spawn(process.execPath, [join(HERE, 'wf-publish.mjs')], {
-        cwd: root,
-        stdio: 'ignore',
-      }).unref();
-    try {
-      const lines = readFileSync(join(dir, 'wf-events.jsonl'), 'utf8')
-        .split('\n')
-        .filter(Boolean)
-        .slice(-60);
-      const live = autoNoteText(state, lines, Date.now());
-      if (live)
-        spawnSync(
-          process.execPath,
-          [join(HERE, 'wf.mjs'), 'note', live.item, live.text, '--auto'],
-          {
-            cwd: root,
-            env: { ...process.env, CLAUDE_PROJECT_DIR: root },
-          },
-        );
-    } catch {
-      /* best-effort */
-    }
-    const idle = !recheckChild || recheckChild.exitCode !== null;
-    if (state && idle && staleItems(state).length && Date.now() - lastRecheck > RECHECK_EVERY_MS) {
-      lastRecheck = Date.now();
-      recheckChild = spawn(process.execPath, [join(HERE, 'wf-recheck.mjs')], {
-        cwd: root,
-        stdio: 'ignore',
-        env: { ...process.env, CLAUDE_PROJECT_DIR: root },
-      });
-    }
-    writeBeat(dir, { open: openWork(state), stale: state ? staleItems(state).length : 0 });
     await new Promise((r) => setTimeout(r, CYCLE_MS));
   }
   try {
