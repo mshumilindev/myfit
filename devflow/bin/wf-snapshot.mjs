@@ -54,6 +54,26 @@ const parseJournal = (text) =>
 const quantile = (sorted, q) => sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))];
 
 /** Minutes per finished item from the gaps between consecutive `done` events in the last hour. */
+/** This run's owner queue: owner requests (not QA, not locked) that are open or were finished within the last hour. */
+export function runOf(items, now = Date.now()) {
+  const mine = items.filter(
+    (i) =>
+      (i.from === 'owner' || i.kind === 'extra') &&
+      !i.qaOf &&
+      !i.locked &&
+      !(i.status === 'skipped') &&
+      (i.status !== 'done' || (typeof i.doneAt === 'number' && now - i.doneAt < 3600_000)),
+  );
+  const open = mine.filter((i) => i.status !== 'done');
+  const done = mine.length - open.length;
+  const up = open.find((i) => i.status === 'todo');
+  return {
+    done,
+    total: mine.length,
+    up: up ? `${up.id} ${String(up.text ?? '').slice(0, 80)}`.trim() : '',
+  };
+}
+
 export function paceOf(events, now) {
   const stamps = events
     .filter((e) => e.type === 'done' && now - e.ts <= WINDOW_MS)
@@ -338,6 +358,8 @@ export function summarize(
       stale,
       pickNext(task, allItems),
     ),
+    // the owner's run (owner 29.11): his open requests plus those finished in the last hour, e.g. 2/4, and what is up next
+    run: runOf(items),
     // every step in progress gets its own card with its live note
     doingCards: items
       .filter((i) => i.status === 'doing')

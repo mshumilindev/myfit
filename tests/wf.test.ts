@@ -650,6 +650,32 @@ describe('reverify flags a finished dev item, its live QA and Design QA at once 
   });
 });
 
+describe('run progress counts the owner run and names what is up next (owner 29.11)', () => {
+  it('counts open owner requests plus those finished in the last hour, skips QA, locked and old ones', async () => {
+    // @ts-expect-error plain mjs module
+    const { runOf } = await import('../devflow/bin/wf-snapshot.mjs');
+    const now = 10_000_000;
+    const item = (id: string, over: object) => ({
+      id,
+      text: `t ${id}`,
+      kind: 'extra',
+      status: 'todo',
+      ...over,
+    });
+    const items = [
+      item('R.1', { status: 'done', doneAt: now - 60_000 }),
+      item('R.2', { status: 'done', doneAt: now - 2 * 3600_000 }),
+      item('R.3', { status: 'doing' }),
+      item('R.4', {}),
+      item('qa.R.4', { qaOf: 'R.4' }),
+      item('L.1', { locked: true }),
+      { id: 'A.1', text: 'plain step', kind: 'step', status: 'todo' },
+    ];
+    expect(runOf(items, now)).toEqual({ done: 1, total: 3, up: 'R.4 t R.4' });
+    expect(runOf([], now)).toEqual({ done: 0, total: 0, up: '' });
+  });
+});
+
 describe('wf recheck only re-proves what a local command can prove', () => {
   it('maps local gates and never CI or deploy steps', async () => {
     // @ts-expect-error plain mjs module
