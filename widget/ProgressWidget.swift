@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 166
+// devflow-widget-rev: 167
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 166
+let widgetRev = 167
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -1768,7 +1768,56 @@ final class WidgetView: NSView {
         let cardsToDraw: [(String, String, String, String, String)] = c.doingList.isEmpty
             ? (c.nextLabel.isEmpty ? [] : [(c.nextKind, c.nextLabel, c.nextNote, c.nextPrompt, c.nextStage)])
             : c.doingList.map { ("doing", $0.0, $0.1, "", $0.2) }
-        for (cidx, nc) in cardsToDraw.enumerated() {
+        // several steps in progress at once: ONE card, one row per parallel step (owner 00:20)
+        if c.doingList.count > 1 {
+            let kc = kindColor("doing")
+            let ix: CGFloat = pad + 16
+            let tw = w - 2 * pad - 32
+            var rows: [(String, String, Int)] = []
+            for (i, d) in c.doingList.enumerated() { rows.append((fit(d.0, 13, true, tw - 4), d.1.isEmpty ? "" : fit(d.1, 11.5, false, tw - 4), i < c.doingPct.count ? c.doingPct[i] : -1)) }
+            let rowH: (String, String, Int) -> CGFloat = { r in 18 + (r.1.isEmpty ? 0 : 16) + 14 + 12 }
+            var nh: CGFloat = 14 + 28 + 12
+            for r in rows { nh += rowH(r) }
+            nh += 2
+            if draw {
+                let r = NSRect(x: pad, y: y, width: w - 2 * pad, height: nh)
+                kc.withAlphaComponent(darkTheme ? 0.14 : 0.10).setFill()
+                NSBezierPath(roundedRect: r, xRadius: 16, yRadius: 16).fill()
+                kc.withAlphaComponent(0.45).setStroke()
+                let ip = NSBezierPath(roundedRect: r.insetBy(dx: 0.5, dy: 0.5), xRadius: 16, yRadius: 16)
+                ip.lineWidth = 1
+                ip.stroke()
+                let tile = NSRect(x: ix, y: y + 14, width: 28, height: 28)
+                kc.withAlphaComponent(0.20).setFill()
+                NSBezierPath(roundedRect: tile, xRadius: 8, yRadius: 8).fill()
+                kc.setStroke()
+                let g = NSBezierPath()
+                g.lineWidth = 1.6; g.lineCapStyle = .round; g.lineJoinStyle = .round
+                g.move(to: NSPoint(x: tile.midX - 3.5, y: tile.midY - 5)); g.line(to: NSPoint(x: tile.midX + 5, y: tile.midY)); g.line(to: NSPoint(x: tile.midX - 3.5, y: tile.midY + 5)); g.close()
+                g.stroke()
+                let head = "IN PROGRESS" + (c.runTotal > 1 ? " \u{00B7} \(c.runDone)/\(c.runTotal)" : "")
+                caps(head, ix + 38, y + 14 + 2, 10.5, 0.1, 1, true, c: kc)
+                caps("\(c.doingList.count) IN PARALLEL", ix + 38, y + 14 + 16, 10.5, 0.1, 0.8, true, c: kc)
+                var ry = y + 14 + 28 + 12
+                for (i, rw) in rows.enumerated() {
+                    if i > 0 { ov(0.10).setFill(); NSBezierPath(rect: NSRect(x: ix, y: ry - 7, width: tw, height: 1)).fill() }
+                    kc.setFill()
+                    NSBezierPath(ovalIn: NSRect(x: ix, y: ry + 5, width: 7, height: 7)).fill()
+                    _ = wrapped(rw.0, ix + 14, ry, tw - 18, 13, 1, true, bold: true)
+                    var by = ry + 18
+                    if !rw.1.isEmpty { _ = wrapped(rw.1, ix + 14, by, tw - 18, 11.5, 0.65, true); by += 16 }
+                    let bw = tw - 14 - 64
+                    let track = NSRect(x: ix + 14, y: by + 5, width: bw, height: 4)
+                    NSColor.white.withAlphaComponent(darkTheme ? 0.14 : 0.10).setFill()
+                    NSBezierPath(roundedRect: track, xRadius: 2, yRadius: 2).fill()
+                    if rw.2 > 0 { kc.setFill(); NSBezierPath(roundedRect: NSRect(x: track.minX, y: track.minY, width: max(4, bw * CGFloat(rw.2) / 100), height: 4), xRadius: 2, yRadius: 2).fill() }
+                    text(rw.2 >= 0 ? "\(rw.2)%" : "no progress", 0, by + 1, 10.5, false, 0.5, true, right: w - pad - 16)
+                    ry += rowH(rw)
+                }
+            }
+            y += nh + 16
+        }
+        for (cidx, nc) in (c.doingList.count > 1 ? [] : cardsToDraw).enumerated() {
             let nkey = "next:" + c.task + ":\(cidx)"
             var nlabel = "Copy prompt"
             if nc.0 == "cpd" { nlabel = copied == nkey ? sentMark() : "Run cpd" } else if copied == nkey { nlabel = sentMark() }
