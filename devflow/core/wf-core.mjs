@@ -27,6 +27,7 @@ const EVENT_TYPES = [
   'reopen',
   'na',
   'unstart',
+  'dropqa',
   'retext',
   'drop',
   'restage',
@@ -351,7 +352,8 @@ export const developmentOpen = (state) =>
       (i.status === 'todo' || i.status === 'doing') &&
       !i.optional &&
       !isLockedNow(state.items, i) &&
-      ['Development', 'Development QA'].includes(stageBaseOf(guessStage(i))),
+      !waitingDesignQa(state.items, i) &&
+      ['Development', 'Development QA', 'Design QA'].includes(stageBaseOf(guessStage(i))),
   );
 /** Open live QA of a finished development item: until it passes, no other development work may start. */
 export function qaOpenFor(state) {
@@ -832,6 +834,24 @@ export function reduce(state, event) {
           `${item.id} is done with proof; it cannot be dropped (owner may pass --force for an abandoned idea)`,
         );
       next.items = next.items.filter((i) => i !== item);
+      return next;
+    }
+    case 'dropqa': {
+      // smart clean-up of QA squares auto-created for work that was finished long ago (never for fresh work, never a QA in progress)
+      const cut = event.ts - Number(event.hours ?? 4) * 3600_000;
+      const subject = (q) => next.items.find((d) => d.id === q.qaOf);
+      const before = next.items.length;
+      next.items = next.items.filter(
+        (q) =>
+          !(
+            isQaItem(q) &&
+            q.status === 'todo' &&
+            !q.note &&
+            subject(q)?.status === 'done' &&
+            (subject(q).doneAt ?? event.ts) < cut
+          ),
+      );
+      next.lastDropped = before - next.items.length;
       return next;
     }
     case 'restage': {

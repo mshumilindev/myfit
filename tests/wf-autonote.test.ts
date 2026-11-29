@@ -56,3 +56,48 @@ describe('automatic live note', () => {
     expect(s.items[0].noteAt).toBe(9);
   });
 });
+
+describe('order: technical debt before new designs', () => {
+  const item = (id: string, stage: string, status: string, extra: object = {}) => ({
+    id,
+    text: id,
+    kind: 'step',
+    status,
+    stage,
+    ...extra,
+  });
+  it('dropqa removes only stale auto-created QA squares and keeps fresh ones', () => {
+    const now = 1_700_100_000_000;
+    const s: any = {
+      task: { id: 'T', title: 't', ts: 1 },
+      items: [
+        item('a', 'Development', 'done', { doneAt: now - 10 * 3600_000 }),
+        item('b', 'Development', 'done', { doneAt: now - 60_000 }),
+        item('qa.a', 'Development QA', 'todo', { qaOf: 'a' }),
+        item('qa.b', 'Development QA', 'todo', { qaOf: 'b' }),
+      ],
+      stall: 0,
+      parked: [],
+    };
+    const r: any = reduce(s, { type: 'dropqa', ts: now, hours: 4 } as never);
+    expect(r.items.map((i: any) => i.id)).toEqual(['a', 'b', 'qa.b']);
+  });
+  it('a new design is not offered or started while development, its QA or a finished design QA is open', async () => {
+    const { nextItem, reduce: red } = await import('../devflow/core/wf-core.mjs');
+    const s: any = {
+      task: { id: 'T', title: 't', ts: 1 },
+      items: [
+        item('K.d', 'Design', 'todo'),
+        item('R.1', 'Development', 'done', { doneAt: 1 }),
+        item('qa.R.1', 'Development QA', 'todo', { qaOf: 'R.1' }),
+      ],
+      stall: 0,
+      parked: [],
+      qaPerItem: true,
+    };
+    expect((nextItem(s) as any).id).toBe('qa.R.1');
+    expect(() => red(s, { type: 'doing', ts: 5, item: 'K.d' } as never)).toThrow(
+      /never starts while Development/,
+    );
+  });
+});
