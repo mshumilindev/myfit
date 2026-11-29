@@ -1847,17 +1847,17 @@ body {
 }
 .tm-tile.is-live {
   border-color: var(--tm-live);
-  animation: tm-live 2.4s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+  animation: tm-live 2.2s cubic-bezier(0.45, 0, 0.55, 1) infinite;
 }
 .tm-tile.is-live::after {
-  animation: tm-wash 2.4s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+  animation: tm-wash 2.2s cubic-bezier(0.45, 0, 0.55, 1) infinite;
 }
 .tm-tile.is-bad {
   border-color: var(--tm-block);
 }
 .tm-tile.is-bad::after {
   background: var(--tm-block);
-  opacity: 0.1;
+  opacity: 0.14;
 }
 .tm-tile.is-bad.is-live {
   animation-name: tm-live-bad;
@@ -1920,7 +1920,7 @@ body {
     box-shadow: 0 0 0 0 color-mix(in srgb, var(--tm-live) 0%, transparent);
   }
   50% {
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--tm-live) 55%, transparent);
+    box-shadow: 0 0 18px 2px color-mix(in srgb, var(--tm-live) 45%, transparent);
   }
 }
 @keyframes tm-live-bad {
@@ -1929,25 +1929,25 @@ body {
     box-shadow: 0 0 0 0 color-mix(in srgb, var(--tm-block) 0%, transparent);
   }
   50% {
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--tm-block) 55%, transparent);
+    box-shadow: 0 0 18px 2px color-mix(in srgb, var(--tm-block) 45%, transparent);
   }
 }
 @keyframes tm-wash {
   0%,
   100% {
-    opacity: 0.03;
+    opacity: 0.12;
   }
   50% {
-    opacity: 0.14;
+    opacity: 0.24;
   }
 }
 @keyframes tm-wash-bad {
   0%,
   100% {
-    opacity: 0.06;
+    opacity: 0.14;
   }
   50% {
-    opacity: 0.18;
+    opacity: 0.26;
   }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 119
+// devflow-widget-rev: 120
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 119
+let widgetRev = 120
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -775,7 +775,7 @@ final class WidgetView: NSView {
     var cur: Card? { snap.cards.isEmpty ? nil : snap.cards[min(cardIdx, snap.cards.count - 1)] }
     var selected: (String, String)? = nil   // task id, item id
     /// 0...1, a slow breathing cycle: the item in progress pulses so "something is running" is visible at a glance.
-    var pulse: CGFloat { if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { return 0.5 }; return CGFloat(0.5 + 0.5 * sin(Date().timeIntervalSinceReferenceDate * 2 * Double.pi / 2.4)) }
+    var pulse: CGFloat { if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { return 0.5 }; return CGFloat(0.5 + 0.5 * sin(Date().timeIntervalSinceReferenceDate * 2 * Double.pi / 2.2)) }
     var hasDoing: Bool { snap.cards.contains { $0.items.contains { $0.status == "doing" || $0.rechecking } } }
     var toast = ""
     var progress: CGFloat = -1
@@ -1869,8 +1869,8 @@ final class WidgetView: NSView {
                         (darkTheme ? NSColor.white : ink()).withAlphaComponent(0.05).setFill()
                         box.fill()
                         // almost transparent wash: blue while working, red when the cluster holds blocked or skipped items
-                        if bad { color("blocked").withAlphaComponent(live ? 0.06 + 0.12 * pulse : 0.10).setFill(); box.fill() }
-                        else if live { color("doing").withAlphaComponent(0.03 + 0.11 * pulse).setFill(); box.fill() }
+                        if bad { color("blocked").withAlphaComponent(live ? 0.14 + 0.12 * pulse : 0.14).setFill(); box.fill() }
+                        else if live { color("doing").withAlphaComponent(0.12 + 0.12 * pulse).setFill(); box.fill() }
                         if bad { color("blocked").withAlphaComponent(live ? 0.5 + 0.5 * pulse : 1).setStroke(); box.lineWidth = 1 }
                         else if live { color("doing").withAlphaComponent(0.5 + 0.5 * pulse).setStroke(); box.lineWidth = 1 }
                         else { ink().withAlphaComponent(0.2).setStroke(); box.lineWidth = 1 }
