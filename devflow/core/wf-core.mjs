@@ -533,7 +533,12 @@ export function reduce(state, event) {
     }
     case 'na': {
       const item = findItem(next, event.item);
-      assertFrom(item, ['skipped'], event.type);
+      assertFrom(item, ['skipped', 'todo', 'doing', 'blocked'], event.type);
+      if (item.status !== 'skipped') {
+        // not applicable straight from open work (owner 29.11): becomes skipped with the reason kept
+        item.status = 'skipped';
+        item.skipReason = String(event.reason ?? 'not applicable').slice(0, 200);
+      }
       item.na = true;
       return next;
     }

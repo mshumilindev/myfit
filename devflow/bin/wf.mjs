@@ -301,7 +301,12 @@ export function buildEvent(cmd, { positional, flags }, now = Date.now()) {
         ...(flags.na ? { na: true } : {}),
       };
     case 'na':
-      return { type: cmd, ts: now, item: first };
+      return {
+        type: cmd,
+        ts: now,
+        item: first,
+        ...(flags.reason ? { reason: String(flags.reason) } : {}),
+      };
     case 'heartbeat':
       return { type: 'heartbeat', ts: now };
     case 'watchdog':

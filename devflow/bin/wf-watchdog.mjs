@@ -39,6 +39,8 @@ export function shouldRun(state) {
  * progress current, whatever the chat does). It is built from the journal only, so it changes with activity, not with the clock.
  * Returns null when the chat's own note is fresh or the line would not change.
  */
+const STALE_CARD_MIN = 10;
+
 export function autoNoteText(state, journalLines, now) {
   const doing = (state?.items ?? []).filter((i) => i.status === 'doing');
   if (doing.length !== 1) return null;
@@ -56,10 +58,16 @@ export function autoNoteText(state, journalLines, now) {
   if (!last) return null;
   const hhmm = new Date(last.ts).toISOString().slice(11, 16);
   const base = String(it.note ?? '')
-    .replace(/^auto: last wf activity .*? UTC(?: \u00b7 |$)/, '')
+    .replace(
+      /^(?:STALE \d+m no chat update \u00b7 )?auto: last wf activity .*? UTC(?: \u00b7 |$)/,
+      '',
+    )
     .replace(/ \u00b7 auto: last wf activity .*? UTC$/, '')
     .trim();
-  const live = `auto: last wf activity ${last.type}${last.item ? ' ' + last.item : ''} at ${hhmm} UTC`;
+  // a card whose chat has not reported for STALE_CARD_MS says so itself, so a hanging card is never mistaken for live work
+  const idleMin = Math.round((now - (it.noteAt ?? it.startedAt ?? last.ts)) / 60000);
+  const stale = idleMin >= STALE_CARD_MIN ? `STALE ${idleMin}m no chat update \u00b7 ` : '';
+  const live = `${stale}auto: last wf activity ${last.type}${last.item ? ' ' + last.item : ''} at ${hhmm} UTC`;
   // the live part goes first: the card cuts the line at its end, and the freshest fact must be what the owner sees
   const text = base ? `${live} \u00b7 ${base}` : live;
   const clipped = text.length > 160 ? text.slice(0, 159) + '\u2026' : text;
