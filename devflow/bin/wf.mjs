@@ -232,6 +232,7 @@ export function buildEvent(cmd, { positional, flags }, now = Date.now()) {
         ts: now,
         item: first,
         text: rest.join(' '),
+        ...(flags.auto ? { auto: true } : {}),
         ...(flags.pct !== undefined && !Number.isNaN(Number(flags.pct))
           ? { pct: Number(flags.pct) }
           : {}),

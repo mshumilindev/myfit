@@ -555,6 +555,12 @@ export function reduce(state, event) {
         .slice(0, 160);
       if (t) item.note = t;
       else delete item.note;
+      // an automatic note (watchdog) never counts as the chat's own report: noteAt and the step progress stay as they were
+      if (event.auto) {
+        item.autoNote = true;
+        return next;
+      }
+      delete item.autoNote;
       item.noteAt = event.ts;
       // live progress of this one step, reported by the chat (0-100); the In progress card bar follows it
       if (event.pct !== undefined)

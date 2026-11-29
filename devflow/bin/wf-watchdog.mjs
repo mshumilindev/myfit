@@ -17,6 +17,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 // one cycle a minute (owner 29.11): cheap local checks only, nothing is fetched or woken when the state did not change
 const CYCLE_MS = 60_000;
 const RECHECK_EVERY_MS = 180_000;
+const NOTE_STALE_MS = 120_000;
 
 /** Open work the watchdog stays for: items still to do or in progress (locked and optional ones do not count). */
 export function openWork(state) {
@@ -31,6 +32,36 @@ export function openWork(state) {
 /** Whether the watchdog should keep running: open work, or outdated steps a local command can still prove. */
 export function shouldRun(state) {
   return openWork(state) > 0 || (state?.task ? staleItems(state).length > 0 : false);
+}
+
+/**
+ * Live line for the In progress card when the chat has not reported for a while (owner 29.11: wf keeps everything in
+ * progress current, whatever the chat does). It is built from the journal only, so it changes with activity, not with the clock.
+ * Returns null when the chat's own note is fresh or the line would not change.
+ */
+export function autoNoteText(state, journalLines, now) {
+  const doing = (state?.items ?? []).filter((i) => i.status === 'doing');
+  if (doing.length !== 1) return null;
+  const it = doing[0];
+  if (it.noteAt && now - it.noteAt < NOTE_STALE_MS) return null;
+  let last = null;
+  for (let i = journalLines.length - 1; i >= 0 && !last; i--) {
+    try {
+      const e = JSON.parse(journalLines[i]);
+      if (e.type && e.type !== 'note' && e.ts) last = e;
+    } catch {
+      /* skip a half-written line */
+    }
+  }
+  if (!last) return null;
+  const hhmm = new Date(last.ts).toISOString().slice(11, 16);
+  const base = String(it.note ?? '')
+    .replace(/(^| \u00b7 )auto: last wf activity.*$/, '')
+    .trim();
+  const live = `auto: last wf activity ${last.type}${last.item ? ' ' + last.item : ''} at ${hhmm} UTC`;
+  const text = (base ? `${base} \u00b7 ` : '') + live;
+  const clipped = text.length > 160 ? live : text;
+  return clipped === it.note ? null : { item: it.id, text: clipped };
 }
 
 /** Content fingerprint of the wf state: equal fingerprints mean there is nothing new to act on or to report. */
@@ -112,6 +143,24 @@ async function main() {
         cwd: root,
         stdio: 'ignore',
       }).unref();
+    try {
+      const lines = readFileSync(join(dir, 'wf-events.jsonl'), 'utf8')
+        .split('\n')
+        .filter(Boolean)
+        .slice(-60);
+      const live = autoNoteText(state, lines, Date.now());
+      if (live)
+        spawnSync(
+          process.execPath,
+          [join(HERE, 'wf.mjs'), 'note', live.item, live.text, '--auto'],
+          {
+            cwd: root,
+            env: { ...process.env, CLAUDE_PROJECT_DIR: root },
+          },
+        );
+    } catch {
+      /* best-effort */
+    }
     const idle = !recheckChild || recheckChild.exitCode !== null;
     if (state && idle && staleItems(state).length && Date.now() - lastRecheck > RECHECK_EVERY_MS) {
       lastRecheck = Date.now();
