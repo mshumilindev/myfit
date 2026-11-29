@@ -1,14 +1,14 @@
 import Cocoa
 
-// devflow-widget-rev: 156
+// devflow-widget-rev: 157
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 156
+let widgetRev = 157
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
 }
 
-struct Item { let id: String; let text: String; let status: String; let why: String; let evidence: String; let stage: String; let stale: Bool; var about = ""; var from = ""; var cid = ""; var na = false; var locked = false; var rechecking = false; var canvas = ""; var amends = ""; var lane = ""; var rerun = ""; var reverify = false }
+struct Item { let id: String; let text: String; let status: String; let why: String; let evidence: String; let stage: String; let stale: Bool; var about = ""; var from = ""; var cid = ""; var na = false; var locked = false; var rechecking = false; var canvas = ""; var amends = ""; var lane = ""; var rerun = ""; var reverify = false; var approval = false }
 struct Card { let task: String; let pct: Int; let done: Int; let total: Int; let eta: String; let now: String; let items: [Item]; let at: Double; let source: String; let branch: String; var title = ""; var blurb = ""; var nextKind = ""; var nextLabel = ""; var nextPrompt = ""; var nextNote = ""; var nextStage = ""; var doingList: [(String, String, String)] = []; var questions: [Question] = []; var chat = ""; var doingPct: [Int] = []; var runDone = 0; var runTotal = 0; var runUp = "" }
 struct Question { let id: String; let text: String; let status: String; var options: [String] = []; var answer = ""; var item = ""; var askedAt = 0.0 }
 func parseQuestions(_ v: Any?) -> [Question] {
@@ -271,7 +271,7 @@ func loadSnapshot(fast: Bool = false) -> Snapshot {
         if let wd = o["watchdog"] as? [String: Any], let wts = (wd["ts"] as? NSNumber)?.doubleValue, (wd["finished"] as? Bool) != true { wdBest = max(wdBest, wts) }
         for t in (o["tasks"] as? [[String: Any]]) ?? [] {
             let items = ((t["blocks"] as? [[String: Any]]) ?? []).map {
-                Item(id: str($0["id"]), text: str($0["text"]), status: str($0["status"]), why: str($0["why"]), evidence: str($0["evidence"]), stage: str($0["stage"]), stale: ($0["stale"] as? Bool) ?? false, about: str($0["about"]), from: str($0["from"]), cid: str($0["cid"]), na: ($0["na"] as? Bool) ?? false, locked: ($0["lockedNow"] as? Bool) ?? false, rechecking: ($0["rechecking"] as? Bool) ?? false, canvas: str($0["canvas"]), amends: str($0["amends"]), lane: str($0["lane"]), rerun: str($0["rerun"]), reverify: ($0["reverify"] as? Bool) ?? false)
+                Item(id: str($0["id"]), text: str($0["text"]), status: str($0["status"]), why: str($0["why"]), evidence: str($0["evidence"]), stage: str($0["stage"]), stale: ($0["stale"] as? Bool) ?? false, about: str($0["about"]), from: str($0["from"]), cid: str($0["cid"]), na: ($0["na"] as? Bool) ?? false, locked: ($0["lockedNow"] as? Bool) ?? false, rechecking: ($0["rechecking"] as? Bool) ?? false, canvas: str($0["canvas"]), amends: str($0["amends"]), lane: str($0["lane"]), rerun: str($0["rerun"]), reverify: ($0["reverify"] as? Bool) ?? false, approval: ($0["approval"] as? Bool) ?? false)
             }
             snap.cards.append(Card(task: str(t["task"]), pct: num(t["pct"]), done: num(t["done"]), total: num(t["total"]),
                                    eta: str(t["eta"]), now: str(t["now"]), items: items, at: at, source: src, branch: str(t["branch"]), title: str(t["title"]), blurb: str(t["summary"]),
@@ -461,6 +461,7 @@ func color(_ s: String) -> NSColor {
         case "blocked": return NSColor(srgbRed: 0.898, green: 0.329, blue: 0.298, alpha: 1)
         case "skipped": return NSColor(srgbRed: 0.89, green: 0.671, blue: 0.251, alpha: 1)
         case "na": return NSColor(srgbRed: 0.576, green: 0.553, blue: 0.82, alpha: 1)
+        case "approval": return NSColor(srgbRed: 0.18, green: 0.78, blue: 0.82, alpha: 1)
         default: return NSColor(srgbRed: 0.353, green: 0.373, blue: 0.408, alpha: 1)
         }
     }
@@ -470,6 +471,7 @@ func color(_ s: String) -> NSColor {
     case "blocked": return NSColor(srgbRed: 0.839, green: 0.235, blue: 0.204, alpha: 1)
     case "skipped": return NSColor(srgbRed: 0.851, green: 0.627, blue: 0.18, alpha: 1)
     case "na": return NSColor(srgbRed: 0.49, green: 0.447, blue: 0.769, alpha: 1)
+    case "approval": return NSColor(srgbRed: 0.1, green: 0.66, blue: 0.7, alpha: 1)
     default: return NSColor(srgbRed: 0.788, green: 0.8, blue: 0.824, alpha: 1)
     }
 }
@@ -484,6 +486,7 @@ func tcolor(_ s: String) -> NSColor {
         case "rerun": return NSColor(srgbRed: 0.604, green: 0.639, blue: 0.678, alpha: 1)
         case "reverify": return NSColor(srgbRed: 0.95, green: 0.55, blue: 0.88, alpha: 1)
         case "na": return NSColor(srgbRed: 0.714, green: 0.694, blue: 0.929, alpha: 1)
+        case "approval": return NSColor(srgbRed: 0.35, green: 0.88, blue: 0.92, alpha: 1)
         default: return NSColor(white: 0.7, alpha: 1)
         }
     }
@@ -495,6 +498,7 @@ func tcolor(_ s: String) -> NSColor {
     case "rerun": return NSColor(srgbRed: 0.42, green: 0.447, blue: 0.502, alpha: 1)
     case "reverify": return NSColor(srgbRed: 0.62, green: 0.14, blue: 0.55, alpha: 1)
     case "na": return NSColor(srgbRed: 0.349, green: 0.302, blue: 0.659, alpha: 1)
+    case "approval": return NSColor(srgbRed: 0.0, green: 0.45, blue: 0.5, alpha: 1)
     default: return NSColor(white: 0.4, alpha: 1)
     }
 }
@@ -656,9 +660,9 @@ func statusName(_ s: String) -> String {
     }
 }
 /// Display key of an item: a skipped step that is not needed for the task is its own status, "na".
-func statusKey(_ i: Item) -> String { i.reverify ? "reverify" : i.status == "skipped" && i.na ? "na" : i.stale ? "rerun" : i.status }
-func colorOf(_ i: Item) -> NSColor { i.reverify ? rvColor() : i.status == "skipped" && i.na ? color("na") : i.stale ? NSColor(srgbRed: 0.50, green: 0.64, blue: 0.56, alpha: 0.75) : color(i.status) }
-func statusLabel(_ i: Item) -> String { i.reverify ? "Re-verifying" : i.rechecking ? "Re-checking now" : i.locked ? "Locked" : i.status == "skipped" && i.na ? "Not needed" : i.stale ? (i.status == "done" ? "Done \u{00B7} outdated" : "Outdated \u{00B7} waits for cpd") : statusName(i.status) }
+func statusKey(_ i: Item) -> String { i.approval ? "approval" : i.reverify ? "reverify" : i.status == "skipped" && i.na ? "na" : i.stale ? "rerun" : i.status }
+func colorOf(_ i: Item) -> NSColor { i.approval ? color("approval") : i.reverify ? rvColor() : i.status == "skipped" && i.na ? color("na") : i.stale ? NSColor(srgbRed: 0.50, green: 0.64, blue: 0.56, alpha: 0.75) : color(i.status) }
+func statusLabel(_ i: Item) -> String { i.approval ? "Needs owner approval" : i.reverify ? "Re-verifying" : i.rechecking ? "Re-checking now" : i.locked ? "Locked" : i.status == "skipped" && i.na ? "Not needed" : i.stale ? (i.status == "done" ? "Done \u{00B7} outdated" : "Outdated \u{00B7} waits for cpd") : statusName(i.status) }
 
 func explain(_ i: Item) -> String {
     if i.stage == "Later" && !i.lane.isEmpty { return "Category: " + i.lane + ". " + explainBase(i) }
@@ -2228,6 +2232,8 @@ final class WidgetView: NSView {
             if rerunN > 0 { counters.append(("\(rerunN) re-run", "rerun")) }
             let rvN = c0.items.filter { $0.reverify }.count
             if rvN > 0 { counters.append(("\(rvN) re-verifying", "reverify")) }
+            let apN = c0.items.filter { $0.approval }.count
+            if apN > 0 { counters.append(("\(apN) need approval", "approval")) }
             let recN = c0.items.filter { $0.rechecking }.count
             if recN > 0 { counters.append(("\(recN) re-checking", "doing")) }
             if n("blocked") > 0 { counters.append(("\(n("blocked")) blocked", "blocked")) }

@@ -336,17 +336,19 @@ export function squareGrid(t) {
   const later = t.items.some((i) => i.stage === 'Later') ? ['Later'] : [];
   const order = [...later, ...base.slice(0, at), ...feat, ...base.slice(at)];
   const cls = (i) =>
-    i.reverify
-      ? 'reverify'
-      : i.rechecking
-        ? 'rechecking'
-        : i.lockedNow
-          ? 'locked'
-          : i.status === 'done' && i.stale
-            ? 'todo'
-            : i.status === 'skipped' && i.na
-              ? 'na'
-              : i.status;
+    i.approval
+      ? 'approval'
+      : i.reverify
+        ? 'reverify'
+        : i.rechecking
+          ? 'rechecking'
+          : i.lockedNow
+            ? 'locked'
+            : i.status === 'done' && i.stale
+              ? 'todo'
+              : i.status === 'skipped' && i.na
+                ? 'na'
+                : i.status;
   return h(
     'div',
     { class: 'sq-grid' },
@@ -358,7 +360,7 @@ export function squareGrid(t) {
           class: `sq s-${cls(i)}${i.amends ? ' amends' : ''}`,
           tabindex: '0',
           title: [
-            `${i.id} \u00b7 ${i.rechecking ? 'recheck running' : i.reverify ? 're-verifying' : i.stale ? 're-run needed' : i.lockedNow ? 'locked (bud): starts when all other work is closed' : i.status}`,
+            `${i.id} \u00b7 ${i.rechecking ? 'recheck running' : i.approval ? "needs the owner's approval: the whole feature waits" : i.reverify ? 're-verifying' : i.stale ? 're-run needed' : i.lockedNow ? 'locked (bud): starts when all other work is closed' : i.status}`,
             i.lane ? `Category: ${i.lane}` : '',
             i.text,
             i.note,
@@ -380,6 +382,7 @@ export function squareGrid(t) {
         blocked: 0,
         rechecking: 1,
         reverify: 1,
+        approval: 1,
         doing: 2,
         todo: 3,
         locked: 4,

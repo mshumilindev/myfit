@@ -406,6 +406,7 @@ export function summarize(
             ...(typeof i.reverifyAt === 'number' ? { reverifyAt: i.reverifyAt } : {}),
           }
         : {}),
+      ...(i.needsApproval ? { approval: true, approvalReason: String(i.needsApproval.reason ?? '') } : {}),
       // what the Re-run button does: a local command can prove it again (recheck), or only a real cpd run can
       ...(stale.has(i.id) || i.status === 'blocked'
         ? { rerun: LOCAL_PROOF.has(i.id) ? 'recheck' : 'cpd' }

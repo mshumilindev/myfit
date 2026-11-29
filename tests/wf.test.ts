@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest';
 // @ts-expect-error — plain .mjs without type declarations
 import {
   emptyState,
+  approvalBlocking,
   nextItem,
   progress,
   reduce,
@@ -1065,5 +1066,23 @@ describe('plain Development stays impossible on unlock and odd spellings (R.160 
     expect(s.items.find((i: { id: string }) => i.id === 'g2').stage).toBe('Development · Alpha');
     for (const st of ['', 'development', ' Development '])
       expect(() => reduce(s, { type: 'restage', ts: T, item: 'g1', stage: st })).toThrow(/plain Development/);
+  });
+});
+
+describe('requires-approval square blocks the whole feature (owner 29.11, R.159)', () => {
+  it('blocks next/start of the feature items, QA included, until the owner approves', () => {
+    const add = (s: unknown, item: string, stage: string) =>
+      reduce(s, { type: 'add', ts: T, item, kind: 'step', text: item, stage });
+    let s = add(withItems(), 'a1', 'Development · Alpha');
+    s = add(s, 'a2', 'Development · Alpha');
+    s = add(s, 'b1', 'Development · Beta');
+    s = reduce(s, { type: 'needapproval', ts: T, item: 'a1', reason: 'design not approved' });
+    expect(() => reduce(s, { type: 'doing', ts: T, item: 'a2' })).toThrow(/requires the owner's approval/);
+    expect(approvalBlocking(s, s.items.find((i: { id: string }) => i.id === 'a2'))?.id).toBe('a1');
+    expect(approvalBlocking(s, s.items.find((i: { id: string }) => i.id === 'b1'))).toBeNull();
+    expect(nextItem(s)?.id).not.toBe('a2');
+    expect(() => reduce(s, { type: 'approve', ts: T, item: 'a1' })).toThrow(/owner's own words/);
+    s = reduce(s, { type: 'approve', ts: T, item: 'a1', ownerWord: 'затверджую дизайн' });
+    expect(approvalBlocking(s, s.items.find((i: { id: string }) => i.id === 'a2'))).toBeNull();
   });
 });

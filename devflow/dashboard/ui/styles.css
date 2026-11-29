@@ -1678,6 +1678,11 @@ body {
 .sq.s-reverify {
   background: #dc5cc7;
 }
+.sq.s-approval {
+  background: #2fc7d1;
+  outline: 2px dashed #2fc7d1;
+  outline-offset: 1px;
+}
 .sq-bar {
   display: flex;
   height: 4px;
@@ -1695,6 +1700,9 @@ body {
 }
 .sq-fill.s-reverify {
   background: #dc5cc7;
+}
+.sq-fill.s-approval {
+  background: #2fc7d1;
 }
 .sq-fill.s-doing {
   background: #4f8cff;

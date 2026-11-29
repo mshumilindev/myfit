@@ -276,6 +276,10 @@ export function buildEvent(cmd, { positional, flags }, now = Date.now()) {
     case 'unblock':
     case 'unskip':
       return { type: cmd, ts: now, item: first };
+    case 'need-approval':
+      return { type: 'needapproval', ts: now, item: first, reason: rest.join(' ') };
+    case 'approve':
+      return { type: 'approve', ts: now, item: first, ...(typeof flags.owner === 'string' ? { ownerWord: flags.owner } : {}) };
     case 'restage':
       return { type: cmd, ts: now, item: first, stage: rest[0] ?? '' };
     // owner queue, by hand (the widget writes the same operations through the inbox)

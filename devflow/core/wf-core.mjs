@@ -26,6 +26,8 @@ const EVENT_TYPES = [
   'unlock',
   'note',
   'qacycle',
+  'needapproval',
+  'approve',
   'reuse',
   'reopen',
   'na',
@@ -133,6 +135,8 @@ export function validateEvent(event) {
       'unlock',
       'note',
       'qacycle',
+      'needapproval',
+      'approve',
       'reuse',
       'reopen',
       'reverify',
@@ -388,6 +392,25 @@ export const developmentOpen = (state) =>
       ['Development', 'Development QA', 'Design QA'].includes(stageBaseOf(guessStage(i))),
   );
 /** Open live QA of a finished development item: until it passes, no other development work may start. */
+/** The feature an item belongs to: its Development · <name> category, the subject's for a QA item, or an explicit item.feature. */
+export function featureOf(state, i) {
+  if (typeof i.feature === 'string' && i.feature) return i.feature;
+  if (isQaItem(i)) {
+    const d = state.items.find((x) => x.id === i.qaOf);
+    return d ? featureOf(state, { ...d, qaOf: undefined }) : null;
+  }
+  const n = stageNameOf(i);
+  return n.startsWith('Development · ') ? n.slice('Development · '.length) : null;
+}
+/** Items waiting for the owner's approval (the "requires approval" square, owner 29.11): they block the rest of their feature. */
+export const approvalPending = (state) => state.items.filter((i) => i.needsApproval);
+export function approvalBlocking(state, item) {
+  if (item.needsApproval) return null;
+  const f = featureOf(state, item);
+  if (!f) return null;
+  return approvalPending(state).find((p) => featureOf(state, p) === f) ?? null;
+}
+
 export function qaOpenFor(state) {
   return state.items.filter(
     (q) =>
@@ -422,7 +445,7 @@ export function nextItem(state) {
   if (doing) return doing;
   // a finished development item is QA'd right away, before any other development item (owner 29.11)
   if (state.qaPerItem) {
-    const q = qaOpenFor(state).find((x) => x.status === 'todo');
+    const q = qaOpenFor(state).find((x) => x.status === 'todo' && !approvalBlocking(state, x));
     if (q) return q;
   }
   // a re-verification the owner asked for never waits behind new work (it used to hang for hours): it is next right after
@@ -451,6 +474,7 @@ export function nextItem(state) {
         // the QA of an unfinished item is never the next step: its item has to be done first
         !(isQaItem(i) && state.items.find((d) => d.id === i.qaOf)?.status !== 'done') &&
         !isHidden(i) &&
+        !approvalBlocking(state, i) &&
         !isLockedNow(state.items, i),
     );
     if (todo.length) return orderTodo(todo)[0];
@@ -812,6 +836,20 @@ function reduceCore(state, event) {
         );
       item.doneAt = event.ts;
       item.reused = String(event.reason).trim().slice(0, 200);
+      return next;
+    }
+    case 'needapproval': {
+      const item = findItem(next, event.item);
+      item.needsApproval = { reason: String(event.reason ?? 'design not approved by the owner').slice(0, 160), at: event.ts };
+      return next;
+    }
+    case 'approve': {
+      const item = findItem(next, event.item);
+      if (!item.needsApproval) throw new Error(`${item.id}: nothing to approve`);
+      if (!(typeof event.ownerWord === 'string' && event.ownerWord.trim().length >= 5))
+        throw new Error(`${item.id}: approval needs the owner's own words (--owner "<quote>")`);
+      delete item.needsApproval;
+      item.approved = { at: event.ts, word: event.ownerWord.trim().slice(0, 160) };
       return next;
     }
     case 'qacycle': {
@@ -1300,6 +1338,11 @@ function gateOrder(state, item, event) {
   )
     return;
   if (item.probe) return;
+  const blockedBy = approvalBlocking(state, item);
+  if (blockedBy)
+    throw new Error(
+      `${item.id}: ${blockedBy.id} requires the owner's approval first (${blockedBy.needsApproval.reason}); the whole feature waits until \`wf approve ${blockedBy.id} --owner "<quote>"\``,
+    );
   const base = stageBaseOf(guessStage(item));
   // Development QA is the quality brake after every development item (owner, 29.11, hard): the next development item,
   // and every downstream proof, waits until the live QA of the previous one gave PASS (dev-qa.3).
