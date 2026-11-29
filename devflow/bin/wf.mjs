@@ -16,6 +16,8 @@
  *   node scripts/wf.mjs add <id> --text … --feature "<name>"   own category per feature (strict order, pause only between categories)
  *   node scripts/wf.mjs restage <item> <stage>   file an item under Development|Design|Tests|… instead of the keyword guess
  *   node scripts/wf.mjs unskip <item>        a skipped item that is needed again becomes todo
+ *   node scripts/wf.mjs weak <text> [--source owner|watchdog|qa] [--item id]   record a weak spot (W.n) for later self-correction
+ *   node scripts/wf.mjs weakfix <W.n> --evidence "…"
  *   node scripts/wf.mjs heartbeat
  *   node scripts/wf.mjs status
  *   node scripts/wf.mjs report [--at 02:15]   markdown for the Linear progress comment
@@ -62,6 +64,8 @@ import {
   renderStatus,
   stageNameOf,
   toJournalEntry,
+  guessStage,
+  stageBaseOf,
 } from '../core/wf-core.mjs';
 import { eventsFromInbox } from '../core/wf-inbox.mjs';
 
@@ -315,6 +319,16 @@ export function buildEvent(cmd, { positional, flags }, now = Date.now()) {
       return { type: cmd, ts: now, hours: Number(flags.hours ?? 4) };
     case 'unstart':
       return { type: cmd, ts: now, item: first };
+    case 'weak':
+      return {
+        type: cmd,
+        ts: now,
+        text: [first, ...rest].filter(Boolean).join(' '),
+        source: typeof flags.source === 'string' ? flags.source : 'owner',
+        ...(flags.item ? { item: String(flags.item) } : {}),
+      };
+    case 'weakfix':
+      return { type: cmd, ts: now, weak: first, evidence: String(flags.evidence ?? '') };
     case 'canvas':
       return { type: cmd, ts: now, item: first, link: rest.join(' ') };
     case 'na':
@@ -389,6 +403,18 @@ function apply(dir, event, args) {
     if (open > 0) {
       throw new Error(
         `задача ${state.task.id} має ${open} незакритих пунктів; start --force замінить її`,
+      );
+    }
+  }
+  // owner 29.11: a design is never closed or parked for approval without its canvas link (the owner cannot approve what he cannot see)
+  if (
+    (event.type === 'done' || (event.type === 'block' && event.needs === 'design')) &&
+    !args.flags.force
+  ) {
+    const it = state.items.find((i) => i.id === event.item);
+    if (it && stageBaseOf(guessStage(it)) === 'Design' && !it.canvas && !it.na) {
+      throw new Error(
+        `${it.id} is a design item without a canvas link: publish the canvas and run wf canvas ${it.id} <link> first (owner rule 29.11)`,
       );
     }
   }

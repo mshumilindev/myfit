@@ -777,6 +777,9 @@ function overview(t) {
     questionsCard(t),
     queueCard(t),
     card('Squares', 'every item, hover for details', squareGrid(t)),
+    ...(designLinks(t)
+      ? [card('Design links', 'canvases of the design items', designLinks(t))]
+      : []),
     card('Stages', 'from start to deploy, always shown', stageStrip(t)),
     card('Progress by section', `${t.plan.done}/${t.plan.total}`, chapters(t)),
     card(
@@ -1349,6 +1352,43 @@ const aboutItem = (i) => {
             ? 'Skipped; reopened if it is still needed.'
             : 'Not started: part of the plan, so it has to be done (or skipped with a reason) before the task is complete.';
   return `${purpose} ${state}`.trim();
+};
+
+/** Design items that carry a canvas link: one row per design with a Copy design link button (owner 29.11: a button, not plain text). */
+function designLinks(t) {
+  const withLink = t.items
+    .filter((i) => i.canvas)
+    .map((i) => ({ i, url: /https:\/\/\S+/.exec(i.canvas)?.[0] }))
+    .filter((d) => d.url);
+  if (!withLink.length) return null;
+  return h(
+    'div',
+    { class: 'tbl' },
+    withLink.map(({ i, url }) =>
+      h(
+        'div',
+        { class: 'row', style: 'grid-template-columns:70px minmax(0,1fr) 150px' },
+        h('span', { class: 'pill n' }, i.id),
+        h('span', { class: 't-m' }, String(i.text ?? '').slice(0, 90)),
+        h(
+          'button',
+          {
+            class: 'btn',
+            type: 'button',
+            on: { click: (e) => copyLink(url, e.currentTarget, 'Copy design link') },
+          },
+          'Copy design link',
+        ),
+      ),
+    ),
+  );
+}
+
+const copyLink = (url, btn, label) => {
+  navigator.clipboard?.writeText(url).then(() => {
+    btn.textContent = 'Copied \u2713';
+    setTimeout(() => (btn.textContent = label), 2500);
+  });
 };
 
 const copyText = (text, btn, label) => {

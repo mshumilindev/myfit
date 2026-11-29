@@ -29,6 +29,8 @@ const EVENT_TYPES = [
   'unstart',
   'dropqa',
   'canvas',
+  'weak',
+  'weakfix',
   'retext',
   'drop',
   'restage',
@@ -601,6 +603,35 @@ export function reduce(state, event) {
           next.items.push(qaItemOf(d));
       }
       return next;
+    }
+    case 'weak': {
+      // weak-spot registry (owner 29.11): every problem found is kept so the widget can later correct itself
+      const list = [...(state.weak ?? [])];
+      const n = list.reduce((m, w) => Math.max(m, Number(/^W\.(\d+)$/.exec(w.id)?.[1] ?? 0)), 0);
+      const text = String(event.text ?? '')
+        .trim()
+        .slice(0, 400);
+      if (!text) throw new Error('weak needs a text');
+      list.push({
+        id: `W.${n + 1}`,
+        text,
+        source: String(event.source ?? 'owner').slice(0, 40),
+        ...(event.item ? { item: String(event.item).slice(0, 40) } : {}),
+        status: 'open',
+        foundAt: event.ts,
+      });
+      return { ...next, weak: list.slice(-200) };
+    }
+    case 'weakfix': {
+      const list = (state.weak ?? []).map((w) => ({ ...w }));
+      const w = list.find((x) => x.id === event.weak);
+      if (!w) throw new Error(`unknown weak spot: ${event.weak}`);
+      w.status = 'fixed';
+      w.fix = String(event.evidence ?? '')
+        .trim()
+        .slice(0, 300);
+      w.fixedAt = event.ts;
+      return { ...next, weak: list };
     }
     case 'canvas': {
       // design items link to their canvas boards (owner 29.11): any status, nothing else changes

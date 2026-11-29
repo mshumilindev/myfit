@@ -752,6 +752,15 @@ export function buildSnapshot({
     repo,
     project,
     insights: insightsOf(events, wf.items ?? [], now),
+    weak: (wf.weak ?? []).slice(-60).map((w) => ({
+      id: w.id,
+      text: clip(w.text, 400),
+      source: w.source,
+      status: w.status,
+      foundAt: w.foundAt,
+      ...(w.item ? { item: w.item } : {}),
+      ...(w.fix ? { fix: clip(w.fix, 300) } : {}),
+    })),
   };
 }
 
