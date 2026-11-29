@@ -991,7 +991,9 @@ export function reduce(state, event) {
         );
       // the subject of an open live QA is not dropped either (it would orphan the QA and free the line)
       if (
-        next.items.some((q) => isQaItem(q) && q.qaOf === item.id && q.status !== 'done') &&
+        next.items.some(
+          (q) => isQaItem(q) && q.qaOf === item.id && q.status !== 'done' && q.armed === true,
+        ) &&
         !(typeof event.ownerWord === 'string' && event.ownerWord.trim().length >= 5)
       )
         throw new Error(
