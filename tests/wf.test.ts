@@ -13,6 +13,7 @@ import {
   emptyState,
   approvalBlocking,
   nextItem,
+  qaHoldingLine,
   progress,
   reduce,
   renderStatus,
@@ -1084,5 +1085,21 @@ describe('requires-approval square blocks the whole feature (owner 29.11, R.159)
     expect(() => reduce(s, { type: 'approve', ts: T, item: 'a1' })).toThrow(/owner's own words/);
     s = reduce(s, { type: 'approve', ts: T, item: 'a1', ownerWord: 'затверджую дизайн' });
     expect(approvalBlocking(s, s.items.find((i: { id: string }) => i.id === 'a2'))).toBeNull();
+  });
+});
+
+describe('approval block stays inside its feature (R.159 verifier)', () => {
+  it('QA of a blocked feature does not hold the line for other features; empty reason defaults', () => {
+    const add = (s: unknown, item: string, stage: string) =>
+      reduce(s, { type: 'add', ts: T, item, kind: 'step', text: item, stage });
+    let s = reduce(withItems(), { type: 'qapolicy', ts: T, since: 0 });
+    s = add(s, 'a1', 'Development · Alpha');
+    s = add(s, 'a2', 'Development · Alpha');
+    s = add(s, 'b1', 'Development · Beta');
+    s = reduce(s, { type: 'doing', ts: T, item: 'a1', force: true, ownerWord: 'owner order test' });
+    s = reduce(s, { type: 'done', ts: T, item: 'a1', evidence: 'x' });
+    s = reduce(s, { type: 'needapproval', ts: T, item: 'a2', reason: '  ' });
+    expect(s.items.find((i: { id: string }) => i.id === 'a2').needsApproval.reason).toMatch(/not approved/);
+    expect(qaHoldingLine(s).some((q: { qaOf: string }) => q.qaOf === 'a1')).toBe(false);
   });
 });

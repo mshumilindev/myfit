@@ -431,6 +431,7 @@ export function qaHoldingLine(state) {
   return state.items.filter(
     (q) =>
       isQaItem(q) &&
+      !approvalBlocking(state, q) &&
       q.qaKind !== 'design' &&
       (q.status === 'todo' ||
         q.status === 'doing' ||
@@ -840,7 +841,7 @@ function reduceCore(state, event) {
     }
     case 'needapproval': {
       const item = findItem(next, event.item);
-      item.needsApproval = { reason: String(event.reason ?? 'design not approved by the owner').slice(0, 160), at: event.ts };
+      item.needsApproval = { reason: String(String(event.reason ?? '').trim() || 'design not approved by the owner').slice(0, 160), at: event.ts };
       return next;
     }
     case 'approve': {
