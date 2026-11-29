@@ -41,6 +41,7 @@ import {
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { uptime as osUptime } from 'node:os';
 import { ensureWatchdog, isAlive } from './wf-watchdog.mjs';
 import {
   labelOf,
@@ -893,6 +894,11 @@ if (process.argv[1] && basename(process.argv[1]) === 'wf.mjs') {
   if (bnote) console.log(bnote);
   if (code === 0) publishInBackground(process.argv[2]);
   (code === 0 ? console.log : console.error)(out);
+  // a fresh container kills the daemon, the Monitor and any in-session timers: say so, the chat must re-arm them
+  if (code === 0 && (argv[0] === 'status' || argv[0] === undefined) && osUptime() < 900)
+    console.log(
+      `! container restarted ${Math.round(osUptime() / 60)} min ago: daemon, Monitor (wf-watch.mjs) and send_later chain are gone; re-arm them now`,
+    );
   if (code === 0 && (argv[0] === 'status' || argv[0] === undefined))
     console.log(
       `watchdog:    ${isAlive(defaultDir()) ? 'alive' : 'not running (starts with the next wf command while work is open)'}`,
