@@ -2,7 +2,7 @@ import Cocoa
 
 // devflow-widget-rev: 110
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 111
+let widgetRev = 112
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -647,9 +647,7 @@ func statusLabel(_ i: Item) -> String { i.rechecking ? "Re-checking now" : i.loc
 
 func explain(_ i: Item) -> String {
     if i.rechecking { return "Re-check is running right now: this step is being proven again by its real command. " + (i.evidence.isEmpty ? "" : "Last proof: " + i.evidence) }
-    // a design item names its canvas boards, so the owner reaches the exact screens from the tooltip and the click card
-    let cv = i.canvas.isEmpty ? "" : "\n\nCanvas: " + i.canvas
-    if !i.about.isEmpty { return i.about + cv }
+    if !i.about.isEmpty { return i.about }
     switch i.status {
     case "done":
         let proof = i.evidence.isEmpty ? "Finished." : "Proof: " + i.evidence
