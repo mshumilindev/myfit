@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 163
+// devflow-widget-rev: 164
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 163
+let widgetRev = 164
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -2076,10 +2076,56 @@ final class WidgetView: NSView {
                 y += ch + 16
             }
         }
+        // Category blocks (owner 00:0x, concept 13 "Timeline with phase icons"): Preparation / Development / Verification / cpd, each with its own share done and a rail with a phase icon
+        func blockOf(_ g: String) -> Int {
+            if ["Spike", "Design", "Risk", "Plan"].contains(g) { return 0 }
+            if g.hasPrefix("Development") || g == "Design QA" || g == "Legal" { return 1 }
+            if g == "Tests" || g == "Quality gate" { return 2 }
+            if ["CI", "Deploy test", "Deploy prod"].contains(g) { return 3 }
+            return 4
+        }
+        let blockNames = ["Preparation", "Development", "Verification", "cpd", "Other"]
+        do {
+            let rest = groups.filter { $0 != "Later" }.enumerated().sorted { (blockOf($0.element), $0.offset) < (blockOf($1.element), $1.offset) }.map { $0.element }
+            groups = groups.filter { $0 == "Later" } + rest
+        }
+        func blockItems(_ b: Int) -> [Item] { c.items.filter { it in let g = it.stage.isEmpty ? "Development" : it.stage; return g != "Later" && blockOf(g) == b } }
+        var lastBlock = -1
         for g in groups {
             let its = c.items.filter { ($0.stage.isEmpty ? "Development" : $0.stage) == g }
             let gd = its.filter { ($0.status == "done" && !$0.stale && !$0.reverify) || ($0.status == "skipped" && $0.na) }.count
             let full = gd == its.count && !its.isEmpty
+            let bk = g == "Later" ? -2 : blockOf(g)
+            var railTop = y - 6
+            if bk >= 0 && bk != lastBlock {
+                lastBlock = bk
+                let bi = blockItems(bk)
+                let bdone = bi.filter { ($0.status == "done" && !$0.stale && !$0.reverify) || ($0.status == "skipped" && $0.na) }.count
+                let bpct = bi.isEmpty ? 0 : bdone * 100 / bi.count
+                let bst: NSColor = bdone == bi.count && !bi.isEmpty ? color("done") : (bi.contains { $0.status == "doing" } ? color("doing") : ov(0.45))
+                y += 8
+                if draw {
+                    let cx: CGFloat = 11, cy = y + 13
+                    bst.withAlphaComponent(0.25).setFill()
+                    NSBezierPath(ovalIn: NSRect(x: cx - 12, y: cy - 12, width: 24, height: 24)).fill()
+                    bst.setStroke()
+                    let ic = NSBezierPath()
+                    ic.lineWidth = 1.8; ic.lineCapStyle = .round; ic.lineJoinStyle = .round
+                    switch bk {
+                    case 0: for k in 0..<3 { ic.move(to: NSPoint(x: cx - 5, y: cy - 4 + CGFloat(k) * 4)); ic.line(to: NSPoint(x: cx + 5 - (k == 2 ? 4 : 0), y: cy - 4 + CGFloat(k) * 4)) }
+                    case 1: ic.move(to: NSPoint(x: cx - 3, y: cy - 5)); ic.line(to: NSPoint(x: cx + 3, y: cy)); ic.line(to: NSPoint(x: cx - 3, y: cy + 5))
+                    case 2: ic.move(to: NSPoint(x: cx - 5, y: cy)); ic.line(to: NSPoint(x: cx - 1.5, y: cy + 4)); ic.line(to: NSPoint(x: cx + 5, y: cy - 4))
+                    case 3: ic.move(to: NSPoint(x: cx, y: cy + 5)); ic.line(to: NSPoint(x: cx, y: cy - 5)); ic.move(to: NSPoint(x: cx - 4, y: cy - 1)); ic.line(to: NSPoint(x: cx, y: cy - 5)); ic.line(to: NSPoint(x: cx + 4, y: cy - 1))
+                    default: ic.appendOval(in: NSRect(x: cx - 1.5, y: cy - 1.5, width: 3, height: 3))
+                    }
+                    ic.stroke()
+                    _ = caps(blockNames[bk].uppercased(), pad + 14, y + 6, 12.5, 0.12, 1, true, c: bst)
+                    _ = text("\(bpct)%", 0, y + 5, 13, true, 1, true, right: w - pad, c: bst)
+                    railTop = cy + 12
+                }
+                y += 34
+                if !draw { railTop = y }
+            }
             if g == "Later" { y += 16 }  // air above the Later panel
             if draw && fit(g, 11, true, w - 2 * pad - 60) != g { cutTips.append((NSRect(x: pad, y: y - 2, width: w - 2 * pad - 60, height: 18), g)) }
             caps(fit(g, 11, true, w - 2 * pad - 60), pad, y, 11, 0.08, darkTheme ? 0.62 : 0.62, draw)
@@ -2252,6 +2298,13 @@ final class WidgetView: NSView {
             }
             y += sq + 14
             if g == "Later" { y += 14 }  // air below the Later panel
+            if draw && bk >= 0 {
+                let rl = NSBezierPath()
+                rl.move(to: NSPoint(x: 11, y: railTop)); rl.line(to: NSPoint(x: 11, y: y - 8))
+                rl.lineWidth = 2
+                ov(0.18).setStroke()
+                rl.stroke()
+            }
             if let s = selected, s.0 == c.task, its.contains(where: { $0.id == s.1 }) { openDetails() }
         }
         y += 2
