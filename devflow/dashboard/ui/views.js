@@ -334,7 +334,34 @@ export function squareGrid(t) {
   const at = featureAt(base);
   // Later (buds) rides at the very top, tied to no category; it disappears once its last item has moved into its own category (owner 29.11)
   const later = t.items.some((i) => i.stage === 'Later') ? ['Later'] : [];
-  const order = [...later, ...base.slice(0, at), ...feat, ...base.slice(at)];
+  const flatOrder = [...later, ...base.slice(0, at), ...feat, ...base.slice(at)];
+  // Category blocks (owner 30.11, concept 13): Preparation / Development / Verification / cpd, stable order inside a block
+  const blockOf = (g) =>
+    ['Spike', 'Design', 'Risk', 'Plan'].includes(g)
+      ? 0
+      : g.startsWith('Development') || g === 'Design QA' || g === 'Legal'
+        ? 1
+        : g === 'Tests' || g === 'Quality gate'
+          ? 2
+          : ['CI', 'Deploy test', 'Deploy prod'].includes(g)
+            ? 3
+            : 4;
+  const order = [
+    ...flatOrder.filter((g) => g === 'Later'),
+    ...flatOrder
+      .filter((g) => g !== 'Later')
+      .map((g, n) => [g, n])
+      .sort((a, b) => blockOf(a[0]) - blockOf(b[0]) || a[1] - b[1])
+      .map((e) => e[0]),
+  ];
+  const BLOCKS = [
+    ['Preparation', '\u2261'],
+    ['Development', '\u203a'],
+    ['Verification', '\u2713'],
+    ['cpd', '\u2191'],
+    ['Other', '\u00b7'],
+  ];
+  const seenBlock = new Set();
   const cls = (i) =>
     i.approval
       ? 'approval'
@@ -352,9 +379,33 @@ export function squareGrid(t) {
   return h(
     'div',
     { class: 'sq-grid' },
-    order.map((g) => {
+    order.flatMap((g) => {
       const its = t.items.filter((i) => (i.stage || 'Development') === g);
       const done = its.filter((i) => cls(i) === 'done' || cls(i) === 'na').length;
+      const blockHdr = () => {
+        if (g === 'Later') return null;
+        const b = blockOf(g);
+        if (seenBlock.has(b)) return null;
+        seenBlock.add(b);
+        const bi = t.items.filter((i) => {
+          const sg = i.stage || 'Development';
+          return sg !== 'Later' && blockOf(sg) === b;
+        });
+        const bd = bi.filter((i) => cls(i) === 'done' || cls(i) === 'na').length;
+        const st =
+          bi.length && bd === bi.length
+            ? 'done'
+            : bi.some((i) => cls(i) === 'doing')
+              ? 'doing'
+              : 'todo';
+        return h(
+          'div',
+          { class: `blk-h s-${st}` },
+          h('span', { class: 'blk-ic' }, BLOCKS[b][1]),
+          h('span', { class: 'blk-n' }, BLOCKS[b][0]),
+          h('span', { class: 'blk-p' }, `${bi.length ? Math.round((100 * bd) / bi.length) : 0}%`),
+        );
+      };
       const sq = (i) =>
         h('i', {
           class: `sq s-${cls(i)}${i.amends ? ' amends' : ''}`,
@@ -429,7 +480,7 @@ export function squareGrid(t) {
         chip.addEventListener('click', () => chip.classList.toggle('is-open'));
         flow.push(chip);
       }
-      return h(
+      const cat = h(
         'div',
         { class: g === 'Later' ? 'sq-cat sq-later' : 'sq-cat' },
         h(
@@ -455,6 +506,7 @@ export function squareGrid(t) {
             ),
         h('div', { class: 'sq-row cl-flow' }, flow),
       );
+      return [blockHdr(), cat].filter(Boolean);
     }),
   );
 }

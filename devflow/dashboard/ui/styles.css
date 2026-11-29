@@ -1650,6 +1650,41 @@ body {
   display: grid;
   gap: 14px;
 }
+.blk-h {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  margin-top: 6px;
+}
+.blk-ic {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: color-mix(in srgb, currentColor 22%, transparent);
+}
+.blk-p {
+  margin-left: auto;
+}
+.blk-h.s-done {
+  color: #5fc77d;
+}
+.blk-h.s-doing {
+  color: #5b9bff;
+}
+.blk-h.s-todo {
+  color: color-mix(in srgb, currentColor 55%, transparent);
+}
+.sq-grid .sq-cat:not(.sq-later) {
+  border-left: 2px solid color-mix(in srgb, currentColor 18%, transparent);
+  margin-left: 11px;
+  padding-left: 12px;
+}
 .sq-h {
   display: flex;
   justify-content: space-between;
