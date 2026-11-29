@@ -299,6 +299,7 @@ export function buildEvent(cmd, { positional, flags }, now = Date.now()) {
         item: first,
         reason: typeof flags.reason === 'string' ? flags.reason : '',
         ...(flags.na ? { na: true } : {}),
+        ...(flags.force ? { force: true } : {}),
       };
     case 'dropqa':
       return { type: cmd, ts: now, hours: Number(flags.hours ?? 4) };

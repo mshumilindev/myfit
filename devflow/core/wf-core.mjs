@@ -587,6 +587,10 @@ export function reduce(state, event) {
     case 'na': {
       const item = findItem(next, event.item);
       assertFrom(item, ['skipped', 'todo', 'doing', 'blocked'], event.type);
+      if (isQaItem(item) && event.force !== true)
+        throw new Error(
+          `${item.id}: QA is never skipped or not needed (owner 29.11): run it and close it with evidence`,
+        );
       if (item.status !== 'skipped') {
         // not applicable straight from open work (owner 29.11): becomes skipped with the reason kept
         item.status = 'skipped';
@@ -706,6 +710,10 @@ export function reduce(state, event) {
     case 'skip': {
       const item = findItem(next, event.item);
       assertFrom(item, ['todo', 'doing', 'blocked'], event.type);
+      if (isQaItem(item) && event.force !== true)
+        throw new Error(
+          `${item.id}: QA is never skipped or not needed (owner 29.11): run it and close it with evidence`,
+        );
       item.status = 'skipped';
       item.reason = event.reason;
       // na: really not needed for this task (crossed out, counts as done); otherwise a skipped step is still wanted (yellow)
@@ -864,6 +872,8 @@ export function reduce(state, event) {
       assertFrom(item, ['skipped'], event.type);
       item.status = 'todo';
       delete item.reason;
+      delete item.na;
+      delete item.skipReason;
       return next;
     }
     case 'heartbeat':

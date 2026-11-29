@@ -101,3 +101,32 @@ describe('order: technical debt before new designs', () => {
     );
   });
 });
+
+describe('QA is never skipped or not needed', () => {
+  it('skip and na on a QA item throw; unskip reopens it and clears na', () => {
+    const s: any = {
+      task: { id: 'T', title: 't', ts: 1 },
+      items: [
+        { id: 'a', text: 'a', kind: 'step', status: 'done', stage: 'Development', doneAt: 1 },
+        { id: 'qa.a', text: 'q', kind: 'step', status: 'todo', stage: 'Development QA', qaOf: 'a' },
+      ],
+      stall: 0,
+      parked: [],
+    };
+    expect(() => reduce(s, { type: 'skip', ts: 2, item: 'qa.a', reason: 'x' } as never)).toThrow(
+      /never skipped/,
+    );
+    expect(() => reduce(s, { type: 'na', ts: 2, item: 'qa.a' } as never)).toThrow(/never skipped/);
+    const forced: any = reduce(s, {
+      type: 'skip',
+      ts: 2,
+      item: 'qa.a',
+      reason: 'x',
+      na: true,
+      force: true,
+    } as never);
+    const back: any = reduce(forced, { type: 'unskip', ts: 3, item: 'qa.a' } as never);
+    expect(back.items[1]).toMatchObject({ status: 'todo' });
+    expect(back.items[1].na).toBeUndefined();
+  });
+});
