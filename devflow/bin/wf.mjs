@@ -207,6 +207,8 @@ export function buildEvent(cmd, { positional, flags }, now = Date.now()) {
         ts: now,
         item: first,
         ...(flags.live ? { live: true } : {}),
+        // --force: owner explicitly ordered this step out of category order (e.g. "run Development QA first")
+        ...(flags.force ? { force: true } : {}),
         ...(typeof flags.note === 'string' ? { note: flags.note } : {}),
       };
     case 'reopen':

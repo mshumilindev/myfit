@@ -825,7 +825,11 @@ export function progress(state) {
   const items = state.items.filter((i) => !isHidden(i) && !isLockedNow(state.items, i));
   const total = items.length;
   // a skipped step is not needed for this task: it counts as finished
-  const done = items.filter((i) => i.status === 'done' || (i.status === 'skipped' && i.na)).length;
+  // outdated downstream proofs (tests, CI, deploy done before newer work) must be re-run: not progress (owner 29.11)
+  const stale = new Set(staleItems(state).map((i) => i.id));
+  const done = items.filter(
+    (i) => (i.status === 'done' && !stale.has(i.id)) || (i.status === 'skipped' && i.na),
+  ).length;
   const pct = total === 0 ? 0 : Math.round((done / total) * 100);
   return { done, total, pct, left: total === 0 ? 0 : 100 - pct };
 }
