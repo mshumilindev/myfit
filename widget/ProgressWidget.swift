@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 169
+// devflow-widget-rev: 170
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 169
+let widgetRev = 170
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -726,6 +726,7 @@ final class WidgetView: NSView {
     var hits: [Hit] = []
     var squares: [(NSRect, Item)] = []
     var hover: Item? = nil
+    var collapsedBlocks: Set<Int> = []
     /// Text cut with an ellipsis registers its full form here while drawing; hovering it shows the whole text (owner 29.11).
     var cutTips: [(NSRect, String)] = []
     /// Where something is animating on screen (view coordinates, filled by draw): the pulse timer repaints only these rects (R.142)
@@ -2241,9 +2242,22 @@ final class WidgetView: NSView {
                     _ = text("\u{00B7} \(bpct)%", pad + 38 + nw + 5, y + 3, 11, false, 0.55, true)
                     railTopY = y + 18 + 4
                     railColor = bst
+                    let isShut = collapsedBlocks.contains(bk)
+                    let chv = NSBezierPath()
+                    chv.lineWidth = 1.5; chv.lineCapStyle = .round; chv.lineJoinStyle = .round
+                    let hx = w - pad - 8, hy = y + 9
+                    if isShut { chv.move(to: NSPoint(x: hx - 2, y: hy - 4)); chv.line(to: NSPoint(x: hx + 2, y: hy)); chv.line(to: NSPoint(x: hx - 2, y: hy + 4)) } else { chv.move(to: NSPoint(x: hx - 4, y: hy - 2)); chv.line(to: NSPoint(x: hx, y: hy + 2)); chv.line(to: NSPoint(x: hx + 4, y: hy - 2)) }
+                    ov(0.55).setStroke()
+                    chv.stroke()
+                    let bkk = bk
+                    hits.append(Hit(rect: NSRect(x: pad, y: y - 4, width: w - 2 * pad, height: 26)) {
+                        if self.collapsedBlocks.contains(bkk) { self.collapsedBlocks.remove(bkk) } else { self.collapsedBlocks.insert(bkk) }
+                        self.onChange()
+                    })
                 }
                 y += 18 + 8
             }
+            if bk >= 0 && collapsedBlocks.contains(bk) { continue }
             if g == "Later" { y += 16 }  // air above the Later panel
             let ind: CGFloat = g == "Later" ? 0 : 38
             if draw && fit(g, 11, true, w - 2 * pad - 60 - ind) != g { cutTips.append((NSRect(x: pad + ind, y: y - 2, width: w - 2 * pad - 60 - ind, height: 18), g)) }
