@@ -809,6 +809,19 @@ export function reduce(state, event) {
         throw new Error(
           `${item.id} is locked (bud): it starts only when all other work is closed. Close or skip the rest, or wf unlock ${item.id}.`,
         );
+      // work started before the previous item finished is closed only after that item's live QA (verifier finding)
+      if (
+        item.status === 'doing' &&
+        next.qaPerItem &&
+        !isQaItem(item) &&
+        stageBaseOf(guessStage(item)) === 'Development'
+      ) {
+        const open = qaHoldingLine(next).filter((q) => q.qaOf !== item.id);
+        if (open.length)
+          throw new Error(
+            `${item.id}: live QA of the finished item is still open (${open.map((q) => q.id).join(', ')}); close it before this one`,
+          );
+      }
       if (
         item.status === 'todo' ||
         (item.status === 'done' && DOWNSTREAM_BASES.has(stageBaseOf(guessStage(item))))
@@ -1121,14 +1134,14 @@ function gateOrder(state, item, event) {
           .join(', ')}). Finish and QA them first.`,
       );
   }
-  if (state.qaPerItem && base !== 'Development QA' && !item.locked) {
+  if (state.qaPerItem && base !== 'Development QA') {
     const open = qaHoldingLine(state);
     if (open.length)
       throw new Error(
         `${item.id}: live QA of the finished item is still open (${open.map((q) => q.id).join(', ')}). Run it on the live app (screenshots, verifier PASS), and only then the next item.`,
       );
   }
-  if (!state.qaPerItem && state.qaPending && base !== 'Development QA' && !item.locked) {
+  if (!state.qaPerItem && state.qaPending && base !== 'Development QA') {
     throw new Error(
       `${item.id}: Development QA ще не дало PASS для попереднього пункту розробки. Пройди dev-qa.1 → dev-qa.2 → dev-qa.3 на живому застосунку (скріни, верифікатор PASS), і лише потім наступний пункт.`,
     );

@@ -209,6 +209,23 @@ describe('development order is hard (owner 29.11)', () => {
       wf('add', 'qa.Z', '--kind', 'extra', '--stage', 'Development QA', '--text', 'x').code,
     ).not.toBe(0);
   });
+
+  it('lock+block+doing and work started before the previous item finished cannot close past an open QA', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'wf-ord4-'));
+    const wf = (...a: string[]) => run(a, { dir });
+    wf('start', 'T-12', 't', '--no-branch');
+    wf('add', 'D.1', '--kind', 'extra', '--text', 'first build step');
+    wf('add', 'D.2', '--kind', 'extra', '--text', 'second build step');
+    wf('add', 'D.3', '--kind', 'extra', '--text', 'third build step');
+    wf('doing', 'D.1', '--force');
+    wf('doing', 'D.2', '--force');
+    wf('done', 'D.1', '--evidence', 'x');
+    wf('qa-sync', '--since', '6');
+    expect(wf('done', 'D.2', '--evidence', 'x').code).not.toBe(0);
+    wf('lock', 'D.3');
+    wf('block', 'D.3', '--needs', 'access', '--reason', 'x');
+    expect(wf('doing', 'D.3').code).not.toBe(0);
+  });
 });
 
 describe('Design QA waits for the built feature (owner 29.11)', () => {
