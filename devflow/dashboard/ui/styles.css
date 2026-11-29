@@ -1765,3 +1765,39 @@ body {
 .cl-fill.s-todo {
   background: #8a8aa0;
 }
+
+.cl-chip.s-blocked {
+  border-color: #e5534b;
+}
+.cl-chip.s-doing,
+.cl-chip.s-rechecking {
+  border-color: #4f8cff;
+}
+.cl-chip .t-m,
+.tbl .row .t-m {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* a table row never makes the page wider than the screen (mobile 390) */
+.tbl .row,
+.tbl .row > * {
+  min-width: 0;
+}
+.tbl .row {
+  max-width: 100%;
+}
+
+/* the chapter bar has one block per item: it must shrink instead of widening the page on a phone */
+.chap-bar {
+  max-width: 100%;
+  overflow: hidden;
+}
+@media (max-width: 600px) {
+  .chap-bar {
+    gap: 1px;
+  }
+  .chap {
+    min-width: 1px;
+  }
+}

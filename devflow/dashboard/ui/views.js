@@ -377,7 +377,7 @@ function squareGrid(t) {
         const open = d < list.length;
         const chip = h(
           'div',
-          { class: `cl-chip s-${worst}${open ? ' is-open' : ''}`, tabindex: '0', role: 'button' },
+          { class: `cl-chip s-${worst}${open ? ' has-open' : ''}`, tabindex: '0', role: 'button' },
           h(
             'div',
             { class: 'cl-top' },
@@ -782,7 +782,7 @@ function weakCard(weak) {
         .map((w) =>
           h(
             'div',
-            { class: 'row', style: 'grid-template-columns:60px 70px minmax(0,1fr)' },
+            { class: 'row', style: 'grid-template-columns:44px 56px minmax(0,1fr);min-width:0' },
             h('span', { class: 'pill n' }, w.id),
             h('span', { class: 't-m' }, w.status),
             h('span', { class: 't-m' }, w.fix ? `${w.text} \u2192 ${w.fix}` : w.text),
@@ -1408,7 +1408,7 @@ function designLinks(t) {
     withLink.map(({ i, url }) =>
       h(
         'div',
-        { class: 'row', style: 'grid-template-columns:70px minmax(0,1fr) 150px' },
+        { class: 'row', style: 'grid-template-columns:54px minmax(0,1fr) auto;min-width:0' },
         h('span', { class: 'pill n' }, i.id),
         h('span', { class: 't-m' }, String(i.text ?? '').slice(0, 90)),
         h(
