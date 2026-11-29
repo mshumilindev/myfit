@@ -337,7 +337,8 @@ function treemapOf(category, groups, width, cls, sq, rank, onOpen) {
       .map((i) => (cls(i) === 'na' ? 'done' : cls(i)))
       .sort((a, b) => rank[a] - rank[b])[0];
     const live = list.some((i) => ['doing', 'rechecking'].includes(cls(i)));
-    const { size, gap } = squareSize(list.length, t.w, t.h);
+    const narrow = t.w < 110;
+    const { size, gap } = squareSize(list.length, t.w, t.h, narrow ? 44 : 30);
     const sorted = [...list].sort((a, b) => rank[cls(a)] - rank[cls(b)]);
     const tile = h(
       'div',
@@ -350,8 +351,8 @@ function treemapOf(category, groups, width, cls, sq, rank, onOpen) {
       },
       h(
         'div',
-        { class: 'tm-top' },
-        h('span', { class: 'tm-n' }, t.key),
+        { class: `tm-top${narrow ? ' tm-top-col' : ''}` },
+        h('span', { class: 'tm-n', title: t.key }, t.key),
         h('span', { class: 't-m' }, `${d}/${list.length}`),
       ),
       h(
