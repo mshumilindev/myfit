@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 import process from 'node:process';
 import { createHash } from 'node:crypto';
 import { isLockedNow, staleItems } from '../core/wf-core.mjs';
-import { LOCAL_PROOF } from './wf-recheck.mjs';
+import { LOCAL_PROOF } from '../core/wf-gates.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 // one cycle a minute (owner 29.11): cheap local checks only, nothing is fetched or woken when the state did not change

@@ -2,8 +2,8 @@
  * SPO-639 (WF-A): `wf` core + CLI. Contracts: done needs evidence, journal never holds text/evidence,
  * status stays ≤12 lines, stall hints change of approach (never stop).
  */
-import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { execFile } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { execFile, spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { promisify } from 'node:util';
 import { join } from 'node:path';
@@ -557,6 +557,21 @@ describe('wf recheck only re-proves what a local command can prove', () => {
     for (const id of ['gate.1', 'gate.3', 'tests.1']) expect(LOCAL_PROOF.has(id)).toBe(true);
     for (const id of ['ci.1', 'deploy-test.1', 'deploy-prod.1', 'gate.5', 'gate.13', 'W5'])
       expect(LOCAL_PROOF.has(id)).toBe(false);
+  });
+
+  it('wf-recheck as the entry point does not deadlock on its own wf.mjs import (no snapshot -> recheck cycle)', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'rcycle-'));
+    mkdirSync(join(dir, '.claude', 'state'), { recursive: true });
+    writeFileSync(
+      join(dir, '.claude', 'state', 'wf.json'),
+      JSON.stringify({ version: 1, tasks: {}, items: [], events: [] }),
+    );
+    const r = spawnSync(process.execPath, ['devflow/bin/wf-recheck.mjs', '--only', 'nothing'], {
+      encoding: 'utf8',
+      env: { ...process.env, CLAUDE_PROJECT_DIR: dir },
+    });
+    expect(r.stderr).not.toMatch(/unsettled top-level await/);
+    expect(r.status).toBe(0);
   });
 
   it('never runs the full suite for CI or deploy steps that only a real cpd proves', async () => {

@@ -4,7 +4,7 @@
  * `node devflow/bin/wf-snapshot.mjs > snapshot.json` feeds the Progress panel and the wf-state publisher.
  * Always English; paths come from devflow.config.json.
  */
-import { LOCAL_PROOF } from './wf-recheck.mjs';
+import { LOCAL_PROOF } from '../core/wf-gates.mjs';
 import { existsSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { basename, dirname, join } from 'node:path';
