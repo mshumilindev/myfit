@@ -398,7 +398,7 @@ export function qaHoldingLine(state) {
       q.qaKind !== 'design' &&
       (q.status === 'todo' ||
         q.status === 'doing' ||
-        (q.status === 'blocked' && !(q.needs === 'cpd' && /cpd|deploy|push|release|prod|ci\b/i.test(q.reason ?? '')))) &&
+        (q.status === 'blocked' && !(q.needs === 'cpd' && /\b(cpd|deploy(ed|ment)?|push(ed)?|release|prod(uction)?|ci)\b/i.test(q.reason ?? '')))) &&
       state.items.find((d) => d.id === q.qaOf)?.status === 'done',
   );
 }
@@ -694,7 +694,14 @@ export function reduce(state, event) {
     case 'na': {
       const item = findItem(next, event.item);
       assertFrom(item, ['skipped', 'todo', 'doing', 'blocked'], event.type);
-      if (isQaItem(item) && event.force !== true)
+      if (
+        isQaItem(item) &&
+        !(
+          event.force === true &&
+          typeof event.ownerWord === 'string' &&
+          event.ownerWord.trim().length >= 5
+        )
+      )
         throw new Error(
           `${item.id}: QA is never skipped or not needed (owner 29.11): run it and close it with evidence`,
         );
@@ -823,7 +830,14 @@ export function reduce(state, event) {
     case 'skip': {
       const item = findItem(next, event.item);
       assertFrom(item, ['todo', 'doing', 'blocked'], event.type);
-      if (isQaItem(item) && event.force !== true)
+      if (
+        isQaItem(item) &&
+        !(
+          event.force === true &&
+          typeof event.ownerWord === 'string' &&
+          event.ownerWord.trim().length >= 5
+        )
+      )
         throw new Error(
           `${item.id}: QA is never skipped or not needed (owner 29.11): run it and close it with evidence`,
         );

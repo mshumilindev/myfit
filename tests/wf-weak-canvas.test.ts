@@ -147,6 +147,10 @@ describe('development order is hard (owner 29.11)', () => {
     wf('block', 'qa.D.1', '--needs', 'cpd', '--reason', 'waits');
     expect(wf('doing', 'D.2').code).not.toBe(0);
     wf('unblock', 'qa.D.1');
+    wf('block', 'qa.D.1', '--needs', 'cpd', '--reason', 'waiting for product owner');
+    expect(wf('doing', 'D.2').code).not.toBe(0);
+    wf('unblock', 'qa.D.1');
+    expect(wf('skip', 'qa.D.1', '--reason', 'x', '--force').code).not.toBe(0);
     wf('block', 'qa.D.1', '--needs', 'cpd', '--reason', 'needs deploy to prod to prove it');
     expect(wf('doing', 'D.2').code).toBe(0);
   });

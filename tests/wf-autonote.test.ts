@@ -193,6 +193,7 @@ describe('QA is never skipped or not needed', () => {
       reason: 'x',
       na: true,
       force: true,
+      ownerWord: 'owner said skip it',
     } as never);
     const back: any = reduce(forced, { type: 'unskip', ts: 3, item: 'qa.a' } as never);
     expect(back.items[1]).toMatchObject({ status: 'todo' });
