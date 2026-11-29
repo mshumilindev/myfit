@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 103
+// devflow-widget-rev: 104
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 103
+let widgetRev = 104
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -2448,6 +2448,23 @@ final class WidgetView: NSView {
                     else if let h = hits.last(where: { $0.rect.contains(NSPoint(x: sq.0.midX, y: sq.0.midY)) }) { h.action(); log.append("click \(arg)") }
                     else { log.append("no hit \(arg)") }
                 } else { log.append("no square \(arg) on tab \(tab)") }
+            case "tap":
+                // viewport point in points (screenshot pixels / 2), the same path a real click takes
+                let tx = CGFloat(Double(parts.count > 1 ? parts[1] : "") ?? 0), ty = CGFloat(Double(parts.count > 2 ? parts[2] : "") ?? 0)
+                let tp = NSPoint(x: tx, y: ty + scrollY)
+                if let h = hits.last(where: { $0.rect.contains(tp) }) { h.action(); log.append("tap \(Int(tx)),\(Int(ty))") } else { log.append("no hit at \(Int(tx)),\(Int(ty))") }
+            case "frames":
+                let n = max(1, min(12, Int(arg) ?? 4))
+                let dir = NSHomeDirectory() + "/.devflow/shots/frames"
+                try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+                for k in 0..<n {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25 * Double(k)) { [weak self] in
+                        guard let me = self, let rep = me.bitmapImageRepForCachingDisplay(in: me.bounds) else { return }
+                        me.cacheDisplay(in: me.bounds, to: rep)
+                        if let d = rep.representation(using: .png, properties: [:]) { try? d.write(to: URL(fileURLWithPath: dir + "/f\(k).png")) }
+                    }
+                }
+                log.append("frames \(n)")
             case "shot": log.append("shot")
             default: log.append("unknown \(c)")
             }
