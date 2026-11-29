@@ -398,7 +398,13 @@ export function nextItem(state) {
   }
   // everything new is done: what is left is proving the downstream work again (outdated tests, CI, deploys)
   // (CI and deploys are proven by `cpd`, the owner's word, so only tests are re-run by the chat itself)
-  return staleItems(state).find((i) => stageBaseOf(guessStage(i)) === 'Tests') ?? null;
+  // an outdated generic Development QA step (dev-qa.1-3) is real live work for the chat, never left unattended (owner 29.11)
+  const outdated = staleItems(state);
+  return (
+    outdated.find((i) => stageBaseOf(guessStage(i)) === 'Tests') ??
+    outdated.find((i) => stageBaseOf(guessStage(i)) === 'Development QA') ??
+    null
+  );
 }
 
 /**

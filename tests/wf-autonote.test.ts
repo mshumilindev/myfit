@@ -147,6 +147,30 @@ describe('recheck is not held by an unstarted design', () => {
   });
 });
 
+describe('outdated generic Development QA is offered as work', () => {
+  it('nextItem returns a stale dev-qa step when nothing else is open', async () => {
+    const { nextItem } = await import('../devflow/core/wf-core.mjs');
+    const s: any = {
+      task: { id: 'T', title: 't', ts: 1 },
+      lastAdd: 100,
+      items: [
+        { id: 'R.1', text: 'r', kind: 'step', status: 'done', stage: 'Development', doneAt: 150 },
+        {
+          id: 'dev-qa.1',
+          text: 'q',
+          kind: 'step',
+          status: 'done',
+          stage: 'Development QA',
+          doneAt: 50,
+        },
+      ],
+      stall: 0,
+      parked: [],
+    };
+    expect((nextItem(s) as any)?.id).toBe('dev-qa.1');
+  });
+});
+
 describe('QA is never skipped or not needed', () => {
   it('skip and na on a QA item throw; unskip reopens it and clears na', () => {
     const s: any = {
