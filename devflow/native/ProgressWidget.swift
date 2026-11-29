@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 105
+// devflow-widget-rev: 106
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 105
+let widgetRev = 106
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -2586,6 +2586,10 @@ final class App: NSObject {
         Timer.scheduledTimer(withTimeInterval: 4, repeats: true) { _ in self.refresh(); self.frontChanged() }
         // Pulse frame rate: only while something is in progress and the panel is on screen.
         Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { _ in
+            // a re-check shimmer redraws every 4th tick (about 2.5 fps): the full layout is redrawn each time and 30+ shimmering squares stalled the main thread (R.87)
+            self.pulseTick += 1
+            let calm = self.view.snap.cards.contains { $0.items.contains { $0.rechecking } }
+            if calm && self.pulseTick % 4 != 0 { return }
             if (self.view.hasDoing || !loadFirstDone || !loadFailed.isEmpty) && self.panel.isVisible { self.view.needsDisplay = true }
         }
     }
@@ -2658,6 +2662,7 @@ final class App: NSObject {
     var launched = false
     var lastShot = Date.distantPast
     var napBlock: NSObjectProtocol? = nil
+    var pulseTick = 0
     func refresh() {
         if refreshing { return }
         refreshing = true
