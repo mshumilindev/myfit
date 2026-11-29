@@ -10,10 +10,12 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import process from 'node:process';
+import { createHash } from 'node:crypto';
 import { isLockedNow, staleItems } from '../core/wf-core.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const CYCLE_MS = 20_000;
+// one cycle a minute (owner 29.11): cheap local checks only, nothing is fetched or woken when the state did not change
+const CYCLE_MS = 60_000;
 const RECHECK_EVERY_MS = 180_000;
 
 /** Open work the watchdog stays for: items still to do or in progress (locked and optional ones do not count). */
@@ -29,6 +31,14 @@ export function openWork(state) {
 /** Whether the watchdog should keep running: open work, or outdated steps a local command can still prove. */
 export function shouldRun(state) {
   return openWork(state) > 0 || (state?.task ? staleItems(state).length > 0 : false);
+}
+
+/** Content fingerprint of the wf state: equal fingerprints mean there is nothing new to act on or to report. */
+export function fingerprint(raw) {
+  return createHash('sha1')
+    .update(String(raw ?? ''))
+    .digest('hex')
+    .slice(0, 12);
 }
 
 export function heartbeatFile(dir) {

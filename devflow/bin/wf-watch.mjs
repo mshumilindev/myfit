@@ -1,0 +1,69 @@
+#!/usr/bin/env node
+/**
+ * Change-only watcher for the chat (use it with the Monitor tool). Every minute it looks at the local wf state and
+ * prints ONE line only when something changed or needs a nudge; while nothing changes it prints nothing, so the model
+ * is not woken and no tokens are spent (owner 29.11: "if nothing changed, no request").
+ *
+ * Signals (one line each): CHANGED (state differs from the last look), NO-DOING (open work but nothing in progress),
+ * WATCHDOG-DEAD (open work and the daemon heartbeat is gone), STALL (nothing changed for STALL_MIN with work open).
+ */
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import process from 'node:process';
+import { fingerprint, isAlive, openWork } from './wf-watchdog.mjs';
+
+const MINUTE = 60_000;
+
+/** Pure decision: what to report for this look, given the previous one. Returns { line, next }. */
+export function signal(prev, now, { state, alive, stallMs = 10 * MINUTE }) {
+  const fp = fingerprint(JSON.stringify(state ?? null));
+  const open = openWork(state);
+  const doing = (state?.items ?? []).some((i) => i.status === 'doing');
+  const next = { fp, since: prev && prev.fp === fp ? prev.since : now, said: prev?.said ?? {} };
+  if (!prev) return { line: null, next };
+  let line = null;
+  if (prev.fp !== fp) {
+    line = `CHANGED: ${open} open, ${doing ? 'something doing' : 'nothing doing'}`;
+    next.said = {};
+  } else if (open > 0 && !alive && !next.said.dead) {
+    line = 'WATCHDOG-DEAD: open work but the daemon heartbeat is gone';
+    next.said = { ...next.said, dead: true };
+  } else if (open > 0 && !doing && !next.said.nodoing && now - next.since >= 2 * MINUTE) {
+    line = 'NO-DOING: open work, nothing in progress';
+    next.said = { ...next.said, nodoing: true };
+  } else if (open > 0 && !next.said.stall && now - next.since >= stallMs) {
+    line = `STALL: no change for ${Math.round((now - next.since) / MINUTE)} min with ${open} open`;
+    next.said = { ...next.said, stall: true };
+  }
+  return { line, next };
+}
+
+async function main() {
+  const root = process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
+  const dir = join(root, '.claude', 'state');
+  let prev = null;
+  for (;;) {
+    let state = null;
+    try {
+      state = JSON.parse(readFileSync(join(dir, 'wf.json'), 'utf8'));
+    } catch {
+      /* half-written: look again next minute */
+    }
+    const { line, next } = signal(prev, Date.now(), { state, alive: isAlive(dir) });
+    if (line) console.log(line);
+    prev = next;
+    if (state && openWork(state) === 0) {
+      console.log('DONE: no open work');
+      break;
+    }
+    await new Promise((r) => setTimeout(r, MINUTE));
+  }
+}
+
+if (
+  process.argv[1] &&
+  existsSync(process.argv[1]) &&
+  fileURLToPath(import.meta.url) === process.argv[1]
+)
+  await main();
