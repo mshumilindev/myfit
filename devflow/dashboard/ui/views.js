@@ -311,9 +311,11 @@ function topicOf(i) {
   const feat = /^Development · (.+)$/.exec(i.stage ?? '')?.[1];
   if (feat) return feat;
   return (
+    i.topic ||
     String(i.id)
       .replace(/^(qa|dq)\./, '')
-      .split('.')[0] || String(i.id)
+      .split('.')[0] ||
+    String(i.id)
   );
 }
 

@@ -1,14 +1,14 @@
 import Cocoa
 
-// devflow-widget-rev: 122
+// devflow-widget-rev: 123
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 122
+let widgetRev = 123
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
 }
 
-struct Item { let id: String; let text: String; let status: String; let why: String; let evidence: String; let stage: String; let stale: Bool; var about = ""; var from = ""; var cid = ""; var na = false; var locked = false; var rechecking = false; var canvas = ""; var amends = "" }
+struct Item { let id: String; let text: String; let status: String; let why: String; let evidence: String; let stage: String; let stale: Bool; var about = ""; var from = ""; var cid = ""; var na = false; var locked = false; var rechecking = false; var canvas = ""; var amends = ""; var topic = "" }
 struct Card { let task: String; let pct: Int; let done: Int; let total: Int; let eta: String; let now: String; let items: [Item]; let at: Double; let source: String; let branch: String; var title = ""; var blurb = ""; var nextKind = ""; var nextLabel = ""; var nextPrompt = ""; var nextNote = ""; var nextStage = ""; var doingList: [(String, String, String)] = []; var questions: [Question] = []; var chat = ""; var doingPct: [Int] = [] }
 struct Question { let id: String; let text: String; let status: String; var options: [String] = []; var answer = ""; var item = ""; var askedAt = 0.0 }
 func parseQuestions(_ v: Any?) -> [Question] {
@@ -262,7 +262,7 @@ func loadSnapshot(fast: Bool = false) -> Snapshot {
         let src = str(o["source"])
         for t in (o["tasks"] as? [[String: Any]]) ?? [] {
             let items = ((t["blocks"] as? [[String: Any]]) ?? []).map {
-                Item(id: str($0["id"]), text: str($0["text"]), status: str($0["status"]), why: str($0["why"]), evidence: str($0["evidence"]), stage: str($0["stage"]), stale: ($0["stale"] as? Bool) ?? false, about: str($0["about"]), from: str($0["from"]), cid: str($0["cid"]), na: ($0["na"] as? Bool) ?? false, locked: ($0["lockedNow"] as? Bool) ?? false, rechecking: ($0["rechecking"] as? Bool) ?? false, canvas: str($0["canvas"]), amends: str($0["amends"]))
+                Item(id: str($0["id"]), text: str($0["text"]), status: str($0["status"]), why: str($0["why"]), evidence: str($0["evidence"]), stage: str($0["stage"]), stale: ($0["stale"] as? Bool) ?? false, about: str($0["about"]), from: str($0["from"]), cid: str($0["cid"]), na: ($0["na"] as? Bool) ?? false, locked: ($0["lockedNow"] as? Bool) ?? false, rechecking: ($0["rechecking"] as? Bool) ?? false, canvas: str($0["canvas"]), amends: str($0["amends"]), topic: str($0["topic"]))
             }
             snap.cards.append(Card(task: str(t["task"]), pct: num(t["pct"]), done: num(t["done"]), total: num(t["total"]),
                                    eta: str(t["eta"]), now: str(t["now"]), items: items, at: at, source: src, branch: str(t["branch"]), title: str(t["title"]), blurb: str(t["summary"]),
@@ -654,6 +654,7 @@ func clusterStage(_ it: Item) -> String {
 func clusterTopic(_ it: Item) -> String {
     let p = "Development \u{00B7} "
     if it.stage.hasPrefix(p) { return String(it.stage.dropFirst(p.count)) }
+    if !it.topic.isEmpty { return it.topic }
     var id = it.id
     if id.hasPrefix("qa.") || id.hasPrefix("dq.") { id = String(id.dropFirst(3)) }
     return id.split(separator: ".").first.map(String.init) ?? it.id
@@ -663,7 +664,7 @@ func clusterPlainHeight(_ n: Int, _ width: CGFloat) -> CGFloat {
     return ceil(CGFloat(n) / cols) * 16
 }
 func clusterHeight(_ n: Int, _ width: CGFloat) -> CGFloat { max(110, (clusterPlainHeight(n, width) * 0.6).rounded()) }
-/// nil = a plain list; else the topics (topics below 4 items folded into "Other"), biggest first.
+/// nil = a plain list; else the topics (topics below 4 items folded into "Smaller topics"), biggest first.
 func clusterPlan(_ items: [Item], _ width: CGFloat) -> [(String, [Item])]? {
     let n = items.count
     if n < clusterMinItems { return nil }
@@ -675,7 +676,7 @@ func clusterPlan(_ items: [Item], _ width: CGFloat) -> [(String, [Item])]? {
     if !(clusterPlainHeight(n, width) > clusterHeight(n, width) + 24) { return nil }
     var out: [(String, [Item])] = big.map { ($0, map[$0] ?? []) }
     let rest = order.filter { (map[$0]?.count ?? 0) < clusterMinTopicItems }.flatMap { map[$0] ?? [] }
-    if !rest.isEmpty { out.append(("Other", rest)) }
+    if !rest.isEmpty { out.append(("Smaller topics", rest)) }
     return out
 }
 func clusterSquarify(_ items: [(String, CGFloat)], _ W: CGFloat, _ H: CGFloat) -> [(String, NSRect)] {

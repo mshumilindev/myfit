@@ -88,8 +88,8 @@ export function squareSize(n, w, h, head = 30) {
   return { size: 3, gap: 2, fits: false };
 }
 
-/** Topics below MIN_TOPIC_ITEMS fold into one "Other" tile so the treemap never fills with unreadable slivers. */
-export function mergeSmall(groups, other = 'Other') {
+/** Topics below MIN_TOPIC_ITEMS fold into one "Smaller topics" tile so the treemap never fills with unreadable slivers. */
+export function mergeSmall(groups, other = 'Smaller topics') {
   const out = new Map();
   const rest = [];
   for (const [k, l] of groups) {
