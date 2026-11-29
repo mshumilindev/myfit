@@ -599,7 +599,7 @@ export function reduce(state, event) {
         throw new Error(`item exists: ${event.item}`);
       if (
         stageBaseOf(String(event.stage ?? '')).toLowerCase() === 'development qa' &&
-        !/^dev-qa\./.test(String(event.item))
+        !/^dev-qa\.[123]$/.test(String(event.item))
       )
         throw new Error(`${event.item}: only QA items live in Development QA (owner 29.11)`);
       next.items.push({
@@ -805,6 +805,10 @@ export function reduce(state, event) {
         );
       assertFrom(item, ['todo', 'doing', 'done'], event.type);
       // a proof is valid only for finished code: a re-run of a downstream step waits for the open work before it too
+      if (item.status === 'todo' && isLockedNow(next.items, item))
+        throw new Error(
+          `${item.id} is locked (bud): it starts only when all other work is closed. Close or skip the rest, or wf unlock ${item.id}.`,
+        );
       if (
         item.status === 'todo' ||
         (item.status === 'done' && DOWNSTREAM_BASES.has(stageBaseOf(guessStage(item))))
@@ -1020,7 +1024,7 @@ export function reduce(state, event) {
       if (
         stageBaseOf(String(event.stage ?? '')).toLowerCase() === 'development qa' &&
         !isQaItem(item) &&
-        !/^dev-qa\./.test(item.id)
+        !/^dev-qa\.[123]$/.test(item.id)
       )
         throw new Error(
           `${item.id}: only QA items live in Development QA; restaging build work there would skip the order (owner 29.11)`,
