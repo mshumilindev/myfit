@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 148
+// devflow-widget-rev: 149
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 148
+let widgetRev = 149
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -724,6 +724,9 @@ final class WidgetView: NSView {
     var hover: Item? = nil
     /// Text cut with an ellipsis registers its full form here while drawing; hovering it shows the whole text (owner 29.11).
     var cutTips: [(NSRect, String)] = []
+    /// Where something is animating on screen (view coordinates, filled by draw): the pulse timer repaints only these rects (R.142)
+    var animRects: [NSRect] = []
+    func spot(_ r: NSRect, _ pad: CGFloat = 6) { animRects.append(r.insetBy(dx: -pad, dy: -pad).offsetBy(dx: 0, dy: -scrollY)) }
     var cutHover: (NSRect, String)? = nil
     /// A tapped square asks the next draw to scroll its details card into view (owner 29.11).
     var pendingScroll = false
@@ -1789,6 +1792,7 @@ final class WidgetView: NSView {
                 let tile = NSRect(x: rix, y: y + 14, width: 28, height: 28)
                 rk.withAlphaComponent(0.20).setFill()
                 NSBezierPath(roundedRect: tile, xRadius: 8, yRadius: 8).fill()
+                spot(tile, 2)
                 let kv = CGFloat(0.5 + 0.5 * sin(Date().timeIntervalSinceReferenceDate * 2 * Double.pi / 2.4))
                 let ang = CGFloat(Date().timeIntervalSinceReferenceDate * 2.2).truncatingRemainder(dividingBy: 2 * .pi) * 180 / .pi
                 let arc = NSBezierPath()
@@ -1949,6 +1953,7 @@ final class WidgetView: NSView {
                     }
                     if it.rechecking {
                         // re-check running: a travelling shimmer over the square (phase shifted per square) and a marching dashed ring
+                        spot(r, 2)
                         let t = Date().timeIntervalSinceReferenceDate
                         let ph = CGFloat(0.5 + 0.5 * sin(t * 2 * Double.pi / 0.9 - Double(r.minX + r.minY * 3) / 28))
                         NSColor(srgbRed: 0.62, green: 0.86, blue: 1, alpha: 0.18 + 0.52 * ph).setFill()
@@ -1994,6 +1999,7 @@ final class WidgetView: NSView {
             if draw {
                 let k = pulse
                 for r in pulsing {
+                    spot(r)
                     color("doing").withAlphaComponent(0.30 * (1 - k)).setFill()
                     NSBezierPath(roundedRect: r.insetBy(dx: -3.5 * k - 1, dy: -3.5 * k - 1), xRadius: 5, yRadius: 5).fill()
                     NSColor(srgbRed: 0.36 + 0.16 * k, green: 0.66 + 0.14 * k, blue: 1, alpha: 0.75 + 0.25 * k).setFill()
@@ -2003,6 +2009,7 @@ final class WidgetView: NSView {
                 let t = Date().timeIntervalSinceReferenceDate
                 let kv = CGFloat(0.5 + 0.5 * sin(t * 2 * Double.pi / 2.4))
                 for r in pulsingRV {
+                    spot(r)
                     let tc = rvColor()
                     tc.withAlphaComponent(0.30 * (1 - kv)).setFill()
                     NSBezierPath(roundedRect: r.insetBy(dx: -3.5 * kv - 1, dy: -3.5 * kv - 1), xRadius: 5, yRadius: 5).fill()
@@ -2640,6 +2647,7 @@ final class WidgetView: NSView {
         path.stroke()
         NSGraphicsContext.current?.cgContext.translateBy(x: 0, y: -scrollY)
         cutTips = []
+        animRects = []
         detailRect = .zero
         contentHeight = render(bounds.width, true)
         if pendingScroll && selected == nil { pendingScroll = false }
@@ -2906,16 +2914,22 @@ final class App: NSObject {
         refresh()
         Timer.scheduledTimer(withTimeInterval: 4, repeats: true) { _ in self.refresh(); self.frontChanged() }
         // Pulse frame rate: only while something is in progress and the panel is on screen.
-        Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { _ in
+        Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { _ in
             // a re-check shimmer redraws every 2nd tick (about 2.5 fps): the full layout is redrawn each time and 30+ shimmering squares stalled the main thread (R.87)
             self.pulseTick += 1
             let calm = self.view.snap.cards.contains { $0.items.contains { $0.rechecking } }
-            if calm && self.pulseTick % 2 != 0 { return }
+            if calm && self.pulseTick % 4 != 0 { return }
             // the loading plaque grows and shrinks with its milestones: re-place the panel every tick while it shows (and once when it ends), otherwise it stays at a stale, cropped size
             let loadingNow = self.view.loadingNow
             if loadingNow || self.wasLoading { self.place() }
             self.wasLoading = loadingNow
-            if (self.view.hasDoing || !loadFirstDone || !loadFailed.isEmpty) && self.panel.isVisible { self.view.needsDisplay = true }
+            guard self.panel.isVisible else { return }
+            // only the animated squares are repainted (R.142); a full repaint stays for the loading plaque, the start-up and a view that has not drawn yet
+            if !self.view.animRects.isEmpty && loadFirstDone && loadFailed.isEmpty && !loadingNow {
+                for r in self.view.animRects { self.view.setNeedsDisplay(r) }
+            } else if self.view.hasDoing || !loadFirstDone || !loadFailed.isEmpty {
+                self.view.needsDisplay = true
+            }
         }
     }
 
