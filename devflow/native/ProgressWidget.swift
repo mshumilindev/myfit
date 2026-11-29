@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 161
+// devflow-widget-rev: 162
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 161
+let widgetRev = 162
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -1890,7 +1890,7 @@ final class WidgetView: NSView {
                 _ = wrapped(anote, aix, ty, atw, 12, 0.7, true)
                 ty += atn + 10
                 var bx = aix
-                for _ in apItems.prefix(30) {
+                for _ in apItems.prefix(24) {
                     ak.setFill()
                     NSBezierPath(roundedRect: NSRect(x: bx, y: ty, width: 10, height: 10), xRadius: 3, yRadius: 3).fill()
                     bx += 14
