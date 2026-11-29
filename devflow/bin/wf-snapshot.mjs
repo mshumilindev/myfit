@@ -115,7 +115,7 @@ const STAGE_PURPOSE = {
 export function aboutOf(i, stale) {
   const stage = stageOf(i);
   const purpose = STAGE_PURPOSE[stage] ?? '';
-  const proof = i.evidence ? ` Proof: ${i.evidence}` : '';
+  const proof = i.evidence ? ` Proof: ${noCanvasUrl(i.evidence)}` : '';
   let state;
   if (i.status === 'done')
     state = stale
@@ -134,9 +134,8 @@ export function aboutOf(i, stale) {
   else
     state =
       'Not started. It is part of the plan, so it has to be done (or skipped with a reason) before the task is complete.';
-  // the canvas link goes first: the tooltip and the click card clip the end, and the exact screens must stay visible
-  const canvas = i.canvas ? `Canvas: ${i.canvas}. ` : '';
-  return `${canvas}${purpose} ${state}`.trim().slice(0, 420);
+  // the link is only ever the "Copy design link" button, never text (owner 29.11): strip every canvas URL from the words
+  return noCanvasUrl(`${purpose} ${state}`).slice(0, 420);
 }
 
 /** Stages that only prove older work: anything done there before a later `add` no longer covers the whole task. */
@@ -351,7 +350,7 @@ export function summarize(
         i.status === 'blocked'
           ? `Waiting on: ${i.needs ?? '?'}${i.reason ? ` · ${i.reason}` : ''}`
           : (i.reason ?? ''),
-      evidence: i.evidence ?? '',
+      evidence: noCanvasUrl(i.evidence ?? ''),
       stage: stageOf(i),
       stale: stale.has(i.id),
       ...(i.from === 'owner' ? { from: 'owner' } : {}),
@@ -766,4 +765,13 @@ export function buildSnapshot({
 
 if (process.argv[1] && basename(process.argv[1]) === 'wf-snapshot.mjs') {
   process.stdout.write(`${JSON.stringify(buildSnapshot())}\n`);
+}
+
+/** Removes claude.ai artifact links from free text; the widget shows them only as a copy button. */
+export function noCanvasUrl(text) {
+  return String(text ?? '')
+    .replace(/https:\/\/claude\.ai\/(code\/)?artifact\/[A-Za-z0-9_-]+\S*/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .replace(/\s+([.,;:)])/g, '$1')
+    .trim();
 }

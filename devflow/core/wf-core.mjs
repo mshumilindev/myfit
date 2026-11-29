@@ -189,10 +189,10 @@ const STATUSES = ['todo', 'doing', 'done', 'blocked', 'skipped'];
 export const STAGE_CANON = [
   'Spike',
   'Design',
-  'Design QA',
   'Risk',
   'Plan',
   'Development',
+  'Design QA',
   'Development QA',
   'Legal',
   'Tests',
@@ -324,8 +324,20 @@ export function blockingStage(items, item) {
 /** Per-item Development QA (owner 29.11, always): every development item has its own live-QA item `qa.<id>`. */
 export const isQaItem = (i) => typeof i.qaOf === 'string';
 /** A Design QA square whose design is not finished yet: visible at once, but it holds nothing back. */
+const developmentRunning = (items) =>
+  items.some(
+    (d) =>
+      !d.locked &&
+      !d.optional &&
+      !isQaItem(d) &&
+      !isBudText(d) &&
+      (d.status === 'todo' || d.status === 'doing') &&
+      stageBaseOf(guessStage(d)) === 'Development',
+  );
+// Design QA compares the BUILT feature with the approved design, so it waits until its design is done and the development is finished (owner 29.11)
 const waitingDesignQa = (items, i) =>
-  i.qaKind === 'design' && items.find((d) => d.id === i.qaOf)?.status !== 'done';
+  i.qaKind === 'design' &&
+  (items.find((d) => d.id === i.qaOf)?.status !== 'done' || developmentRunning(items));
 // a bud (a deferred idea the owner files with "bud:" or talks about as a bud) is never QA'd: nothing is built for it yet (owner 29.11)
 const isBudText = (i) => /\bbud\b/i.test(String(i.text ?? ''));
 const devEligible = (i) =>
@@ -1021,6 +1033,10 @@ function gateOrder(state, item, event) {
   const base = stageBaseOf(guessStage(item));
   // Development QA is the quality brake after every development item (owner, 29.11, hard): the next development item,
   // and every downstream proof, waits until the live QA of the previous one gave PASS (dev-qa.3).
+  if (item.qaKind === 'design' && developmentRunning(state.items))
+    throw new Error(
+      `${item.id}: Design QA needs the built feature; finish the development first, then compare it with the design`,
+    );
   if (isQaItem(item)) {
     // its own item must be finished first; QA of one item does not wait for unrelated categories
     if (state.items.find((d) => d.id === item.qaOf)?.status !== 'done')

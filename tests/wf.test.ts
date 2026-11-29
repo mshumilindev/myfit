@@ -657,12 +657,14 @@ describe('widget marks the squares a running recheck is proving', () => {
 });
 
 describe('Development QA is a category of its own, proven on the live app', () => {
-  it('sits after Development and before Tests, and is seeded into every task', async () => {
+  it('sits after Development (and Design QA) and before Tests, and is seeded into every task', async () => {
     // @ts-expect-error plain mjs module
     const { STAGE_CANON, guessStage } = await import('../devflow/core/wf-core.mjs');
     // @ts-expect-error plain mjs module
     const { PIPELINE_SEED } = await import('../devflow/bin/wf.mjs');
-    expect(STAGE_CANON.indexOf('Development QA')).toBe(STAGE_CANON.indexOf('Development') + 1);
+    // owner 29.11 06:49: Design QA needs the built feature, so it sits between Development and Development QA
+    expect(STAGE_CANON.indexOf('Design QA')).toBe(STAGE_CANON.indexOf('Development') + 1);
+    expect(STAGE_CANON.indexOf('Development QA')).toBe(STAGE_CANON.indexOf('Development') + 2);
     expect(STAGE_CANON.indexOf('Development QA')).toBeLessThan(STAGE_CANON.indexOf('Tests'));
     expect(guessStage({ id: 'dev-qa.2' })).toBe('Development QA');
     const ids = (PIPELINE_SEED as string[][])

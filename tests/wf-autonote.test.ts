@@ -298,13 +298,21 @@ describe('design items link to the canvas', () => {
 });
 
 describe('canvas link in the item description', () => {
-  it('aboutOf puts the canvas link first so clipping never hides it', async () => {
+  // owner 29.11 06:50: "я просив текстом не показувати посилання на канвас, тільки кнопка з копіюванням"
+  it('aboutOf never shows a canvas link as text (only the copy button does)', async () => {
     const { aboutOf } = await import('../devflow/bin/wf-snapshot.mjs');
     const t = aboutOf(
-      { id: 'D.1', stage: 'Design', status: 'todo', canvas: 'Dev Console boards 3-5' },
+      {
+        id: 'D.1',
+        stage: 'Design',
+        status: 'done',
+        evidence: 'boards at https://claude.ai/artifact/AbC123 ok',
+        canvas: 'https://claude.ai/artifact/AbC123',
+      },
       false,
     );
-    expect(t.startsWith('Canvas: Dev Console boards 3-5. ')).toBe(true);
+    expect(t).not.toMatch(/claude\.ai/);
+    expect(t).not.toMatch(/^Canvas:/);
   });
 });
 

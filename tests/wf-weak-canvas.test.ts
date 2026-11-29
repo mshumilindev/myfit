@@ -132,3 +132,21 @@ describe('development order is hard (owner 29.11)', () => {
     expect(blocked.out).toMatch(/live QA of the finished item is still open/);
   });
 });
+
+describe('Design QA waits for the built feature (owner 29.11)', () => {
+  it('cannot start while development is open, and sits after Development', async () => {
+    const { STAGE_CANON } = await import('../devflow/core/wf-core.mjs');
+    expect(STAGE_CANON.indexOf('Design QA')).toBeGreaterThan(STAGE_CANON.indexOf('Development'));
+    const dir = mkdtempSync(join(tmpdir(), 'wf-dq-'));
+    const wf = (...a: string[]) => run(a, { dir });
+    wf('start', 'T-5', 't', '--no-branch');
+    wf('add', 'G.1', '--kind', 'extra', '--stage', 'Design', '--text', 'design y');
+    wf('canvas', 'G.1', 'https://claude.ai/artifact/x');
+    wf('done', 'G.1', '--force', '--evidence', 'x');
+    wf('add', 'B.1', '--kind', 'extra', '--text', 'build y');
+    wf('qa-sync');
+    const r = wf('doing', 'dq.G.1');
+    expect(r.code).not.toBe(0);
+    expect(r.out).toMatch(/Design QA needs the built feature/);
+  });
+});

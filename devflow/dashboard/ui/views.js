@@ -282,10 +282,10 @@ const CPD_INFO =
 const STAGES = [
   'Spike',
   'Design',
-  'Design QA',
   'Risk',
   'Plan',
   'Development',
+  'Design QA',
   'Development QA',
   'Tests',
   'Quality gate',
@@ -341,7 +341,6 @@ function squareGrid(t) {
             i.note,
             i.why,
             i.amends ? `Amends ${i.amends} (extends that request, not new work)` : '',
-            i.canvas ? `Canvas: ${i.canvas}` : '',
           ]
             .filter(Boolean)
             .join('\n'),
