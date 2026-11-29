@@ -2,7 +2,7 @@ import Cocoa
 
 // devflow-widget-rev: 92
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 97
+let widgetRev = 98
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -1921,6 +1921,7 @@ final class WidgetView: NSView {
             let n = { (k: String) -> Int in c0.items.filter { $0.status == k && !(k == "done" && $0.stale) }.count }
             let rerunN = c0.items.filter { $0.status == "done" && $0.stale }.count
             counters.append(("\(n("done")) done", "done"))
+            if n("doing") > 0 { counters.append(("\(n("doing")) in progress", "doing")) }
             if rerunN > 0 { counters.append(("\(rerunN) re-run", "rerun")) }
             if n("blocked") > 0 { counters.append(("\(n("blocked")) blocked", "blocked")) }
             if n("skipped") > 0 { counters.append(("\(n("skipped")) skipped", "skipped")) }
