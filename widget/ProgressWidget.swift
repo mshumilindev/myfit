@@ -1,15 +1,15 @@
 import Cocoa
 
-// devflow-widget-rev: 145
+// devflow-widget-rev: 146
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 145
+let widgetRev = 146
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
 }
 
 struct Item { let id: String; let text: String; let status: String; let why: String; let evidence: String; let stage: String; let stale: Bool; var about = ""; var from = ""; var cid = ""; var na = false; var locked = false; var rechecking = false; var canvas = ""; var amends = ""; var lane = ""; var rerun = ""; var reverify = false }
-struct Card { let task: String; let pct: Int; let done: Int; let total: Int; let eta: String; let now: String; let items: [Item]; let at: Double; let source: String; let branch: String; var title = ""; var blurb = ""; var nextKind = ""; var nextLabel = ""; var nextPrompt = ""; var nextNote = ""; var nextStage = ""; var doingList: [(String, String, String)] = []; var questions: [Question] = []; var chat = ""; var doingPct: [Int] = [] }
+struct Card { let task: String; let pct: Int; let done: Int; let total: Int; let eta: String; let now: String; let items: [Item]; let at: Double; let source: String; let branch: String; var title = ""; var blurb = ""; var nextKind = ""; var nextLabel = ""; var nextPrompt = ""; var nextNote = ""; var nextStage = ""; var doingList: [(String, String, String)] = []; var questions: [Question] = []; var chat = ""; var doingPct: [Int] = []; var runDone = 0; var runTotal = 0; var runUp = "" }
 struct Question { let id: String; let text: String; let status: String; var options: [String] = []; var answer = ""; var item = ""; var askedAt = 0.0 }
 func parseQuestions(_ v: Any?) -> [Question] {
     ((v as? [[String: Any]]) ?? []).map { Question(id: str($0["id"]), text: str($0["text"]), status: str($0["status"]), options: ((($0["options"]) as? [String]) ?? []), answer: str($0["answer"]), item: str($0["item"]), askedAt: (($0["askedAt"] as? NSNumber)?.doubleValue ?? 0)) }
@@ -275,7 +275,7 @@ func loadSnapshot(fast: Bool = false) -> Snapshot {
             }
             snap.cards.append(Card(task: str(t["task"]), pct: num(t["pct"]), done: num(t["done"]), total: num(t["total"]),
                                    eta: str(t["eta"]), now: str(t["now"]), items: items, at: at, source: src, branch: str(t["branch"]), title: str(t["title"]), blurb: str(t["summary"]),
-                                   nextKind: str((t["next"] as? [String: Any])?["kind"]), nextLabel: str((t["next"] as? [String: Any])?["label"]), nextPrompt: str((t["next"] as? [String: Any])?["prompt"]), nextNote: str((t["next"] as? [String: Any])?["note"]), nextStage: str((t["next"] as? [String: Any])?["stage"]), doingList: ((t["doingCards"] as? [[String: Any]]) ?? []).map { (str($0["label"]), str($0["note"]), str($0["stage"])) }, questions: parseQuestions(t["questions"]), chat: str(t["chat"]), doingPct: ((t["doingCards"] as? [[String: Any]]) ?? []).map { ($0["pct"] as? NSNumber)?.intValue ?? -1 }))
+                                   nextKind: str((t["next"] as? [String: Any])?["kind"]), nextLabel: str((t["next"] as? [String: Any])?["label"]), nextPrompt: str((t["next"] as? [String: Any])?["prompt"]), nextNote: str((t["next"] as? [String: Any])?["note"]), nextStage: str((t["next"] as? [String: Any])?["stage"]), doingList: ((t["doingCards"] as? [[String: Any]]) ?? []).map { (str($0["label"]), str($0["note"]), str($0["stage"])) }, questions: parseQuestions(t["questions"]), chat: str(t["chat"]), doingPct: ((t["doingCards"] as? [[String: Any]]) ?? []).map { ($0["pct"] as? NSNumber)?.intValue ?? -1 }, runDone: ((t["run"] as? [String: Any])?["done"] as? NSNumber)?.intValue ?? 0, runTotal: ((t["run"] as? [String: Any])?["total"] as? NSNumber)?.intValue ?? 0, runUp: str((t["run"] as? [String: Any])?["up"])))
         }
         for b in (o["branches"] as? [[String: Any]]) ?? [] {
             let br = Branch(name: str(b["name"]), kind: str(b["kind"]), ahead: num(b["ahead"]), subject: str(b["subject"]), date: str(b["date"]), blurb: str(b["summary"]))
@@ -1713,8 +1713,11 @@ final class WidgetView: NSView {
             // the live note is one line (CardKinds), the rest is cut with an ellipsis
             let noteLine: String = nc.2.isEmpty ? "" : fit(nc.2, 12, false, tw)
             let tn: CGFloat = noteLine.isEmpty ? 0 : wrapped(noteLine, 0, 0, tw, 12, 0.7, false)
+            // what comes after this step in the owner's run (owner 29.11)
+            let upLine: String = (nc.0 == "doing" && cidx == 0 && !c.runUp.isEmpty) ? fit("Up next: " + c.runUp, 11.5, false, tw) : ""
+            let tu: CGFloat = upLine.isEmpty ? 0 : wrapped(upLine, 0, 0, tw, 11.5, 0.55, false)
             let tail: CGFloat = nc.0 == "doing" ? 30 : (showBtn ? 44 : 0)
-            let nh: CGFloat = 14 + 28 + 10 + th + (tn > 0 ? 4 + tn : 0) + tail + 14
+            let nh: CGFloat = 14 + 28 + 10 + th + (tn > 0 ? 4 + tn : 0) + (tu > 0 ? 4 + tu : 0) + tail + 14
             if draw {
                 let r = NSRect(x: pad, y: y, width: w - 2 * pad, height: nh)
                 kc.withAlphaComponent(darkTheme ? 0.14 : 0.10).setFill()
@@ -1737,12 +1740,13 @@ final class WidgetView: NSView {
                     g.move(to: NSPoint(x: tile.midX + 1.5, y: tile.midY - 4.5)); g.line(to: NSPoint(x: tile.midX + 6, y: tile.midY)); g.line(to: NSPoint(x: tile.midX + 1.5, y: tile.midY + 4.5))
                 }
                 g.stroke()
-                caps((nc.0 == "doing" ? "IN PROGRESS" : "NEXT STEP") + (nc.4.isEmpty ? "" : " \u{00B7} " + nc.4), ix + 38, y + 14 + 8, 10.5, 0.1, 1, true, c: kc)
+                caps((nc.0 == "doing" ? "IN PROGRESS" : "NEXT STEP") + (nc.4.isEmpty ? "" : " \u{00B7} " + nc.4) + (c.runTotal > 1 ? " \u{00B7} \(c.runDone)/\(c.runTotal)" : ""), ix + 38, y + 14 + 8, 10.5, 0.1, 1, true, c: kc)
                 var ty = y + 14 + 28 + 10
                 if titleLine != nc.1 { cutTips.append((NSRect(x: ix, y: ty, width: tw, height: th), nc.1)) }
                 _ = wrapped(titleLine, ix, ty, tw, 14, 1, true, bold: true)
                 ty += th
                 if tn > 0 { ty += 4; if noteLine != nc.2 { cutTips.append((NSRect(x: ix, y: ty, width: tw, height: tn), nc.2)) }; _ = wrapped(noteLine, ix, ty, tw, 12, 0.7, true); ty += tn }
+                if tu > 0 { ty += 4; if upLine != "Up next: " + c.runUp { cutTips.append((NSRect(x: ix, y: ty, width: tw, height: tu), "Up next: " + c.runUp)) }; _ = wrapped(upLine, ix, ty, tw, 11.5, 0.55, true); ty += tu }
                 if nc.0 == "doing" {
                     let track = NSRect(x: ix, y: ty + 8, width: tw, height: 4)
                     NSColor.white.withAlphaComponent(darkTheme ? 0.14 : 0.10).setFill()
@@ -1814,7 +1818,7 @@ final class WidgetView: NSView {
 
         // Queue: the owner's own to-do list for this task, reachable only from here and from the footer button.
         let qn = queueCount(c)
-        caps("QUEUE", pad, y, 11, 0.08, 1, draw, c: nextCap())
+        caps("QUEUE" + (c.runTotal > 1 ? " \u{00B7} run \(c.runDone)/\(c.runTotal)" : ""), pad, y, 11, 0.08, 1, draw, c: nextCap())
         y += 20
         if draw {
             let qr = NSRect(x: pad, y: y, width: w - 2 * pad, height: 44)
