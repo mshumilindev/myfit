@@ -526,7 +526,21 @@ export function collect({ root, stateDir, git, gh, linear = {}, now = Date.now()
         STATUSES.map((s) => [s, items.filter((/** @type {any} */ i) => i.status === s).length]),
       );
       const rerun = items.filter((/** @type {any} */ i) => i.status === 'done' && i.stale).length;
-      const done = counts.done - rerun;
+      // Same formula as `wf status` and the widget: a waiting locked (bud) item and a hidden optional step are not part
+      // of the progress, a skipped-n/a step counts as finished (owner 29.11: one number everywhere).
+      const othersOpen = items.some(
+        (/** @type {any} */ i) =>
+          !i.locked &&
+          ['todo', 'doing', 'blocked'].includes(i.status) &&
+          !(i.optional && i.status === 'todo'),
+      );
+      const outOfCount = (/** @type {any} */ i) =>
+        (i.locked === true && othersOpen) || (i.optional === true && i.status === 'todo');
+      const counted = items.filter((/** @type {any} */ i) => !outOfCount(i));
+      const naDone = counted.filter(
+        (/** @type {any} */ i) => i.status === 'skipped' && i.na,
+      ).length;
+      const done = counts.done - rerun + naDone;
       const branch = [...ready.keys()].find((n) => taskOfBranch(n) === id) ?? pub?.branch ?? null;
       const title = String((isWf ? wf?.task?.title : '') || pub?.title || '').slice(0, 80);
       return {
@@ -537,11 +551,11 @@ export function collect({ root, stateDir, git, gh, linear = {}, now = Date.now()
         ).slice(0, 120),
         source: isWf || pub ? 'wf' : branch ? 'ready' : 'branch',
         plan: {
-          total: items.length,
+          total: counted.length,
           ...counts,
           done,
           rerun,
-          pct: items.length ? Math.round((done / items.length) * 100) : 0,
+          pct: counted.length ? Math.round((done / counted.length) * 100) : 0,
         },
         items: items.map((/** @type {any} */ i) => ({
           id: String(i.id).slice(0, 20),
