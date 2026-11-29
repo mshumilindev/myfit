@@ -1821,7 +1821,8 @@ body {
 
 /* Later: bud items waiting for everything else; a tinted panel so it stands apart */
 .sq-later {
-  padding: 10px 12px 12px;
+  margin: 14px 0;
+  padding: 12px 12px 12px;
   border: 1px solid rgba(158, 128, 242, 0.38);
   border-radius: 14px;
   background: rgba(158, 128, 242, 0.09);
