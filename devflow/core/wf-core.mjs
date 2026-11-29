@@ -378,6 +378,19 @@ export function qaOpenFor(state) {
   );
 }
 
+/** QA of finished items that still holds the line: todo/doing, and blocked for anything except the owner's cpd (owner 29.11, hard). */
+export function qaHoldingLine(state) {
+  return state.items.filter(
+    (q) =>
+      isQaItem(q) &&
+      q.qaKind !== 'design' &&
+      (q.status === 'todo' ||
+        q.status === 'doing' ||
+        (q.status === 'blocked' && q.needs !== 'cpd')) &&
+      state.items.find((d) => d.id === q.qaOf)?.status === 'done',
+  );
+}
+
 export function nextItem(state) {
   const doing = state.items.find((i) => i.status === 'doing');
   if (doing) return doing;
@@ -997,7 +1010,13 @@ function assertDevQaEvidence(item, event, state) {
 }
 
 function gateOrder(state, item, event) {
-  if (event.force === true) return;
+  // --force skips the order only with the owner's own words (--owner "<quote>"): the model can no longer wave it through (owner 29.11)
+  if (
+    event.force === true &&
+    typeof event.ownerWord === 'string' &&
+    event.ownerWord.trim().length >= 5
+  )
+    return;
   if (item.probe) return;
   const base = stageBaseOf(guessStage(item));
   // Development QA is the quality brake after every development item (owner, 29.11, hard): the next development item,
@@ -1019,7 +1038,7 @@ function gateOrder(state, item, event) {
       );
   }
   if (state.qaPerItem && base !== 'Development QA' && !item.locked) {
-    const open = qaOpenFor(state);
+    const open = qaHoldingLine(state);
     if (open.length)
       throw new Error(
         `${item.id}: live QA of the finished item is still open (${open.map((q) => q.id).join(', ')}). Run it on the live app (screenshots, verifier PASS), and only then the next item.`,

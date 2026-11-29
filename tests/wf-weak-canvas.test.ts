@@ -103,3 +103,32 @@ describe('an item that extends an earlier one is marked (owner 29.11)', () => {
     expect(by('A.3').amends).toBeUndefined();
   });
 });
+
+describe('status flags a design request filed under Development (owner 29.11)', () => {
+  it('warns with the restage command, and not for design-stage or dev-marker items', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'wf-mf-'));
+    const wf = (...a: string[]) => run(a, { dir });
+    wf('start', 'T-7', 't', '--no-branch');
+    wf('add', 'R.1', '--kind', 'extra', '--text', 'ховер ефекти і анімація кластера');
+    wf('add', 'R.2', '--kind', 'extra', '--text', 'виправ баг у ховері');
+    const out = wf('status').out;
+    expect(out).toMatch(/R\.1: looks like a design request filed under Development/);
+    expect(out).not.toMatch(/R\.2: looks like a design/);
+  });
+});
+
+describe('development order is hard (owner 29.11)', () => {
+  it('--force alone cannot start new development while QA of a finished item is open; with the owner quote it can', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'wf-ord-'));
+    const wf = (...a: string[]) => run(a, { dir });
+    wf('start', 'T-6', 't', '--no-branch');
+    wf('add', 'D.1', '--kind', 'extra', '--text', 'first build step');
+    wf('add', 'D.2', '--kind', 'extra', '--text', 'second build step');
+    wf('doing', 'D.1', '--force');
+    wf('done', 'D.1', '--evidence', 'x');
+    wf('qa-sync');
+    const blocked = wf('doing', 'D.2', '--force');
+    expect(blocked.code).not.toBe(0);
+    expect(blocked.out).toMatch(/live QA of the finished item is still open/);
+  });
+});

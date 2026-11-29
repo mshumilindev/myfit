@@ -227,6 +227,7 @@ export function buildEvent(cmd, { positional, flags }, now = Date.now()) {
         ...(flags.live ? { live: true } : {}),
         // --force: owner explicitly ordered this step out of category order (e.g. "run Development QA first")
         ...(flags.force ? { force: true } : {}),
+        ...(typeof flags.owner === 'string' ? { ownerWord: flags.owner } : {}),
         ...(typeof flags.note === 'string' ? { note: flags.note } : {}),
       };
     case 'reopen':
@@ -301,6 +302,7 @@ export function buildEvent(cmd, { positional, flags }, now = Date.now()) {
         verdict: readVerdict(flags.verdict),
         // --force: the work was finished before a new earlier category appeared (retroactive close, evidence still required)
         ...(flags.force ? { force: true } : {}),
+        ...(typeof flags.owner === 'string' ? { ownerWord: flags.owner } : {}),
       };
     case 'block':
       return {
@@ -318,6 +320,7 @@ export function buildEvent(cmd, { positional, flags }, now = Date.now()) {
         reason: typeof flags.reason === 'string' ? flags.reason : '',
         ...(flags.na ? { na: true } : {}),
         ...(flags.force ? { force: true } : {}),
+        ...(typeof flags.owner === 'string' ? { ownerWord: flags.owner } : {}),
       };
     case 'dropqa':
       return { type: cmd, ts: now, hours: Number(flags.hours ?? 4) };
@@ -447,7 +450,25 @@ export function run(argv, { dir = defaultDir(), now = Date.now() } = {}) {
   if (cmd === 'status' || cmd === undefined) {
     const state = load(join(dir, 'wf.json'));
     return state
-      ? { code: 0, out: renderStatus(state) }
+      ? {
+          code: 0,
+          out: [
+            renderStatus(state),
+            // an owner request about how something looks belongs to Design, never to Development (owner 29.11)
+            ...state.items
+              .filter(
+                (i) =>
+                  /^R\.\d+$/.test(i.id) &&
+                  !['done', 'skipped'].includes(i.status) &&
+                  (i.stage ?? 'Development') === 'Development' &&
+                  stageOfMessage(i.text ?? '') === 'Design',
+              )
+              .map(
+                (i) =>
+                  `! ${i.id}: looks like a design request filed under Development: wf restage ${i.id} Design`,
+              ),
+          ].join('\n'),
+        }
       : {
           code: 2,
           out: `wf: стан пошкоджено (${join(dir, 'wf.json')}) — виправте або видаліть файл`,
