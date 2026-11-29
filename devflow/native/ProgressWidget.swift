@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 143
+// devflow-widget-rev: 144
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 143
+let widgetRev = 144
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -1788,11 +1788,12 @@ final class WidgetView: NSView {
 
         // Sections: name and count, then the squares (whole columns, edge to edge).
         let order = ["Spike", "Design", "Risk", "Plan", "Development", "Design QA", "Development QA", "Tests", "Quality gate", "CI", "Deploy test", "Deploy prod", "Legal"]
-        let always: Set<String> = ["Spike", "Design", "Risk", "Plan", "Development", "Design QA", "Development QA", "Tests", "Quality gate", "CI", "Deploy test", "Deploy prod"]
+        let always: Set<String> = ["Spike", "Design", "Risk", "Plan", "Design QA", "Development QA", "Tests", "Quality gate", "CI", "Deploy test", "Deploy prod"]
         var groups = order.filter { g in always.contains(g) || c.items.contains { ($0.stage.isEmpty ? "Development" : $0.stage) == g } }
         var feats: [String] = []
         for it in c.items { let g = it.stage.isEmpty ? "Development" : it.stage; if g.hasPrefix("Development") && !feats.contains(g) && g != "Development" && g != "Development QA" { feats.append(g) } }
-        if let at = groups.firstIndex(of: "Development") { groups.insert(contentsOf: feats, at: at + 1) }
+        // a bare "Development" group exists only while it holds items (owner 29.11: features always carry their own name)
+        if let at = groups.firstIndex(of: "Development") { groups.insert(contentsOf: feats, at: at + 1) } else if let at = groups.firstIndex(of: "Design QA") { groups.insert(contentsOf: feats, at: at) }
         for it in c.items { let g = it.stage.isEmpty ? "Development" : it.stage; if !groups.contains(g) { groups.append(g) } }
         // Later (buds) rides at the very top, tied to no category, and is gone once its last item moved to its own category
         groups.removeAll { $0 == "Later" }

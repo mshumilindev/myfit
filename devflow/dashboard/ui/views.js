@@ -296,6 +296,17 @@ const STAGES = [
   'Deploy prod',
 ];
 
+/** The stages a task shows: a bare "Development" only while it holds items (features carry their own name, owner 29.11). */
+function stagesOf(t) {
+  return STAGES.filter(
+    (g) => g !== 'Development' || t.items.some((i) => (i.stage || 'Development') === 'Development'),
+  );
+}
+function featureAt(base) {
+  const di = base.indexOf('Development');
+  return di >= 0 ? di + 1 : base.indexOf('Design QA');
+}
+
 /**
  * Topic of an item (SPO-639 K.d): explicit `cluster`, else the feature of its category ("Development · Widget queue"),
  * else the id root (qa.R.93 and dq.K.d belong to R and K). Only topics with 2+ items become a cluster chip.
@@ -319,10 +330,11 @@ function squareGrid(t) {
     ),
   ];
   const feat = extra.filter((g) => g.startsWith('Development'));
-  const at = STAGES.indexOf('Development') + 1;
+  const base = stagesOf(t);
+  const at = featureAt(base);
   // Later (buds) rides at the very top, tied to no category; it disappears once its last item has moved into its own category (owner 29.11)
   const later = t.items.some((i) => i.stage === 'Later') ? ['Later'] : [];
-  const order = [...later, ...STAGES.slice(0, at), ...feat, ...STAGES.slice(at)];
+  const order = [...later, ...base.slice(0, at), ...feat, ...base.slice(at)];
   const cls = (i) =>
     i.rechecking
       ? 'rechecking'
@@ -443,11 +455,12 @@ function stageStrip(t) {
   // feature categories ("Development · <feature>") sit right after Development, in the order they were added
   const extra = [...new Set(t.items.map((i) => i.stage).filter((g) => g && !STAGES.includes(g)))];
   const feat = extra.filter((g) => g.startsWith('Development'));
-  const at = STAGES.indexOf('Development') + 1;
+  const base = stagesOf(t);
+  const at = featureAt(base);
   const order = [
-    ...STAGES.slice(0, at),
+    ...base.slice(0, at),
     ...feat,
-    ...STAGES.slice(at),
+    ...base.slice(at),
     ...extra.filter((g) => !feat.includes(g)),
   ];
   return h(
