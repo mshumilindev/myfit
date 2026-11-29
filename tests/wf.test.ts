@@ -667,6 +667,36 @@ describe('re-verification never waits behind new work (owner 29.11)', () => {
   });
 });
 
+describe('one task at a time: also/switch are refused while the active task is busy (owner 29.11)', () => {
+  it('blocks also and switch while a step is in progress, queued or re-verifying; owner word lifts it', async () => {
+    // @ts-expect-error plain mjs module
+    const { reduce, taskSwitchBlockers } = await import('../devflow/core/wf-core.mjs');
+    let st = { task: null, items: [], stall: 0 };
+    const ev = (e: object) => (st = reduce(st, { ts: 1000, ...e }));
+    ev({ type: 'start', task: 'T-1', title: 't' });
+    ev({ type: 'add', item: 'A.1', kind: 'step', text: 'work', stage: 'Development · A' });
+    ev({ type: 'doing', item: 'A.1' });
+    expect(taskSwitchBlockers(st)[0]).toMatch(/in progress: A\.1/);
+    expect(() => ev({ type: 'also', task: 'T-2', title: 'x' })).toThrow(/not finished/);
+    expect(() => ev({ type: 'also', task: 'T-2', title: 'x', force: true })).toThrow(
+      /not finished/,
+    );
+    ev({ type: 'also', task: 'T-2', title: 'x', force: true, ownerWord: 'switch now please' });
+    expect(st.task.id).toBe('T-2');
+  });
+
+  it('allows also once nothing is in progress, queued or re-verifying', async () => {
+    // @ts-expect-error plain mjs module
+    const { reduce, taskSwitchBlockers } = await import('../devflow/core/wf-core.mjs');
+    let st = { task: null, items: [], stall: 0 };
+    const ev = (e: object) => (st = reduce(st, { ts: 1000, ...e }));
+    ev({ type: 'start', task: 'T-1', title: 't' });
+    expect(taskSwitchBlockers(st)).toEqual([]);
+    ev({ type: 'also', task: 'T-2', title: 'x' });
+    expect(st.task.id).toBe('T-2');
+  });
+});
+
 describe('run progress counts the owner run and names what is up next (owner 29.11)', () => {
   it('counts open owner requests plus those finished in the last hour, skips QA, locked and old ones', async () => {
     // @ts-expect-error plain mjs module

@@ -569,6 +569,7 @@ function reduceCore(state, event) {
         parked: state.parked ?? [],
       };
     case 'also': {
+      gateTaskSwitch(state, event);
       // Parallel or sequential work in one chat: the current task is parked, never lost.
       const parked = [...(state.parked ?? [])];
       if (state.task) {
@@ -619,6 +620,7 @@ function reduceCore(state, event) {
       return { ...next, parked };
     }
     case 'switch': {
+      gateTaskSwitch(state, event);
       const parked = [...(state.parked ?? [])];
       const at = parked.findIndex((p) => p.task.id === event.task);
       if (at < 0) throw new Error(`no parked task: ${event.task}`);
@@ -1193,6 +1195,38 @@ function assertDevQaEvidence(item, event, state) {
     if (stale.length)
       throw new Error(`${item.id}: first finish ${stale.join(', ')} on the live app`);
   }
+}
+
+/**
+ * One task at a time (owner 29.11, hard): while the active task still has a step in progress, an owner request waiting in
+ * the queue or a step being proven again, no other task is started or switched to. Creating and amending steps stays allowed.
+ * Only the owner's own words (--force --owner "<quote>") lift it.
+ */
+export function taskSwitchBlockers(state) {
+  const items = state.items ?? [];
+  const out = [];
+  const doing = items.filter((i) => i.status === 'doing');
+  if (doing.length) out.push(`in progress: ${doing.map((i) => i.id).join(', ')}`);
+  const rv = items.filter((i) => i.status === 'done' && i.reverify === true);
+  if (rv.length) out.push(`re-verifying: ${rv.map((i) => i.id).join(', ')}`);
+  const queued = items.filter((i) => i.from === 'owner' && i.status === 'todo' && !i.locked);
+  if (queued.length) out.push(`in queue: ${queued.map((i) => i.id).join(', ')}`);
+  return out;
+}
+
+function gateTaskSwitch(state, event) {
+  if (!state.task || event.task === state.task.id) return;
+  if (
+    event.force === true &&
+    typeof event.ownerWord === 'string' &&
+    event.ownerWord.trim().length >= 5
+  )
+    return;
+  const b = taskSwitchBlockers(state);
+  if (b.length)
+    throw new Error(
+      `${state.task.id} is not finished (${b.join('; ')}): finish it before starting or switching to ${event.task}. You may create the new task's steps with wf add, but not run it (owner 29.11)`,
+    );
 }
 
 function gateOrder(state, item, event) {

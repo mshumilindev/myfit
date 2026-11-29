@@ -163,6 +163,8 @@ export function buildEvent(cmd, { positional, flags }, now = Date.now()) {
         task: first,
         title: rest.join(' '),
         ...(typeof flags.summary === 'string' ? { summary: flags.summary } : {}),
+        ...(flags.force === true ? { force: true } : {}),
+        ...(typeof flags.owner === 'string' ? { ownerWord: flags.owner } : {}),
       };
     case 'ask':
       // wf ask "<question>" [--options "a|b|c"] [--item ID]
