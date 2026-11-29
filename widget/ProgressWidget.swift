@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 127
+// devflow-widget-rev: 128
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 127
+let widgetRev = 128
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -1763,6 +1763,7 @@ final class WidgetView: NSView {
             let its = c.items.filter { ($0.stage.isEmpty ? "Development" : $0.stage) == g }
             let gd = its.filter { ($0.status == "done" && !$0.stale) || ($0.status == "skipped" && $0.na) }.count
             let full = gd == its.count && !its.isEmpty
+            if g == "Later" { y += 16 }  // air above the Later panel
             caps(fit(g, 11, true, w - 2 * pad - 60), pad, y, 11, 0.08, darkTheme ? 0.62 : 0.62, draw)
             text("\(gd)/\(its.count)", 0, y, 11.5, true, full ? 1 : 0.55, draw, right: w - pad, c: full ? tcolor("done") : nil)
             y += 20
@@ -1775,7 +1776,7 @@ final class WidgetView: NSView {
                 let rows = (its.count + cols - 1) / cols
                 let bh = CGFloat(rows) * sq + CGFloat(max(0, rows - 1)) * gx
                 if draw {
-                    let panel = NSRect(x: pad - 8, y: y - 30, width: w - 2 * pad + 16, height: 30 + bh + 8)
+                    let panel = NSRect(x: pad - 8, y: y - 32, width: w - 2 * pad + 16, height: 32 + bh + 12)
                     let pp = NSBezierPath(roundedRect: panel, xRadius: 12, yRadius: 12)
                     NSColor(srgbRed: 0.62, green: 0.50, blue: 0.95, alpha: darkTheme ? 0.10 : 0.09).setFill(); pp.fill()
                     NSColor(srgbRed: 0.62, green: 0.50, blue: 0.95, alpha: 0.38).setStroke(); pp.lineWidth = 1; pp.stroke()
@@ -1880,6 +1881,7 @@ final class WidgetView: NSView {
                 }
             }
             y += sq + 14
+            if g == "Later" { y += 14 }  // air below the Later panel
         }
         y += 2
 
