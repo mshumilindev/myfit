@@ -702,6 +702,9 @@ function reduceCore(state, event) {
         ...(event.optional ? { optional: true } : {}),
         ...(event.locked ? { locked: true } : {}),
         ...(event.lane ? { lane: String(event.lane).slice(0, 40) } : {}),
+        ...(typeof event.feature === 'string' && event.feature
+          ? { feature: event.feature.slice(0, 40) }
+          : {}),
         ...(event.probe ? { probe: true } : {}),
         ...(event.amends && next.items.some((i) => i.id === event.amends)
           ? { amends: String(event.amends) }
@@ -841,7 +844,12 @@ function reduceCore(state, event) {
     }
     case 'needapproval': {
       const item = findItem(next, event.item);
-      item.needsApproval = { reason: String(String(event.reason ?? '').trim() || 'design not approved by the owner').slice(0, 160), at: event.ts };
+      item.needsApproval = {
+        reason: String(
+          String(event.reason ?? '').trim() || 'design not approved by the owner',
+        ).slice(0, 160),
+        at: event.ts,
+      };
       return next;
     }
     case 'approve': {
@@ -911,7 +919,8 @@ function reduceCore(state, event) {
     case 'unlock': {
       const it = findItem(next, event.item);
       delete it.locked;
-      if (it.stage === LATER || it.stage === LEGACY_LATER) it.stage = featureStage(next, laneOf(it) ?? 'Development');
+      if (it.stage === LATER || it.stage === LEGACY_LATER)
+        it.stage = featureStage(next, laneOf(it) ?? 'Development');
       return next;
     }
     case 'need': {
@@ -985,6 +994,16 @@ function reduceCore(state, event) {
       item.doneAt = event.ts;
       item.evidence = event.evidence;
       delete item.outdated;
+      // a design closed without the owner's word waits for his approval: the feature it belongs to is blocked meanwhile (owner 29.11, R.158)
+      if (
+        stageBaseOf(guessStage(item)) === 'Design' &&
+        !item.approved &&
+        !/approv|затверд|схвал/i.test(String(event.evidence ?? ''))
+      )
+        item.needsApproval = {
+          reason: 'design closed without a recorded owner approval',
+          at: event.ts,
+        };
       // a re-verification closes with its own fresh proof; it never counts as new code under the downstream proofs
       const wasReverify = item.reverify === true;
       delete item.reverify;
@@ -1236,7 +1255,9 @@ function reduceCore(state, event) {
           `${item.id}: only QA items live in Development QA; restaging build work there would skip the order (owner 29.11)`,
         );
       if (isPlainDev(event.stage))
-        throw new Error(`${item.id}: plain Development does not exist; use "Development · <feature>" (owner 29.11)`);
+        throw new Error(
+          `${item.id}: plain Development does not exist; use "Development · <feature>" (owner 29.11)`,
+        );
       item.stage = String(event.stage ?? '').slice(0, 40);
       return next;
     }

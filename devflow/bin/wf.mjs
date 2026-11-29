@@ -208,6 +208,8 @@ export function buildEvent(cmd, { positional, flags }, now = Date.now()) {
         ...(flags.optional ? { optional: true } : {}),
         ...(flags.locked ? { locked: true } : {}),
         ...(flags.probe ? { probe: true } : {}),
+        // --for "<feature>": ties a design/risk/plan item to the feature it unlocks (an unapproved design blocks that feature)
+        ...(typeof flags.for === 'string' && flags.for.trim() ? { feature: flags.for.trim() } : {}),
         // --lane "<Category>": a locked bud shows in Later, tagged with this category, and moves there when it unlocks
         ...(typeof flags.lane === 'string' && flags.lane.trim() ? { lane: flags.lane.trim() } : {}),
         // --amends <id>: this request extends an earlier item instead of being new work; the squares show the link
@@ -279,7 +281,12 @@ export function buildEvent(cmd, { positional, flags }, now = Date.now()) {
     case 'need-approval':
       return { type: 'needapproval', ts: now, item: first, reason: rest.join(' ') };
     case 'approve':
-      return { type: 'approve', ts: now, item: first, ...(typeof flags.owner === 'string' ? { ownerWord: flags.owner } : {}) };
+      return {
+        type: 'approve',
+        ts: now,
+        item: first,
+        ...(typeof flags.owner === 'string' ? { ownerWord: flags.owner } : {}),
+      };
     case 'restage':
       return { type: cmd, ts: now, item: first, stage: rest[0] ?? '' };
     // owner queue, by hand (the widget writes the same operations through the inbox)
