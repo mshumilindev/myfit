@@ -28,7 +28,7 @@ describe('automatic live note', () => {
     const s: any = doing({ note: 'mine', noteAt: 1_700_000_000_000, pct: 40 });
     const live = autoNoteText(s, journal, 1_700_000_000_000 + 12 * 60_000) as any;
     expect(live.text).toMatch(
-      /^STALE 12m no chat update · auto: last wf activity done x at .* UTC · mine$/,
+      /^STALE 10m no chat update · auto: last wf activity done x at .* UTC · mine$/,
     );
     const again = reduce(s, {
       type: 'note',
@@ -37,10 +37,9 @@ describe('automatic live note', () => {
       text: live.text,
       auto: true,
     } as never);
-    const later = autoNoteText(again, journal, 1_700_000_000_000 + 14 * 60_000) as any;
-    expect(later.text).toMatch(
-      /^STALE 14m no chat update · auto: last wf activity done x at .* UTC · mine$/,
-    );
+    expect(autoNoteText(again, journal, 1_700_000_000_000 + 14 * 60_000)).toBeNull();
+    const later = autoNoteText(again, journal, 1_700_000_000_000 + 16 * 60_000) as any;
+    expect(later.text).toMatch(/^STALE 15m no chat update · /);
   });
   it('na works straight from a todo or doing item', () => {
     const s: any = {

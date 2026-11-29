@@ -65,7 +65,8 @@ export function autoNoteText(state, journalLines, now) {
     .replace(/ \u00b7 auto: last wf activity .*? UTC$/, '')
     .trim();
   // a card whose chat has not reported for STALE_CARD_MS says so itself, so a hanging card is never mistaken for live work
-  const idleMin = Math.round((now - (it.noteAt ?? it.startedAt ?? last.ts)) / 60000);
+  // 5-minute steps: the mark changes rarely, so a stalled card never makes a publish every minute
+  const idleMin = Math.floor((now - (it.noteAt ?? it.startedAt ?? last.ts)) / 300000) * 5;
   const stale = idleMin >= STALE_CARD_MIN ? `STALE ${idleMin}m no chat update \u00b7 ` : '';
   const live = `${stale}auto: last wf activity ${last.type}${last.item ? ' ' + last.item : ''} at ${hhmm} UTC`;
   // the live part goes first: the card cuts the line at its end, and the freshest fact must be what the owner sees
