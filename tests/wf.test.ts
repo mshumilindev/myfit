@@ -1044,3 +1044,15 @@ describe('skipping a development item drops its never-run QA square (owner 29.11
     expect(s.items.some((i: { qaOf?: string }) => i.qaOf === 'c')).toBe(true);
   });
 });
+
+describe('plain Development category cannot exist (owner 29.11, R.160)', () => {
+  it('a bare add joins the latest feature, or General; restage to plain Development is refused', () => {
+    let s = reduce(withItems(), { type: 'add', ts: T, item: 'f1', kind: 'step', text: 'x', stage: 'Development · Alpha' });
+    s = reduce(s, { type: 'add', ts: T, item: 'f2', kind: 'step', text: 'y', stage: 'Development' });
+    s = reduce(s, { type: 'add', ts: T, item: 'f3', kind: 'step', text: 'z' });
+    const st = (id: string) => s.items.find((i: { id: string }) => i.id === id).stage;
+    expect(st('f2')).toBe('Development · Alpha');
+    expect(st('f3')).toBe('Development · Alpha');
+    expect(() => reduce(s, { type: 'restage', ts: T, item: 'f2', stage: 'Development' })).toThrow(/plain Development/);
+  });
+});

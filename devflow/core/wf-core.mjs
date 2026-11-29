@@ -652,6 +652,18 @@ function reduceCore(state, event) {
         !/^dev-qa\.[123]$/.test(String(event.item))
       )
         throw new Error(`${event.item}: only QA items live in Development QA (owner 29.11)`);
+      // plain "Development" must not exist (owner 29.11, R.139/R.160): build work always lives under a feature,
+      // so a bare add joins the feature most recently worked on, else "General"
+      if (
+        !event.locked &&
+        guessStage({ id: event.item, text: event.text, stage: event.stage }) === 'Development'
+      ) {
+        const lastFeature = [...next.items]
+          .reverse()
+          .map((q) => stageNameOf(q))
+          .find((n) => n.startsWith('Development · '));
+        event = { ...event, stage: lastFeature ?? 'Development · General' };
+      }
       next.items.push({
         id: event.item,
         text: event.text ?? '',
@@ -1180,6 +1192,8 @@ function reduceCore(state, event) {
         throw new Error(
           `${item.id}: only QA items live in Development QA; restaging build work there would skip the order (owner 29.11)`,
         );
+      if (String(event.stage ?? '').trim() === 'Development')
+        throw new Error(`${item.id}: plain Development does not exist; use "Development · <feature>" (owner 29.11)`);
       item.stage = String(event.stage ?? '').slice(0, 40);
       return next;
     }
