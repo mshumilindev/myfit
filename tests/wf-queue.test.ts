@@ -256,6 +256,8 @@ describe('outdated tests are open work', () => {
         .map((i: any) => i.id)
         .sort(),
     ).toEqual(['ci.1', 'tests.1']);
+    // outdated downstream proofs are not progress (widget parity): 1 of 3 counted, not 3 of 3
+    expect(core.progress(st)).toMatchObject({ done: 1, total: 3 });
     expect(core.nextItem(st)?.id).toBe('tests.1');
     // downstream proofs wait for Development QA PASS (owner rule 29.11)
     expect(() =>
