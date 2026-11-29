@@ -386,8 +386,13 @@ export function qaOpenFor(state) {
       isQaItem(q) &&
       q.qaKind !== 'design' &&
       (q.status === 'todo' || q.status === 'doing') &&
-      state.items.find((d) => d.id === q.qaOf)?.status === 'done',
+      holdsLine(state.items.find((d) => d.id === q.qaOf)),
   );
+}
+
+// a finished item, or one reopened for the owner's cpd, still has its live QA in front of the next development item
+function holdsLine(d) {
+  return d?.status === 'done' || (d?.status === 'blocked' && d.needs === 'cpd');
 }
 
 /** QA of finished items that still holds the line: todo/doing, and blocked for anything except the owner's cpd (owner 29.11, hard). */
@@ -400,7 +405,7 @@ export function qaHoldingLine(state) {
         q.status === 'doing' ||
         (q.status === 'blocked' &&
           !(q.needs === 'cpd' && /\b(cpd|deploy(ed|ment)?)\b/i.test(q.reason ?? '')))) &&
-      state.items.find((d) => d.id === q.qaOf)?.status === 'done',
+      holdsLine(state.items.find((d) => d.id === q.qaOf)),
   );
 }
 
@@ -526,6 +531,7 @@ export function reduce(state, event) {
           task: state.task,
           items: state.items,
           stall: state.stall ?? 0,
+          ...(state.qaPerItem ? { qaPerItem: true } : {}),
           ...(state.questions?.length ? { questions: state.questions } : {}),
         });
       }
@@ -575,12 +581,14 @@ export function reduce(state, event) {
           task: state.task,
           items: state.items,
           stall: state.stall ?? 0,
+          ...(state.qaPerItem ? { qaPerItem: true } : {}),
           ...(state.questions?.length ? { questions: state.questions } : {}),
         });
       return {
         task: target.task,
         items: target.items,
         stall: target.stall ?? 0,
+        ...(target.qaPerItem ? { qaPerItem: true } : {}),
         ...(target.questions?.length ? { questions: target.questions } : {}),
         parked,
       };
@@ -588,6 +596,11 @@ export function reduce(state, event) {
     case 'add':
       if (next.items.some((i) => i.id === event.item))
         throw new Error(`item exists: ${event.item}`);
+      if (
+        stageBaseOf(String(event.stage ?? '')) === 'Development QA' &&
+        !/^(qa|dq|dev-qa)\./.test(String(event.item))
+      )
+        throw new Error(`${event.item}: only QA items live in Development QA (owner 29.11)`);
       next.items.push({
         id: event.item,
         text: event.text ?? '',
@@ -983,7 +996,7 @@ export function reduce(state, event) {
     }
     case 'dropqa': {
       // smart clean-up of QA squares auto-created for work that was finished long ago (never for fresh work, never a QA in progress)
-      const cut = event.ts - Number(event.hours ?? 4) * 3600_000;
+      const cut = event.ts - Math.max(1, Number(event.hours ?? 4) || 4) * 3600_000;
       const subject = (q) => next.items.find((d) => d.id === q.qaOf);
       const before = next.items.length;
       next.items = next.items.filter(
@@ -1001,6 +1014,14 @@ export function reduce(state, event) {
     }
     case 'restage': {
       const item = findItem(next, event.item);
+      if (
+        stageBaseOf(String(event.stage ?? '')) === 'Development QA' &&
+        !isQaItem(item) &&
+        !/^dev-qa\./.test(item.id)
+      )
+        throw new Error(
+          `${item.id}: only QA items live in Development QA; restaging build work there would skip the order (owner 29.11)`,
+        );
       item.stage = String(event.stage ?? '').slice(0, 40);
       return next;
     }

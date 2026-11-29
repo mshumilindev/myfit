@@ -158,6 +158,28 @@ describe('development order is hard (owner 29.11)', () => {
     wf('block', 'qa.D.1', '--needs', 'cpd', '--reason', 'needs deploy to prod to prove it');
     expect(wf('doing', 'D.2').code).toBe(0);
   });
+
+  it('no other door frees the line: dropqa --hours 0, restage/add into Development QA, reopen, also/switch', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'wf-ord3-'));
+    const wf = (...a: string[]) => run(a, { dir });
+    wf('start', 'T-9', 't', '--no-branch');
+    wf('add', 'D.1', '--kind', 'extra', '--text', 'first build step');
+    wf('add', 'D.2', '--kind', 'extra', '--text', 'second build step');
+    wf('doing', 'D.1', '--force');
+    wf('done', 'D.1', '--evidence', 'x');
+    wf('qa-sync');
+    wf('dropqa', '--hours', '0');
+    expect(wf('doing', 'D.2').code).not.toBe(0);
+    expect(wf('restage', 'D.2', 'Development QA').code).not.toBe(0);
+    expect(
+      wf('add', 'E.1', '--kind', 'extra', '--stage', 'Development QA', '--text', 'x').code,
+    ).not.toBe(0);
+    wf('reopen', 'D.1', '--reason', 'x');
+    expect(wf('doing', 'D.2').code).not.toBe(0);
+    wf('also', 'T-10', 'other');
+    wf('switch', 'T-9');
+    expect(wf('doing', 'D.2').code).not.toBe(0);
+  });
 });
 
 describe('Design QA waits for the built feature (owner 29.11)', () => {
