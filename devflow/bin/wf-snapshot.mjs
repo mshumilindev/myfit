@@ -64,7 +64,7 @@ export function runOf(items, now = Date.now()) {
       !(i.status === 'skipped') &&
       (i.status !== 'done' || (typeof i.doneAt === 'number' && now - i.doneAt < 3600_000)),
   );
-  const open = mine.filter((i) => i.status !== 'done');
+  const open = mine.filter((i) => i.status !== 'done' || i.reverify);
   const done = mine.length - open.length;
   const up = open.find((i) => i.status === 'todo');
   return {
