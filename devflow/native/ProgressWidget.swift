@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 162
+// devflow-widget-rev: 163
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 162
+let widgetRev = 163
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -1866,7 +1866,7 @@ final class WidgetView: NSView {
             let ath = wrapped(atitle, 0, 0, atw, 14, 1, false, bold: true)
             let anote: String = fit("\(apItems.count) square\(apItems.count == 1 ? "" : "s") wait for your approval; their feature is on hold until you answer", 12, false, atw)
             let atn = wrapped(anote, 0, 0, atw, 12, 0.7, false)
-            let anh: CGFloat = 14 + 28 + 10 + ath + 4 + atn + 10 + 10 + 12 + 32 + 14
+            let anh: CGFloat = 14 + 28 + 10 + ath + 4 + atn + 10 + 10 + 14
             if draw {
                 let r = NSRect(x: pad, y: y, width: w - 2 * pad, height: anh)
                 ak.withAlphaComponent(darkTheme ? 0.14 : 0.10).setFill()
@@ -1890,16 +1890,26 @@ final class WidgetView: NSView {
                 _ = wrapped(anote, aix, ty, atw, 12, 0.7, true)
                 ty += atn + 10
                 var bx = aix
-                for _ in apItems.prefix(24) {
+                // same squares as in the sections: hover shows the usual tooltip, a click opens the usual detail (owner 00:06)
+                for it in apItems.prefix(24) {
+                    let sr = NSRect(x: bx, y: ty, width: 10, height: 10)
                     ak.setFill()
-                    NSBezierPath(roundedRect: NSRect(x: bx, y: ty, width: 10, height: 10), xRadius: 3, yRadius: 3).fill()
+                    NSBezierPath(roundedRect: sr, xRadius: 3, yRadius: 3).fill()
+                    if let s = selected, s.0 == c.task, s.1 == it.id {
+                        NSColor.white.setStroke()
+                        if !darkTheme { ink().setStroke() }
+                        let sp = NSBezierPath(roundedRect: sr.insetBy(dx: -2, dy: -2), xRadius: 5, yRadius: 5)
+                        sp.lineWidth = 2
+                        sp.stroke()
+                    }
+                    let hr = sr.insetBy(dx: -2, dy: -2)
+                    squares.append((hr, it))
+                    hits.append(Hit(rect: hr) {
+                        if let cur = self.selected, cur.0 == c.task, cur.1 == it.id { self.selected = nil } else { self.selected = (c.task, it.id); self.pendingScroll = true }
+                        self.onChange()
+                    })
                     bx += 14
                 }
-                ty += 22
-                let list: String = apItems.map { "\($0.id) (\($0.text.prefix(80)))" }.joined(separator: "; ")
-                let allp: String = "\(c.task): these steps wait for my approval: \(list). Open each piece of work yourself (canvas boards, plans, screens), show it to me, say exactly WHAT to approve and WHERE to look, and what happens to the feature after approve or reject. Record each answer with wf approve <id> --owner \"<my own words>\" and start no other work of those features before that."
-                let aid = "apall"
-                _ = chip(copied == aid ? sentMark() : "Copy approval prompt", aix, ty, filled: true, h: 32, true) { self.sendToClaude(allp, aid) }
             }
             y += anh + 16
         }
