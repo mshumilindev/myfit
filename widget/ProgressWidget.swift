@@ -2,7 +2,7 @@ import Cocoa
 
 // devflow-widget-rev: 117
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 117
+let widgetRev = 118
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -775,7 +775,7 @@ final class WidgetView: NSView {
     var cur: Card? { snap.cards.isEmpty ? nil : snap.cards[min(cardIdx, snap.cards.count - 1)] }
     var selected: (String, String)? = nil   // task id, item id
     /// 0...1, a slow breathing cycle: the item in progress pulses so "something is running" is visible at a glance.
-    var pulse: CGFloat { CGFloat(0.5 + 0.5 * sin(Date().timeIntervalSinceReferenceDate * 2 * Double.pi / 1.6)) }
+    var pulse: CGFloat { CGFloat(0.5 + 0.5 * sin(Date().timeIntervalSinceReferenceDate * 2 * Double.pi / 2.4)) }
     var hasDoing: Bool { snap.cards.contains { $0.items.contains { $0.status == "doing" || $0.rechecking } } }
     var toast = ""
     var progress: CGFloat = -1
@@ -1864,12 +1864,15 @@ final class WidgetView: NSView {
                         if !draw { continue }
                         let dn = list.filter { ($0.status == "done" && !$0.stale) || ($0.status == "skipped" && $0.na) }.count
                         let live = list.contains { $0.status == "doing" }
-                        let bad = list.contains { $0.status == "blocked" }
+                        let bad = list.contains { $0.status == "blocked" || ($0.status == "skipped" && !$0.na) }
                         let box = NSBezierPath(roundedRect: tr, xRadius: 6, yRadius: 6)
                         (darkTheme ? NSColor.white : ink()).withAlphaComponent(0.05).setFill()
                         box.fill()
-                        if live { color("doing").withAlphaComponent(0.5 + 0.5 * pulse).setStroke(); box.lineWidth = 1.5 }
-                        else if bad { color("blocked").setStroke(); box.lineWidth = 1 }
+                        // almost transparent wash: blue while working, red when the cluster holds blocked or skipped items
+                        if bad { color("blocked").withAlphaComponent(live ? 0.06 + 0.12 * pulse : 0.10).setFill(); box.fill() }
+                        else if live { color("doing").withAlphaComponent(0.03 + 0.11 * pulse).setFill(); box.fill() }
+                        if bad { color("blocked").withAlphaComponent(live ? 0.5 + 0.5 * pulse : 1).setStroke(); box.lineWidth = live ? 1.5 : 1 }
+                        else if live { color("doing").withAlphaComponent(0.5 + 0.5 * pulse).setStroke(); box.lineWidth = 1.5 }
                         else { ink().withAlphaComponent(0.2).setStroke(); box.lineWidth = 1 }
                         box.stroke()
                         NSGraphicsContext.saveGraphicsState()
@@ -2808,11 +2811,11 @@ final class App: NSObject {
         refresh()
         Timer.scheduledTimer(withTimeInterval: 4, repeats: true) { _ in self.refresh(); self.frontChanged() }
         // Pulse frame rate: only while something is in progress and the panel is on screen.
-        Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { _ in
+        Timer.scheduledTimer(withTimeInterval: 0.08, repeats: true) { _ in
             // a re-check shimmer redraws every 2nd tick (about 2.5 fps): the full layout is redrawn each time and 30+ shimmering squares stalled the main thread (R.87)
             self.pulseTick += 1
             let calm = self.view.snap.cards.contains { $0.items.contains { $0.rechecking } }
-            if calm && self.pulseTick % 2 != 0 { return }
+            if calm && self.pulseTick % 6 != 0 { return }  // 0.08 s ticks: about 2 fps while shimmering, about 12 fps for a plain pulse
             // the loading plaque grows and shrinks with its milestones: re-place the panel every tick while it shows (and once when it ends), otherwise it stays at a stale, cropped size
             let loadingNow = self.view.loadingNow
             if loadingNow || self.wasLoading { self.place() }
