@@ -337,6 +337,7 @@ function treemapOf(category, groups, width, cls, sq, rank, onOpen) {
       .map((i) => (cls(i) === 'na' ? 'done' : cls(i)))
       .sort((a, b) => rank[a] - rank[b])[0];
     const live = list.some((i) => ['doing', 'rechecking'].includes(cls(i)));
+    const bad = list.some((i) => ['blocked', 'skipped'].includes(cls(i)));
     const narrow = t.w < 110;
     const { size, gap, fits } = squareSize(list.length, t.w, t.h, narrow ? 44 : 30);
     const solo = narrow && t.h < 50;
@@ -344,7 +345,7 @@ function treemapOf(category, groups, width, cls, sq, rank, onOpen) {
     const tile = h(
       'div',
       {
-        class: `tm-tile s-${worst}${live ? ' is-live' : ''}${d === list.length ? ' is-done' : ''}`,
+        class: `tm-tile s-${worst}${live ? ' is-live' : ''}${bad ? ' is-bad' : ''}${d === list.length ? ' is-done' : ''}`,
         style: `left:${t.x}px;top:${t.y}px;width:${Math.max(0, t.w - 3)}px;height:${Math.max(0, t.h - 3)}px`,
         tabindex: '0',
         role: 'button',

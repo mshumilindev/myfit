@@ -1836,9 +1836,34 @@ body {
 .tm-tile.s-blocked {
   border-color: var(--tm-block);
 }
+.tm-tile::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--tm-live);
+  opacity: 0;
+  pointer-events: none;
+}
 .tm-tile.is-live {
   border-color: var(--tm-live);
-  animation: tm-live 1.4s ease-in-out infinite;
+  animation: tm-live 2.4s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+.tm-tile.is-live::after {
+  animation: tm-wash 2.4s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+.tm-tile.is-bad {
+  border-color: var(--tm-block);
+}
+.tm-tile.is-bad::after {
+  background: var(--tm-block);
+  opacity: 0.1;
+}
+.tm-tile.is-bad.is-live {
+  animation-name: tm-live-bad;
+}
+.tm-tile.is-bad.is-live::after {
+  animation-name: tm-wash-bad;
 }
 .tm-top {
   display: flex;
@@ -1890,12 +1915,44 @@ body {
   border-color: var(--tx);
 }
 @keyframes tm-live {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--tm-live) 0%, transparent);
+  }
   50% {
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--tm-live) 55%, transparent);
   }
 }
+@keyframes tm-live-bad {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--tm-block) 0%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--tm-block) 55%, transparent);
+  }
+}
+@keyframes tm-wash {
+  0%,
+  100% {
+    opacity: 0.03;
+  }
+  50% {
+    opacity: 0.14;
+  }
+}
+@keyframes tm-wash-bad {
+  0%,
+  100% {
+    opacity: 0.06;
+  }
+  50% {
+    opacity: 0.18;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
-  .tm-tile.is-live {
+  .tm-tile.is-live,
+  .tm-tile.is-live::after {
     animation: none;
   }
 }
