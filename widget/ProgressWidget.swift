@@ -2,7 +2,7 @@ import Cocoa
 
 // devflow-widget-rev: 110
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 112
+let widgetRev = 113
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -225,6 +225,7 @@ var forceLive = false
 // Loading progress shown while the widget starts or has no task yet (canvas boards Load*).
 let loadLock = NSLock()
 var loadStep = 0            // 0 fetch the branch, 1 read tasks, 2 check branches and CI, 3 ready
+var loadPreview = -1        // QA only: `loadpreview N` shows the loading screen at step N without a restart; -1 = off
 var loadFailed = ""         // title of the step that failed; empty when all is well
 var loadFirstDone = false
 let loadSteps: [(String, String)] = [
@@ -679,7 +680,7 @@ final class WidgetView: NSView {
     var field: NSTextField? = nil
     var shotOpen = false   // Design QA: while ~/.devflow/shot-on exists the panel stays expanded, so the self-shot shows the whole widget
     /// First load running (or failed with no data yet): the widget always shows the milestone loading window, never the small plaque.
-    var loadingNow: Bool { loadLock.lock(); defer { loadLock.unlock() }; return cur == nil && (!loadFirstDone || !loadFailed.isEmpty) }
+    var loadingNow: Bool { loadLock.lock(); defer { loadLock.unlock() }; return loadPreview >= 0 || (cur == nil && (!loadFirstDone || !loadFailed.isEmpty)) }
     var collapsed: Bool { !(hovering || pinned || composer || shotOpen || loadingNow) }
     var cur: Card? { snap.cards.isEmpty ? nil : snap.cards[min(cardIdx, snap.cards.count - 1)] }
     var selected: (String, String)? = nil   // task id, item id
@@ -1500,7 +1501,7 @@ final class WidgetView: NSView {
     /// Start-up milestones with a live spinner; a failed step turns red with what still works (design: LoadTasks, LoadError).
     func renderLoading(_ w: CGFloat, _ y0: CGFloat, _ draw: Bool) -> CGFloat {
         let pad: CGFloat = 20
-        loadLock.lock(); let st = loadStep; let bad = loadFailed; loadLock.unlock()
+        loadLock.lock(); let st = loadPreview >= 0 ? loadPreview : loadStep; let bad = loadPreview >= 0 ? "" : loadFailed; loadLock.unlock()
         var y = y0
         caps(bad.isEmpty ? "Starting up" : "Offline", pad, y, 11, 0.1, 0.8, draw, c: bad.isEmpty ? tcolor("doing") : tcolor("blocked"))
         text("step \(min(st, 3) + 1) of 4", 0, y - 1, 11.5, false, 0.55, draw, right: w - pad)
@@ -2448,6 +2449,7 @@ final class WidgetView: NSView {
             switch c {
             case "tab": tab = Int(arg) ?? 0; moreOpen = false; scrollY = 0; hover = nil; hoverHit = .zero; log.append("tab \(tab)")
             case "scroll": scrollY = arg == "bottom" ? maxScroll : min(maxScroll, CGFloat(Double(arg) ?? 0)); log.append("scroll \(Int(scrollY))")
+            case "loadpreview": loadPreview = arg == "off" ? -1 : (Int(arg) ?? 0); log.append("loadpreview \(loadPreview)")
             case "unhover": hover = nil; hoverHit = .zero; hoverRect = .zero; log.append("unhover")
             case "hover", "click":
                 if let sq = squares.first(where: { $0.1.id == arg }) {
@@ -2482,7 +2484,7 @@ final class WidgetView: NSView {
             case "off":
                 // QA is over: drop the flag so the panel goes back to its normal collapsed view
                 try? FileManager.default.removeItem(atPath: NSHomeDirectory() + "/.devflow/shot-on")
-                shotOpen = false; scrollY = 0; hover = nil; hoverHit = .zero; selected = nil
+                shotOpen = false; scrollY = 0; hover = nil; hoverHit = .zero; selected = nil; loadPreview = -1
                 onChange()
                 log.append("off: collapsed view restored")
             case "shot": log.append("shot")
