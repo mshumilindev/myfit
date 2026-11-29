@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 170
+// devflow-widget-rev: 171
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 170
+let widgetRev = 171
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -1776,9 +1776,9 @@ final class WidgetView: NSView {
             let tw = w - 2 * pad - 32
             var rows: [(String, String, Int)] = []
             for (i, d) in c.doingList.enumerated() { rows.append((fit(d.0, 13, true, tw - 4), d.1.isEmpty ? "" : fit(d.1, 11.5, false, tw - 4), i < c.doingPct.count ? c.doingPct[i] : -1)) }
-            let rowH: (String, String, Int) -> CGFloat = { r in 18 + (r.1.isEmpty ? 0 : 16) + 14 + 12 }
+            func rowH(_ note: String) -> CGFloat { return 18 + (note.isEmpty ? 0 : 16) + 14 + 12 }
             var nh: CGFloat = 14 + 28 + 12
-            for r in rows { nh += rowH(r) }
+            for r in rows { nh += rowH(r.1) }
             nh += 2
             if draw {
                 let r = NSRect(x: pad, y: y, width: w - 2 * pad, height: nh)
@@ -1813,7 +1813,7 @@ final class WidgetView: NSView {
                     NSBezierPath(roundedRect: track, xRadius: 2, yRadius: 2).fill()
                     if rw.2 > 0 { kc.setFill(); NSBezierPath(roundedRect: NSRect(x: track.minX, y: track.minY, width: max(4, bw * CGFloat(rw.2) / 100), height: 4), xRadius: 2, yRadius: 2).fill() }
                     text(rw.2 >= 0 ? "\(rw.2)%" : "no progress", 0, by + 1, 10.5, false, 0.5, true, right: w - pad - 16)
-                    ry += rowH(rw)
+                    ry += rowH(rw.1)
                 }
             }
             y += nh + 16
