@@ -419,6 +419,9 @@ export function nextItem(state) {
   const devOpen = developmentOpen(state).length > 0;
   for (const st of stageList(state.items)) {
     if (devOpen && stageBaseOf(st) === 'Design') continue;
+    // QA of a finished item still holds the line (even blocked): new development is not offered as the next step
+    if (state.qaPerItem && stageBaseOf(st) === 'Development' && qaHoldingLine(state).length)
+      continue;
     const todo = state.items.filter(
       (i) =>
         stageNameOf(i) === st &&
