@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 140
+// devflow-widget-rev: 141
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 140
+let widgetRev = 141
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -2061,7 +2061,7 @@ final class WidgetView: NSView {
                             self.showToast("Re-verification requested: " + vid)
                         } + 8
                     }
-                    let vp: String = "\(vtask): re-verify \(vid) (\(it.text)). First run wf reverify \(vid) so the development step, its live QA and the Design QA steps show as re-verifying. Then run Design QA and Development QA again, one after the other, with their own tools (pixel comparison against the approved boards, live screenshots on the running app, an independent verifier). Prove each with wf done --evidence, keep wf statuses current, and do not stop until all of them are done again."
+                    let vp: String = "\(vtask): re-verify \(vid) (\(it.text)). First run wf reverify \(vid) so the development step, its live QA and its own Design QA step show as re-verifying (only that trio). Then run its Design QA and Development QA again, one after the other, with their own tools (pixel comparison against the approved boards, live screenshots on the running app, an independent verifier). Prove each with wf done --evidence, keep wf statuses current, and do not stop until all of them are done again."
                     chip(copied == "rvp:" + vid ? sentMark() : "Copy prompt", vx, vy, h: 32, true) { self.sendToClaude(vp, "rvp:" + vid) }
                 }
             }

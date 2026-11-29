@@ -120,7 +120,7 @@ export function aboutOf(i, stale) {
   const proof = i.evidence ? ` Proof: ${noCanvasUrl(i.evidence)}` : '';
   let state;
   if (i.status === 'done' && i.reverify === true)
-    state = `Being verified again (owner request): Design QA and Development QA run once more with their tools, and this step is done again only when each gives a new proof.${proof}`;
+    state = `Being verified again (owner request): its Development QA and Design QA run once more with their tools, and this step is done again only when each gives a new proof.${proof}`;
   else if (i.status === 'done')
     state = stale
       ? `Done earlier, but later work was added after it, so it must be run again before it counts.${proof}`

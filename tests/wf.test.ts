@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest';
 // @ts-expect-error — plain .mjs without type declarations
 import {
   emptyState,
+  nextItem,
   progress,
   reduce,
   renderStatus,
@@ -563,8 +564,19 @@ describe('reverify flags a finished dev item, its live QA and Design QA at once 
         doneAt: 6,
       },
       {
-        id: 'design-qa.1',
+        id: 'dq.D.1',
         text: 'dq',
+        kind: 'step',
+        status: 'done',
+        stage: 'Design QA',
+        qaOf: 'D.1',
+        qaKind: 'design',
+        evidence: 'pixel diff',
+        doneAt: 4,
+      },
+      {
+        id: 'design-qa.1',
+        text: 'generic design qa',
         kind: 'step',
         status: 'done',
         stage: 'Design QA',
@@ -590,7 +602,7 @@ describe('reverify flags a finished dev item, its live QA and Design QA at once 
       items: { id: string; status: string; reverify?: boolean }[];
     };
     const flagged = out.items.filter((i) => i.reverify).map((i) => i.id);
-    expect(flagged.sort()).toEqual(['D.1', 'design-qa.1', 'qa.D.1']);
+    expect(flagged.sort()).toEqual(['D.1', 'dq.D.1', 'qa.D.1']);
     expect(out.items.every((i) => i.status === 'done')).toBe(true);
     const todo = base();
     todo.items[0].status = 'todo';
@@ -610,6 +622,24 @@ describe('reverify flags a finished dev item, its live QA and Design QA at once 
     expect(out.items.find((i) => i.id === 'D.1')?.reverify).toBeUndefined();
     expect(out.items.find((i) => i.id === 'qa.D.1')?.reverify).toBe(true);
     expect(out.lastAdd).toBe(7);
+  });
+  it('progress does not count flagged steps and nextItem runs dev, then its QA, then Design QA', () => {
+    const st = reduce(base() as never, { type: 'reverify', ts: 20, item: 'D.1' } as never) as never;
+    expect(progress(st).pct).toBeLessThan(100);
+    expect(progress(st).done).toBe(progress(base() as never).done - 3);
+    const order: string[] = [];
+    let cur = st;
+    for (let k = 0; k < 3; k++) {
+      const n = nextItem(cur) as { id: string };
+      order.push(n.id);
+      cur = reduce(cur, {
+        type: 'done',
+        ts: 40 + k,
+        item: n.id,
+        evidence: 'again: screenshots of the live app, verifier PASS, no UI board',
+      } as never) as never;
+    }
+    expect(order).toEqual(['D.1', 'qa.D.1', 'dq.D.1']);
   });
   it('the snapshot counts a re-verifying step as not done and marks it', async () => {
     // @ts-expect-error plain mjs module

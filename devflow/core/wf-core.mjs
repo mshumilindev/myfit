@@ -451,7 +451,10 @@ export function nextItem(state) {
   // an outdated generic Development QA step (dev-qa.1-3) is real live work for the chat, never left unattended (owner 29.11)
   const outdated = staleItems(state);
   // a re-verification the owner asked for is live work too: development first, then its QA, then Design QA
-  const reverifying = state.items.filter((i) => i.status === 'done' && i.reverify === true);
+  const rank = (i) => (isQaItem(i) ? 1 : stageBaseOf(guessStage(i)) === 'Design QA' ? 2 : 0);
+  const reverifying = state.items
+    .filter((i) => i.status === 'done' && i.reverify === true)
+    .sort((a, b) => rank(a) - rank(b));
   return (
     reverifying[0] ??
     outdated.find((i) => stageBaseOf(guessStage(i)) === 'Tests') ??
@@ -999,7 +1002,7 @@ function reduceCore(state, event) {
     }
     case 'reverify': {
       // owner 29.11: a finished Development, Design QA or Development QA item is verified again with the QA tools.
-      // The dev item, its live-QA item and the Design QA items are flagged at once; each goes back to done by its own proof.
+      // The dev item, its live-QA item and its own Design QA item are flagged at once (only that trio); each goes back to done by its own proof.
       const target = findItem(next, event.item);
       assertFrom(target, ['done'], event.type);
       const base = stageBaseOf(guessStage(target));
@@ -1007,13 +1010,10 @@ function reduceCore(state, event) {
         throw new Error(
           `${target.id}: only Development, Design QA and Development QA items are re-verified`,
         );
-      const group = new Set([target.id]);
-      if (isQaItem(target)) group.add(target.qaOf);
-      else if (base === 'Development') {
-        const qa = next.items.find((q) => q.qaOf === target.id && q.qaKind !== 'design');
-        if (qa) group.add(qa.id);
-      }
-      for (const i of next.items) if (stageBaseOf(guessStage(i)) === 'Design QA') group.add(i.id);
+      // owner 29.11: only the trio tied to the pressed square: the dev item, its live QA and its own Design QA
+      const root = target.qaOf ?? target.id;
+      const group = new Set([target.id, root]);
+      for (const q of next.items) if (q.qaOf === root) group.add(q.id);
       for (const i of next.items) {
         if (!group.has(i.id) || i.status !== 'done') continue;
         i.was = String(i.evidence ?? i.was ?? '').slice(0, 200);
@@ -1287,7 +1287,9 @@ export function progress(state) {
   // outdated downstream proofs (tests, CI, deploy done before newer work) must be re-run: not progress (owner 29.11)
   const stale = new Set(staleItems(state).map((i) => i.id));
   const done = items.filter(
-    (i) => (i.status === 'done' && !stale.has(i.id)) || (i.status === 'skipped' && i.na),
+    (i) =>
+      (i.status === 'done' && !stale.has(i.id) && i.reverify !== true) ||
+      (i.status === 'skipped' && i.na),
   ).length;
   const pct = total === 0 ? 0 : Math.round((done / total) * 100);
   return { done, total, pct, left: total === 0 ? 0 : 100 - pct };
