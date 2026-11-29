@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 157
+// devflow-widget-rev: 158
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 157
+let widgetRev = 158
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -461,7 +461,7 @@ func color(_ s: String) -> NSColor {
         case "blocked": return NSColor(srgbRed: 0.898, green: 0.329, blue: 0.298, alpha: 1)
         case "skipped": return NSColor(srgbRed: 0.89, green: 0.671, blue: 0.251, alpha: 1)
         case "na": return NSColor(srgbRed: 0.576, green: 0.553, blue: 0.82, alpha: 1)
-        case "approval": return NSColor(srgbRed: 0.18, green: 0.78, blue: 0.82, alpha: 1)
+        case "approval": return NSColor(srgbRed: 1.0, green: 0.5, blue: 0.1, alpha: 1)
         default: return NSColor(srgbRed: 0.353, green: 0.373, blue: 0.408, alpha: 1)
         }
     }
@@ -471,7 +471,7 @@ func color(_ s: String) -> NSColor {
     case "blocked": return NSColor(srgbRed: 0.839, green: 0.235, blue: 0.204, alpha: 1)
     case "skipped": return NSColor(srgbRed: 0.851, green: 0.627, blue: 0.18, alpha: 1)
     case "na": return NSColor(srgbRed: 0.49, green: 0.447, blue: 0.769, alpha: 1)
-    case "approval": return NSColor(srgbRed: 0.1, green: 0.66, blue: 0.7, alpha: 1)
+    case "approval": return NSColor(srgbRed: 0.92, green: 0.4, blue: 0.0, alpha: 1)
     default: return NSColor(srgbRed: 0.788, green: 0.8, blue: 0.824, alpha: 1)
     }
 }
@@ -486,7 +486,7 @@ func tcolor(_ s: String) -> NSColor {
         case "rerun": return NSColor(srgbRed: 0.604, green: 0.639, blue: 0.678, alpha: 1)
         case "reverify": return NSColor(srgbRed: 0.95, green: 0.55, blue: 0.88, alpha: 1)
         case "na": return NSColor(srgbRed: 0.714, green: 0.694, blue: 0.929, alpha: 1)
-        case "approval": return NSColor(srgbRed: 0.35, green: 0.88, blue: 0.92, alpha: 1)
+        case "approval": return NSColor(srgbRed: 1.0, green: 0.64, blue: 0.32, alpha: 1)
         default: return NSColor(white: 0.7, alpha: 1)
         }
     }
@@ -498,7 +498,7 @@ func tcolor(_ s: String) -> NSColor {
     case "rerun": return NSColor(srgbRed: 0.42, green: 0.447, blue: 0.502, alpha: 1)
     case "reverify": return NSColor(srgbRed: 0.62, green: 0.14, blue: 0.55, alpha: 1)
     case "na": return NSColor(srgbRed: 0.349, green: 0.302, blue: 0.659, alpha: 1)
-    case "approval": return NSColor(srgbRed: 0.0, green: 0.45, blue: 0.5, alpha: 1)
+    case "approval": return NSColor(srgbRed: 0.72, green: 0.3, blue: 0.0, alpha: 1)
     default: return NSColor(white: 0.4, alpha: 1)
     }
 }
@@ -2104,6 +2104,12 @@ final class WidgetView: NSView {
                         cross.lineWidth = 1.5
                         (darkTheme ? NSColor.white.withAlphaComponent(0.75) : ink()).setStroke()
                         cross.stroke()
+                    }
+                    if it.approval && !it.locked {
+                        // needs the owner's approval: a white exclamation mark (bar + dot) on the orange square
+                        NSColor.white.withAlphaComponent(0.95).setFill()
+                        NSBezierPath(roundedRect: NSRect(x: r.midX - 1.0, y: r.minY + 3.6, width: 2.0, height: r.height - 10.4), xRadius: 1.0, yRadius: 1.0).fill()
+                        NSBezierPath(ovalIn: NSRect(x: r.midX - 1.1, y: r.maxY - 5.4, width: 2.2, height: 2.2)).fill()
                     }
                     if it.rechecking {
                         // re-check running: a STATIC marker (owner 29.11, R.147: the animated shimmer repainted the whole panel for every square while a recheck ran and the widget lagged); no spot(), so nothing repaints

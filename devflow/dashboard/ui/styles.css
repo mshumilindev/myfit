@@ -1679,9 +1679,19 @@ body {
   background: #dc5cc7;
 }
 .sq.s-approval {
-  background: #2fc7d1;
-  outline: 2px dashed #2fc7d1;
-  outline-offset: 1px;
+  background: #ff7f1a;
+  position: relative;
+}
+.sq.s-approval::after {
+  content: '!';
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-weight: 800;
+  font-size: 10px;
 }
 .sq-bar {
   display: flex;
@@ -1702,7 +1712,7 @@ body {
   background: #dc5cc7;
 }
 .sq-fill.s-approval {
-  background: #2fc7d1;
+  background: #ff7f1a;
 }
 .sq-fill.s-doing {
   background: #4f8cff;
