@@ -274,3 +274,29 @@ describe('an unstarted design never holds back Development QA', () => {
     expect(r.items.find((i: any) => i.id === 'dev-qa.3').status).toBe('doing');
   });
 });
+
+describe('snapshot staleness equals the wf core', () => {
+  it('a finished development step makes dev-qa and tests outdated in both', async () => {
+    const { staleIds } = await import('../devflow/bin/wf-snapshot.mjs');
+    const { staleItems } = await import('../devflow/core/wf-core.mjs');
+    const items: any[] = [
+      { id: 'tests.1', text: 't', kind: 'step', status: 'done', stage: 'Tests', doneAt: 10 },
+      {
+        id: 'dev-qa.1',
+        text: 'q',
+        kind: 'step',
+        status: 'done',
+        stage: 'Development QA',
+        doneAt: 11,
+      },
+      { id: 'R.1', text: 'r', kind: 'step', status: 'done', stage: 'Development', doneAt: 20 },
+    ];
+    const events = [{ type: 'done', item: 'R.1', ts: 20 }];
+    const core = staleItems({ items, lastAdd: 20 } as never)
+      .map((i: any) => i.id)
+      .sort();
+    const snap = [...staleIds(items, events)].sort();
+    expect(snap).toEqual(core);
+    expect(core).toEqual(['dev-qa.1', 'tests.1']);
+  });
+});

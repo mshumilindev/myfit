@@ -140,7 +140,14 @@ export function aboutOf(i, stale) {
 }
 
 /** Stages that only prove older work: anything done there before a later `add` no longer covers the whole task. */
-const DOWNSTREAM = new Set(['Tests', 'Quality gate', 'CI', 'Deploy test', 'Deploy prod']);
+const DOWNSTREAM = new Set([
+  'Development QA',
+  'Tests',
+  'Quality gate',
+  'CI',
+  'Deploy test',
+  'Deploy prod',
+]);
 
 /** Ids of downstream items that were finished before new (non-downstream) items were added. */
 export function staleIds(items, events) {
@@ -148,7 +155,11 @@ export function staleIds(items, events) {
   const lastAdd = Math.max(
     0,
     ...events
-      .filter((e) => e.type === 'add' && !DOWNSTREAM.has(stageById.get(e.item) ?? ''))
+      // same rule as the wf core: a new step AND a finished development step change the code under downstream proofs
+      .filter(
+        (e) =>
+          (e.type === 'add' || e.type === 'done') && !DOWNSTREAM.has(stageById.get(e.item) ?? ''),
+      )
       .map((e) => e.ts ?? 0),
   );
   const out = new Set();
