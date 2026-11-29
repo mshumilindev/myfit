@@ -38,10 +38,18 @@ describe('per-item Development QA', () => {
     ).toThrow(/screenshots/);
     expect(() =>
       reduce(s, ev({ type: 'done', ts: 8, item: 'qa.D1', evidence: 'screenshot a.png' })),
+    ).toThrow(/design board/);
+    expect(() =>
+      reduce(s, ev({ type: 'done', ts: 8, item: 'qa.D1', evidence: 'screenshot a.png vs design' })),
     ).toThrow(/verifier/);
     s = reduce(
       s,
-      ev({ type: 'done', ts: 8, item: 'qa.D1', evidence: 'screenshot a.png, verifier PASS' }),
+      ev({
+        type: 'done',
+        ts: 8,
+        item: 'qa.D1',
+        evidence: 'screenshot a.png vs design board, verifier PASS',
+      }),
     );
     expect(qaOpenFor(s)).toEqual([]);
     expect(() => reduce(s, ev({ type: 'doing', ts: 9, item: 'D2' }))).not.toThrow();
@@ -55,7 +63,12 @@ describe('per-item Development QA', () => {
     s = reduce(s, ev({ type: 'doing', ts: 6, item: 'qa.D1' }));
     s = reduce(
       s,
-      ev({ type: 'done', ts: 7, item: 'qa.D1', evidence: 'screenshot a.png, verifier PASS' }),
+      ev({
+        type: 'done',
+        ts: 7,
+        item: 'qa.D1',
+        evidence: 'screenshot a.png vs design board, verifier PASS',
+      }),
     );
     s = add(s, 'D2', 100);
     expect(staleItems(s).map((i: { id: string }) => i.id)).not.toContain('qa.D1');

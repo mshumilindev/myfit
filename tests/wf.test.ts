@@ -685,7 +685,7 @@ describe('Development QA is a category of its own, proven on the live app', () =
     const done = (item: string, evidence: string) => () =>
       reduce(st, { type: 'done', ts: 5, item, evidence });
     expect(done('dev-qa.1', 'tests are green')).toThrow(/live app/);
-    expect(done('dev-qa.1', 'live run, screenshots shots/1.png')).not.toThrow();
+    expect(done('dev-qa.1', 'live run, screenshots shots/1.png vs design board')).not.toThrow();
     expect(done('dev-qa.3', 'screenshots ok')).toThrow(/verifier/);
     const fresh = {
       task: { id: 'T' },

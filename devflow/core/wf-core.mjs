@@ -1089,6 +1089,14 @@ function assertDevQaEvidence(item, event, state) {
     throw new Error(
       `${item.id}: Development QA is proven on the live app: name the screenshots in --evidence`,
     );
+  // owner 29.11: Design QA passing does not excuse Development QA from the designs; the live screenshot is compared with the approved canvas board
+  if (
+    (isQaItem(item) || /^dev-qa\.[12]$/i.test(item.id)) &&
+    !/design|board|canvas|no[- ]ui/i.test(ev)
+  )
+    throw new Error(
+      `${item.id}: compare the live screenshots with the approved design board and name it in --evidence (or "no UI" when there is none)`,
+    );
   if ((/^dev-qa\.3$/i.test(item.id) || isQaItem(item)) && !(/verif/i.test(ev) && /PASS/.test(ev)))
     throw new Error(`${item.id}: needs the independent verifier's PASS verdict in --evidence`);
   if (/^dev-qa\.3$/i.test(item.id)) {
