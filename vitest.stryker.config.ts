@@ -10,6 +10,7 @@ export default defineConfig({
       'tests/wf-autonote.test.ts',
       'tests/wf-autostart.test.ts',
       'tests/wf-bud-lane.test.ts',
+      'tests/wf-category-mismatch.test.ts',
       'tests/wf-chat.test.ts',
       'tests/wf-intake-cli.test.ts',
       'tests/wf-intake.test.ts',
