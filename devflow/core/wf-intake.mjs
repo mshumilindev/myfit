@@ -46,18 +46,28 @@ const TASK =
  * one of these stable markers; the intake checks them for EVERY owner message before anything is filed.
  */
 const WIDGET_PROMPT = [
-  /\bdo the next step now\. Stage .+, step [\w.-]+:/i,
-  /: step [\w.-]+ \(.*\) is (in progress|blocked, waiting on)/i,
-  /: every step is done\. Verify each acceptance criterion/i,
-  /paused and waiting for my answer:/i,
-  /\nMy answer:\s*$/i,
-  /wf done [\w.-]+ --evidence "<command\|file\|link>"/i,
-  /Reopen skipped items that are still needed/i,
+  /^[\w.-]+: do the next step now\. Stage .+, step [\w.-]+:/i,
+  /^[\w.-]+: step [\w.-]+ \(.*\) is (in progress|blocked, waiting on)/i,
+  /^[\w.-]+: every step is done\. Verify each acceptance criterion/i,
+  /^[\w.-]+: paused and waiting for my answer:/i,
+  /^[\w.-]+ [\w.-]+: [\s\S]*\bMy answer:\s*$/i,
+  /^[\w.-]+: I APPROVE [\w.-]+ \(.*This message is my approval/i,
+  /^[\w.-]+: run the queue now\. Run node scripts\/wf\.mjs runq/i,
+  /^[\w.-]+: [\w.-]+ \(.*\) is (blocked|outdated)\. .*Prove it with wf done --evidence/i,
+  /^[\w.-]+: re-verify [\w.-]+ \(.*First run wf reverify/i,
+  /Reopen skipped items that are still needed, prove each with wf done --evidence, add anything new to wf/i,
 ];
-export const isWidgetPrompt = (text) => WIDGET_PROMPT.some((re) => re.test(String(text ?? '')));
+/** Unique marker every generated prompt starts with (owner 30.11: stable ids in the DB, the widget and the copy-paste): [wfp:<kind>:<id>] */
+export const wfp = (kind, id) => `[wfp:${kind}:${id}] `;
+const WFP = /^\s*\[wfp:([a-z]+):([\w.-]+)\]/;
+export const isWidgetPrompt = (text) =>
+  WFP.test(String(text ?? '')) || WIDGET_PROMPT.some((re) => re.test(String(text ?? '')));
 /** The step id a copied widget prompt names (null for question/finish prompts). */
-export const widgetPromptStep = (text) =>
-  /\bstep ([\w.-]+)(?::| \()/i.exec(String(text ?? ''))?.[1] ?? null;
+export const widgetPromptStep = (text) => {
+  const m = WFP.exec(String(text ?? ''));
+  if (m) return ['step', 'cont', 'blocked', 'retry', 'reverify'].includes(m[1]) ? m[2] : null;
+  return /\bstep ([\w.-]+)(?::| \()/i.exec(String(text ?? ''))?.[1] ?? null;
+};
 export const worthAdding = (text) =>
   !isWidgetPrompt(text) &&
   text.length > 4 &&

@@ -5,6 +5,7 @@
  * Always English; paths come from devflow.config.json.
  */
 import { LOCAL_PROOF } from '../core/wf-gates.mjs';
+import { wfp } from '../core/wf-intake.mjs';
 import { existsSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { basename, dirname, join } from 'node:path';
@@ -240,7 +241,7 @@ export function nextStepOf(task, allItems, stale, pick = null) {
       // a short title: the long description belongs to the live note
       label: clipDots(`${cur.id} ${cur.text ?? ''}`, 120),
       note: clip(cur.note ?? '', 160),
-      prompt: `${task}: step ${cur.id} (${clip(cur.text, 120)}) is in progress${cur.note ? `: ${clip(cur.note, 160)}` : ''}. Continue it, prove it with wf done ${cur.id} --evidence "<command|file|link>", then take the next open step. Do not stop or ask for confirmation.`,
+      prompt: `${wfp('cont', cur.id)}${task}: step ${cur.id} (${clip(cur.text, 120)}) is in progress${cur.note ? `: ${clip(cur.note, 160)}` : ''}. Continue it, prove it with wf done ${cur.id} --evidence "<command|file|link>", then take the next open step. Do not stop or ask for confirmation.`,
     };
   }
   // the card shows exactly what wf itself would start (technical debt first, new designs last): the same pick as `wf status`
@@ -251,7 +252,7 @@ export function nextStepOf(task, allItems, stale, pick = null) {
       stage: clip(st, 40),
       id: clip(pick.id, 20),
       label: clip(`${st}: ${pick.id} ${pick.text ?? ''}`, 200),
-      prompt: `${task}: do the next step now. Stage ${st}, step ${pick.id}: ${clip(pick.text, 160)}. Do it, prove it with wf done ${pick.id} --evidence "<command|file|link>", then take the next open step. Do not stop or ask for confirmation; skip anything blocked on cpd and name it at the end.`,
+      prompt: `${wfp('step', pick.id)}${task}: do the next step now. Stage ${st}, step ${pick.id}: ${clip(pick.text, 160)}. Do it, prove it with wf done ${pick.id} --evidence "<command|file|link>", then take the next open step. Do not stop or ask for confirmation; skip anything blocked on cpd and name it at the end.`,
     };
   }
   const open = (i) =>
@@ -283,7 +284,7 @@ export function nextStepOf(task, allItems, stale, pick = null) {
         stage: clip(st, 40),
         id: clip(it.id, 20),
         label: clip(`${st}: ${it.id} ${it.text ?? ''}`, 200),
-        prompt: `${task}: do the next step now. Stage ${st}, step ${it.id}: ${clip(it.text, 160)}. Do it, prove it with wf done ${it.id} --evidence "<command|file|link>", then take the next open step. Do not stop or ask for confirmation; skip anything blocked on cpd and name it at the end.`,
+        prompt: `${wfp('step', it.id)}${task}: do the next step now. Stage ${st}, step ${it.id}: ${clip(it.text, 160)}. Do it, prove it with wf done ${it.id} --evidence "<command|file|link>", then take the next open step. Do not stop or ask for confirmation; skip anything blocked on cpd and name it at the end.`,
       };
     }
   }
@@ -294,14 +295,14 @@ export function nextStepOf(task, allItems, stale, pick = null) {
       stage: clip(stageOf(blocked), 40),
       id: clip(blocked.id, 20),
       label: clip(`Blocked: ${blocked.id} waits on ${blocked.needs ?? '?'}`, 200),
-      prompt: `${task}: step ${blocked.id} (${clip(blocked.text, 120)}) is blocked, waiting on ${blocked.needs ?? '?'}${blocked.reason ? `: ${clip(blocked.reason, 160)}` : ''}. Find a way around it yourself; if it truly needs me, tell me the one thing to do.`,
+      prompt: `${wfp('blocked', blocked.id)}${task}: step ${blocked.id} (${clip(blocked.text, 120)}) is blocked, waiting on ${blocked.needs ?? '?'}${blocked.reason ? `: ${clip(blocked.reason, 160)}` : ''}. Find a way around it yourself; if it truly needs me, tell me the one thing to do.`,
     };
   return {
     kind: 'complete',
     stage: '',
     id: '',
     label: 'Everything is done: verify the acceptance criteria and close the task',
-    prompt: `${task}: every step is done. Verify each acceptance criterion with its evidence, update Linear (status, [x] with proof, comment), and list any branch that can be deleted. Read-only for production.`,
+    prompt: `${wfp('finish', task)}${task}: every step is done. Verify each acceptance criterion with its evidence, update Linear (status, [x] with proof, comment), and list any branch that can be deleted. Read-only for production.`,
   };
 }
 

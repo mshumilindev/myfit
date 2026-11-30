@@ -105,3 +105,44 @@ describe('prompts the widget really generates are all recognised (owner 30.11, R
     }
   });
 });
+
+describe('widget prompt markers survive whitespace folding and do not swallow real requests (R.213)', () => {
+  it('matches single-line folded forms and rejects ordinary text that merely quotes a fragment', async () => {
+    const { isWidgetPrompt } = await import('../devflow/core/wf-intake.mjs');
+    expect(isWidgetPrompt('SPO-1 Q.1: Which? Options: a / b My answer:')).toBe(true);
+    expect(
+      isWidgetPrompt(
+        'SPO-1: run the queue now. Run node scripts/wf.mjs runq (it starts the item), do it, prove it with wf done <id> --evidence "<command|file|link>"',
+      ),
+    ).toBe(true);
+    expect(
+      isWidgetPrompt(
+        'SPO-1: I APPROVE D.1 (x) exactly as it is described. This message is my approval: record it',
+      ),
+    ).toBe(true);
+    expect(
+      isWidgetPrompt(
+        'SPO-1: gate.4 (tests) is blocked. How. Prove it with wf done --evidence, keep wf statuses current',
+      ),
+    ).toBe(true);
+    expect(
+      isWidgetPrompt('SPO-1: re-verify D.1 (x). First run wf reverify D.1 so the step shows'),
+    ).toBe(true);
+    expect(isWidgetPrompt('Додай кнопку: step 3 (x) is in progress у віджеті')).toBe(false);
+    expect(isWidgetPrompt('please check how the Reopen skipped items text looks')).toBe(false);
+  });
+});
+
+describe('every widget prompt carries a unique [wfp:kind:id] marker (owner 30.11, R.213)', () => {
+  it('the marker alone identifies a copied prompt and the step it names', async () => {
+    const { wfp, isWidgetPrompt, widgetPromptStep, worthAdding } =
+      await import('../devflow/core/wf-intake.mjs');
+    const p = `${wfp('step', 'gate.5')}SPO-1: please do whatever you like with this`;
+    expect(p.startsWith('[wfp:step:gate.5] ')).toBe(true);
+    expect(isWidgetPrompt(p)).toBe(true);
+    expect(widgetPromptStep(p)).toBe('gate.5');
+    expect(worthAdding(p)).toBe(false);
+    expect(widgetPromptStep(wfp('ask', 'Q.1') + 'x')).toBeNull();
+    expect(isWidgetPrompt('text [wfp:step:gate.5] in the middle')).toBe(false);
+  });
+});

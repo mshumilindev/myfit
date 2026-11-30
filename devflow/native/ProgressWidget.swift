@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 211
+// devflow-widget-rev: 212
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 211
+let widgetRev = 212
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -1480,7 +1480,7 @@ final class WidgetView: NSView {
                 } else {
                     var bx = pad + 20
                     let ckey = "q:" + q.id
-                    let prompt = c.task + " " + q.id + ": " + q.text + (q.options.isEmpty ? "" : "\nOptions: " + q.options.joined(separator: " / ")) + "\nMy answer: "
+                    let prompt = "[wfp:ask:" + q.id + "] " + c.task + " " + q.id + ": " + q.text + (q.options.isEmpty ? "" : "\nOptions: " + q.options.joined(separator: " / ")) + "\nMy answer: "
                     let cw = chip(copied == ckey ? sentMark() : "Copy question", bx, ay, true) { self.sendToClaude(prompt, ckey) }
                     bx += cw + 8
                 }
@@ -1896,7 +1896,7 @@ final class WidgetView: NSView {
         let openQs = c.questions.filter { $0.status == "open" }
         if let q0 = openQs.first {
             let qkey = "q:" + q0.id
-            let qprompt = c.task + " " + q0.id + ": " + q0.text + (q0.options.isEmpty ? "" : "\nOptions: " + q0.options.joined(separator: " / ")) + "\nMy answer: "
+            let qprompt = "[wfp:ask:" + q0.id + "] " + c.task + " " + q0.id + ": " + q0.text + (q0.options.isEmpty ? "" : "\nOptions: " + q0.options.joined(separator: " / ")) + "\nMy answer: "
             let qt = HalfTile(cap: "Open questions \u{00B7} \(openQs.count)", color: kindColor("ask"), title: q0.id + " " + q0.text, note: openQs.count > 1 ? "+\(openQs.count - 1) more waiting" : "", chip: copied == qkey ? sentMark() : "Copy question", chipAction: { self.sendToClaude(qprompt, qkey) }, fullTitle: true)
             let qh = halfHeight(qt, iw0)
             if draw { drawHalf(qt, NSRect(x: pad, y: y, width: fullW, height: qh)) }
@@ -1908,12 +1908,12 @@ final class WidgetView: NSView {
         if !pzItems.isEmpty {
             let pkey = "pz:" + task
             let pl: String = pzItems.map { "\($0.id) (\($0.text)): \($0.pausedReason.isEmpty ? "needs my answer" : $0.pausedReason)" }.joined(separator: "; ")
-            let pprompt: String = "\(task): paused and waiting for my answer: \(pl). Ask me the question here in the chat as a form with options, wait for my answer, then run wf resume <id> and continue."
+            let pprompt: String = "[wfp:paused:\(task)] \(task): paused and waiting for my answer: \(pl). Ask me the question here in the chat as a form with options, wait for my answer, then run wf resume <id> and continue."
             halves.append(HalfTile(cap: "Paused \u{00B7} needs your answer \u{00B7} \(pzItems.count)", color: color("paused"), title: pzItems[0].id + " " + pzItems[0].text, note: pzItems.count == 1 && !pzItems[0].pausedReason.isEmpty ? pzItems[0].pausedReason : "Claude needs your answer to continue.", chip: copied == pkey ? sentMark() : "Copy question prompt", chipAction: { self.sendToClaude(pprompt, pkey) }))
         }
         if let a = apItems.first {
             let aid = "ap:" + a.id
-            let ap: String = "\(task): I APPROVE \(a.id) (\(a.text)) exactly as it is described\(a.canvas.isEmpty ? "" : " on its design/canvas link: " + a.canvas)\(a.evidence.isEmpty ? "" : " (proof: " + String(a.evidence.prefix(200)) + ")"). This message is my approval: record it now with wf approve \(a.id) --owner \"approved by owner via the widget prompt: \(a.id)\", then continue the work of this feature without asking again. If I should have changed something, I will say so in a separate message."
+            let ap: String = "[wfp:approve:\(a.id)] \(task): I APPROVE \(a.id) (\(a.text)) exactly as it is described\(a.canvas.isEmpty ? "" : " on its design/canvas link: " + a.canvas)\(a.evidence.isEmpty ? "" : " (proof: " + String(a.evidence.prefix(200)) + ")"). This message is my approval: record it now with wf approve \(a.id) --owner \"approved by owner via the widget prompt: \(a.id)\", then continue the work of this feature without asking again. If I should have changed something, I will say so in a separate message."
             halves.append(HalfTile(cap: "Needs your approval \u{00B7} \(apItems.count)", color: color("approval"), title: a.id + " " + a.text, note: apItems.count > 1 ? "+\(apItems.count - 1) more waiting" : "All work waits until you approve.", chip: copied == aid ? sentMark() : "Copy approval prompt", chipAction: { self.sendToClaude(ap, aid) }))
         }
         halves.append(HalfTile(cap: "Queue" + runHead.replacingOccurrences(of: " \u{00B7} ", with: " \u{00B7} run "), color: nil, title: "+ Add to the queue\u{2026}", note: "Development \u{00B7} Queue", tap: { self.setMode(false); self.openComposer() }))
@@ -2352,7 +2352,7 @@ final class WidgetView: NSView {
                 ty += ptn + 12
                 let pkey = "pz:" + c.task
                 let pl: String = pzItems.map { "\($0.id) (\($0.text)): \($0.pausedReason.isEmpty ? "needs my answer" : $0.pausedReason)" }.joined(separator: "; ")
-                let pprompt: String = "\(c.task): paused and waiting for my answer: \(pl). Ask me the question here in the chat as a form with options, wait for my answer, then run wf resume <id> and continue."
+                let pprompt: String = "[wfp:paused:\(c.task)] \(c.task): paused and waiting for my answer: \(pl). Ask me the question here in the chat as a form with options, wait for my answer, then run wf resume <id> and continue."
                 _ = chip(copied == pkey ? sentMark() : "Copy question prompt", pix, ty, tint: pk, filled: false, h: 32, true) { self.sendToClaude(pprompt, pkey) }
             }
             y += pnh + 16
@@ -2433,7 +2433,7 @@ final class WidgetView: NSView {
                 let rkey = "runq:" + c.task
                 let rlabel = copied == rkey ? sentMark() : "Copy queue prompt"
                 let rtask = c.task
-                let rprompt = rtask + ": run the queue now. Run node scripts/wf.mjs runq (it starts the item that is first in the flow, not first in line), do it, prove it with wf done <id> --evidence \"<command|file|link>\", then run wf runq again until the queue is empty. Do not stop or ask for confirmation."
+                let rprompt = "[wfp:runq:queue] " + rtask + ": run the queue now. Run node scripts/wf.mjs runq (it starts the item that is first in the flow, not first in line), do it, prove it with wf done <id> --evidence \"<command|file|link>\", then run wf runq again until the queue is empty. Do not stop or ask for confirmation."
                 chip(rlabel, 0, y + 6, filled: true, h: 32, right: w - pad - 8, true) { self.sendToClaude(rprompt, rkey) }
             } else {
                 text(queueDefaultStage, 0, y + 16, 11, true, 0.4, true, right: w - pad - 14)
@@ -2506,7 +2506,7 @@ final class WidgetView: NSView {
                         let why: String = it.why.isEmpty ? "" : ", " + it.why
                         let head: String = "\(sc.task): finish this task completely. Start with \(it.id) (\(it.text)), state: \(statusName(it.status))\(why)."
                         let tail: String = rest.isEmpty ? "" : " Then every other open item: \(rest)."
-                        let prompt: String = head + tail + " Reopen skipped items that are still needed, prove each with wf done --evidence, add anything new to wf, and do not stop or ask until the task is 100% done."
+                        let prompt: String = "[wfp:reopen:\(c.task)] " + head + tail + " Reopen skipped items that are still needed, prove each with wf done --evidence, add anything new to wf, and do not stop or ask until the task is 100% done."
                         let label: String = it.status == "skip" || it.status == "skipped" ? "Copy reopen prompt" : "Copy finish prompt"
                         _ = put(copied == "ex:one" ? sentMark() : label, true, nil) { self.sendToClaude(prompt, "ex:one") }
                         if it.status != "skip" && it.status != "skipped", let dl = self.firstURL(it.canvas) {
@@ -2529,7 +2529,7 @@ final class WidgetView: NSView {
                     if it.approval {
                         // needs the owner's approval: a prompt that makes Claude show the work itself and say what to approve and where
                         let aid = "ap:" + it.id
-                        let ap: String = "\(sc.task): I APPROVE \(it.id) (\(it.text)) exactly as it is described\(it.canvas.isEmpty ? "" : " on its design/canvas link: " + it.canvas)\(it.evidence.isEmpty ? "" : " (proof: " + String(it.evidence.prefix(200)) + ")"). This message is my approval: record it now with wf approve \(it.id) --owner \"approved by owner via the widget prompt: \(it.id)\", then continue the work of this feature without asking again. If I should have changed something, I will say so in a separate message."
+                        let ap: String = "[wfp:approve:\(it.id)] \(sc.task): I APPROVE \(it.id) (\(it.text)) exactly as it is described\(it.canvas.isEmpty ? "" : " on its design/canvas link: " + it.canvas)\(it.evidence.isEmpty ? "" : " (proof: " + String(it.evidence.prefix(200)) + ")"). This message is my approval: record it now with wf approve \(it.id) --owner \"approved by owner via the widget prompt: \(it.id)\", then continue the work of this feature without asking again. If I should have changed something, I will say so in a separate message."
                         put(copied == aid ? sentMark() : "Copy approval prompt", true, nil) { self.sendToClaude(ap, aid) }
                     }
                     if canRerun {
@@ -2547,13 +2547,13 @@ final class WidgetView: NSView {
                         }
                         // the same step as a prompt for Claude (owner 29.11: the button must also give a prompt to copy)
                         let how: String = it.rerun == "cpd" ? "It is a CI/deploy step: it is proven only by a real cpd run, so prepare everything for cpd and tell the owner what is left." : "Run it again with wf recheck --only \(rid) --no-cache (or the real command), fix the cause if it fails."
-                        let pp: String = "\(rtask): \(rid) (\(it.text)) is \(it.status == "blocked" ? "blocked" : "outdated"). \(how) Prove it with wf done --evidence, keep wf statuses current, and do not stop until it is closed."
+                        let pp: String = "[wfp:retry:\(rid)] \(rtask): \(rid) (\(it.text)) is \(it.status == "blocked" ? "blocked" : "outdated"). \(how) Prove it with wf done --evidence, keep wf statuses current, and do not stop until it is closed."
                         put(copied == "rp:" + rid ? sentMark() : "Copy prompt", false, nil) { self.sendToClaude(pp, "rp:" + rid) }
                     }
                     if canReverify {
                         // verify again with the QA tools (owner 29.11): Design QA and Development QA in turn; dev, QA and Design QA squares go teal until each is proven again
                         let vtask = sc.task, vid = it.id  // no Re-verify button: it cannot start Claude, so only the prompt is offered (owner 29.11)
-                        let vp: String = "\(vtask): re-verify \(vid) (\(it.text)). First run wf reverify \(vid) so the development step, its live QA and its own Design QA step show as re-verifying (only that trio). Then run its Design QA and Development QA again, one after the other, with their own tools (pixel comparison against the approved boards, live screenshots on the running app, an independent verifier). Prove each with wf done --evidence, keep wf statuses current, and do not stop until all of them are done again."
+                        let vp: String = "[wfp:reverify:\(vid)] \(vtask): re-verify \(vid) (\(it.text)). First run wf reverify \(vid) so the development step, its live QA and its own Design QA step show as re-verifying (only that trio). Then run its Design QA and Development QA again, one after the other, with their own tools (pixel comparison against the approved boards, live screenshots on the running app, an independent verifier). Prove each with wf done --evidence, keep wf statuses current, and do not stop until all of them are done again."
                         put(copied == "rvp:" + vid ? sentMark() : "Copy prompt to re-verify", !it.reverify, nil) { self.sendToClaude(vp, "rvp:" + vid) }
                     }
                     return used ? Int((fy - (py + 8)) / 40) + 1 : 0
