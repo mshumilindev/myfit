@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 186
+// devflow-widget-rev: 187
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 186
+let widgetRev = 187
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -1648,13 +1648,11 @@ final class WidgetView: NSView {
     }
 
     // MARK: Full / Bento modes (owner-approved boards Modes01-09, Bento20)
-    /// Header row of the Tasks tab: task name with its percent on the left, the Full | Bento toggle on the right.
+    /// Row of the Tasks tab: only the Full | Bento toggle, on the right (owner 30.11 04:23: the task name and percent beside it duplicated the page).
     func renderModeRow(_ w: CGFloat, _ y0: CGFloat, _ c: Card, _ draw: Bool) -> CGFloat {
         let pad: CGFloat = 20
         let rowH: CGFloat = 30
         if draw {
-            let nw = text(fit(c.task, 13, true, w * 0.35), pad, y0 + 7, 13, true, 1, true)
-            text("\(c.pct)% \u{00B7} \(c.done)/\(c.total)", pad + nw + 8, y0 + 8, 11, false, 0.6, true)
             let fw = text("Full", 0, 0, 11, true, 1, false) + 24
             let bw = text("Bento", 0, 0, 11, true, 1, false) + 24
             let seg = NSRect(x: w - pad - fw - bw - 4, y: y0 + 1, width: fw + bw + 4, height: rowH - 2)
