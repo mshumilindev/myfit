@@ -390,3 +390,28 @@ describe('Design QA inherits the design canvas (owner 29.11)', () => {
     expect(canvasOf(items, items[2])).toBe('');
   });
 });
+
+describe('outdated CI/deploy step is re-proven only by a real cpd run', () => {
+  const s = (): any => ({
+    task: { id: 'T', title: 't', ts: 1 },
+    items: [
+      {
+        id: 'ci.1',
+        text: 'CI green',
+        kind: 'step',
+        status: 'done',
+        stage: 'CI',
+        outdated: true,
+        evidence: 'old',
+        doneAt: 1,
+      },
+    ],
+    stall: 0,
+    parked: [],
+  });
+  it('plain done is refused, viaCpd (fresh cpd word + run id) is accepted', () => {
+    const ev = { type: 'done', ts: 5, item: 'ci.1', evidence: 'CI run 46362827848 success' };
+    expect(() => reduce(s(), ev as never)).toThrow(/real cpd run/);
+    expect(() => reduce(s(), { ...ev, viaCpd: true } as never)).not.toThrow();
+  });
+});

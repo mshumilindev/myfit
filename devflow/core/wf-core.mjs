@@ -1139,7 +1139,7 @@ function reduceCore(state, event) {
       }
       // done -> done is a re-run: a downstream item that went outdated is proven again with fresh evidence
       // CI and deploy items are proven only by a real run through `cpd`, never by a local re-run of unit tests
-      if (item.status === 'done' && CPD_BASES.has(stageBaseOf(guessStage(item))))
+      if (item.status === 'done' && !event.viaCpd && CPD_BASES.has(stageBaseOf(guessStage(item))))
         throw new Error(
           `${item.id}: outdated ${stageBaseOf(guessStage(item))} item is proven again only by a real cpd run`,
         );
