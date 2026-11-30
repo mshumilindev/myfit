@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 206
+// devflow-widget-rev: 207
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 206
+let widgetRev = 207
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -1430,7 +1430,6 @@ final class WidgetView: NSView {
         var y = y0
         if !open.isEmpty {
             _ = caps("OPEN QUESTIONS \u{00B7} \(open.count)", pad, y, 11, 0.08, 1, draw, c: kindColor("ask"))
-            text("tap a question to answer", 0, y, 10.5, false, 0.5, draw, right: w - pad)
             y += 20
         }
         let inner = w - 2 * pad - 36
