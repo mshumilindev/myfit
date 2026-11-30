@@ -44,3 +44,35 @@ describe('mid-turn owner messages', () => {
     expect(labelOf('x'.repeat(200)).length).toBe('Owner request: '.length + 90);
   });
 });
+
+describe('copied widget prompts are never new requests (owner 30.11, R.213)', () => {
+  it('recognises every prompt the widget generates and still files real requests', async () => {
+    const { isWidgetPrompt, widgetPromptStep, worthAdding } =
+      await import('../devflow/core/wf-intake.mjs');
+    const next =
+      'SPO-639: do the next step now. Stage Quality gate, step gate.5: Client tests (8 shards) with threshold 80. Do it, prove it with wf done gate.5 --evidence "<command|file|link>", then take the next open step. Do not stop or ask for confirmation; skip anything blocked on cpd and name it at the end.';
+    expect(isWidgetPrompt(next)).toBe(true);
+    expect(widgetPromptStep(next)).toBe('gate.5');
+    expect(worthAdding(next)).toBe(false);
+    expect(
+      isWidgetPrompt(
+        'SPO-639: step gate.5 (Client tests) is in progress: running. Continue it, prove it with wf done gate.5 --evidence "<command|file|link>"',
+      ),
+    ).toBe(true);
+    expect(
+      isWidgetPrompt('SPO-639: step X.1 (t) is blocked, waiting on cpd: r. Find a way around it'),
+    ).toBe(true);
+    expect(
+      isWidgetPrompt(
+        'SPO-639: every step is done. Verify each acceptance criterion with its evidence',
+      ),
+    ).toBe(true);
+    expect(
+      isWidgetPrompt(
+        'SPO-639: paused and waiting for my answer: Q1 (x): y. Ask me the question here',
+      ),
+    ).toBe(true);
+    expect(isWidgetPrompt('SPO-639 Q.1: Which board?\nMy answer: ')).toBe(true);
+    expect(worthAdding('please fix the hover animation on the card')).toBe(true);
+  });
+});

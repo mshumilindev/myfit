@@ -40,7 +40,26 @@ const PROBE = /WIDGET-(START-TEST|PROBE)/i;
 /** A message is a task only when it asks for something: an imperative / need / wish marker (uk + en), or a bud: command. */
 const TASK =
   /(треба|потрібно|необхідно|має |мають |мусить|повинн|зроби|зробити|додай|додати|виправ|перевір|прибер|змін[иі]|створ[иі]|переробі|оновi|онови|запусти|покажи|поверни|відкрий|заміни|видали|перенеси|налаштуй|хочу|хотів би|можливість|давай|роби |ганяй|шукай|\bfix\b|\badd\b|\bmake\b|\bshould\b|\bmust\b|\bneed\b|\bcreate\b|\bremove\b|\bchange\b|\bcheck\b|\bimplement\b|\bupdate\b|\bbuild\b|\bdo not\b|\bstop\b|\bplease\b)/i;
+/**
+ * Owner 30.11 (R.213): a message that is a prompt the widget generated and the owner copied back is NOT a new request:
+ * the chat just picks up the step/question it names. Every widget prompt (wf-snapshot.mjs, ProgressWidget.swift) carries
+ * one of these stable markers; the intake checks them for EVERY owner message before anything is filed.
+ */
+const WIDGET_PROMPT = [
+  /\bdo the next step now\. Stage .+, step [\w.-]+:/i,
+  /: step [\w.-]+ \(.*\) is (in progress|blocked, waiting on)/i,
+  /: every step is done\. Verify each acceptance criterion/i,
+  /paused and waiting for my answer:/i,
+  /\nMy answer:\s*$/i,
+  /wf done [\w.-]+ --evidence "<command\|file\|link>"/i,
+  /Reopen skipped items that are still needed/i,
+];
+export const isWidgetPrompt = (text) => WIDGET_PROMPT.some((re) => re.test(String(text ?? '')));
+/** The step id a copied widget prompt names (null for question/finish prompts). */
+export const widgetPromptStep = (text) =>
+  /\bstep ([\w.-]+)(?::| \()/i.exec(String(text ?? ''))?.[1] ?? null;
 export const worthAdding = (text) =>
+  !isWidgetPrompt(text) &&
   text.length > 4 &&
   text.length < 1500 &&
   !SKIP.test(text) &&
