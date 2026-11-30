@@ -263,7 +263,7 @@ describe('project identity in the snapshot', () => {
 });
 
 describe('paused item in the snapshot (R.182)', () => {
-  it('keeps the paused flag and reason on the item and its in-progress card', async () => {
+  it('keeps the paused flag and reason on the item and leaves the in-progress cards (like approval)', async () => {
     const { mkdtempSync, mkdirSync, writeFileSync } = await import('node:fs');
     const { tmpdir } = await import('node:os');
     const { join } = await import('node:path');
@@ -289,6 +289,7 @@ describe('paused item in the snapshot (R.182)', () => {
     const a = t.blocks.find((i: { id: string }) => i.id === 'a');
     expect(a.paused).toBe(true);
     expect(a.pausedReason).toBe('option A or B');
-    expect(t.doingCards[0].paused).toBe(true);
+    // owner 30.11 (live screenshot): a paused item shows only in the Paused card, never twice
+    expect(t.doingCards.find((c: { id: string }) => c.id === 'a')).toBeUndefined();
   });
 });
