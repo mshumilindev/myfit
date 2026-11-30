@@ -267,3 +267,30 @@ describe('Later guards, second pass (owner 30.11)', () => {
       );
   });
 });
+
+describe('na drops the untouched live QA of the item that is not needed (owner 30.11)', () => {
+  it('a not-needed item leaves no qa square that would hold the next item back', () => {
+    const items = [
+      { id: 'P.1', text: 'probe', kind: 'extra', status: 'todo', stage: 'Development · Probe' },
+      {
+        id: 'qa.P.1',
+        text: 'Live QA of P.1',
+        kind: 'step',
+        status: 'todo',
+        qaOf: 'P.1',
+        stage: 'Development QA',
+      },
+    ];
+    const state = reduce(
+      { items, qaPerItem: true } as never,
+      {
+        type: 'na',
+        ts: 1,
+        item: 'P.1',
+        reason: 'probe',
+      } as never,
+    );
+    expect(state.items.map((i: { id: string }) => i.id)).toEqual(['P.1']);
+    expect(state.items[0].status).toBe('skipped');
+  });
+});

@@ -946,6 +946,12 @@ function reduceCore(state, event) {
         item.skipReason = String(event.reason ?? 'not applicable').slice(0, 200);
       }
       item.na = true;
+      // its live-QA square never ran and never will: it goes with the item that is not needed, otherwise it holds the line
+      // and the next item can never start (owner 30.11: queued items must flow into In progress seamlessly)
+      if (!isQaItem(item))
+        next.items = next.items.filter(
+          (q) => !(isQaItem(q) && q.qaOf === item.id && q.status === 'todo' && !q.note),
+        );
       return next;
     }
     case 'reuse': {
