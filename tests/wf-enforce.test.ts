@@ -86,3 +86,53 @@ describe('E6 one doing', () => {
     expect(singleDoing(st, { type: 'done', item: 'b' })).toBeNull();
   });
 });
+
+describe('E4 seal and E5 transcript work without Claude hooks', () => {
+  it('a hand-edited wf.json is refused by the wf CLI itself', async () => {
+    const { mkdtempSync, writeFileSync, readFileSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const { run } = await import('../scripts/wf.mjs');
+    const dir = mkdtempSync(join(tmpdir(), 'wfseal-'));
+    run(['start', 'T1', 'seal test'], { dir });
+    run(['add', 'a.1', '--text', 'first'], { dir });
+    const f = join(dir, 'wf.json');
+    writeFileSync(f, readFileSync(f, 'utf8').replace('first', 'hacked'));
+    const r = run(['add', 'a.2', '--text', 'second'], { dir });
+    expect(r.code).not.toBe(0);
+    expect(r.out).toMatch(/E4 state/);
+  });
+  it('finds the owner word cpd in a session transcript, ignores tool results and reminders', async () => {
+    const { mkdtempSync, mkdirSync, writeFileSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const { cpdFromTranscript } = await import('../devflow/core/wf-cpd.mjs');
+    const root = mkdtempSync(join(tmpdir(), 'tr-'));
+    mkdirSync(join(root, 'p'));
+    const line = (o: object) => JSON.stringify(o);
+    writeFileSync(
+      join(root, 'p', 's.jsonl'),
+      [
+        line({ type: 'user', timestamp: '2026-11-30T01:00:00Z', message: { content: 'cpd' } }),
+        line({
+          type: 'user',
+          timestamp: '2026-11-30T02:00:00Z',
+          toolUseResult: {},
+          message: { content: [{ type: 'text', text: 'cpd' }] },
+        }),
+        line({
+          type: 'user',
+          timestamp: '2026-11-30T03:00:00Z',
+          message: { content: '<system-reminder>cpd</system-reminder> hello' },
+        }),
+      ].join('\n'),
+    );
+    expect(cpdFromTranscript(root)).toBe(Date.parse('2026-11-30T01:00:00Z'));
+    const { isCpdCommand } = await import('../devflow/core/wf-cpd.mjs');
+    expect(isCpdCommand('cpd')).toBe(true);
+    expect(isCpdCommand('так, затверджую. cpd')).toBe(true);
+    expect(isCpdCommand('do the next step and skip anything blocked on cpd and name it')).toBe(
+      false,
+    );
+  });
+});

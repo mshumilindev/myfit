@@ -25,6 +25,7 @@
  * State: .claude/state/wf.json (gitignored); journal: .claude/state/wf-events.jsonl (ids/categories/time only).
  * WF_STATE_DIR overrides the directory (tests). Exit codes: 0 ok, 2 rejected input, 1 unexpected error.
  */
+import { createHash } from 'node:crypto';
 import { englishOnly, evidenceRule, singleDoing } from '../core/wf-enforce.mjs';
 import {
   appendFileSync,
@@ -496,7 +497,25 @@ function apply(dir, event, args) {
       );
     if (why) throw new Error(why);
   }
+  // E4 without Claude hooks: the state carries a hash of itself, refreshed by every wf write; a hand edit breaks it (cloud sessions run no hooks)
+  const sealOf = (st) => {
+    const rest = { ...st };
+    delete rest.sealHash;
+    return createHash('sha256').update(JSON.stringify(rest)).digest('hex');
+  };
+  if (state.sealHash && !args.flags.reseal && state.sealHash !== sealOf(state))
+    throw new Error(
+      'E4 state: wf.json was changed outside the wf CLI (seal mismatch). Revert the hand edit, or the owner runs wf <cmd> --reseal',
+    );
+  // E5 self-heal: git's own pre-push gate must be active in every clone, including the cloud one
+  try {
+    if (!spawnSync('git', ['config', 'core.hooksPath'], { encoding: 'utf8' }).stdout.trim())
+      spawnSync('git', ['config', 'core.hooksPath', '.githooks']);
+  } catch {
+    /* no git: nothing to heal */
+  }
   const next = reduce(state, event);
+  next.sealHash = sealOf(next);
   const tmp = `${stateFile}.${process.pid}.tmp`;
   writeFileSync(tmp, `${JSON.stringify(next, null, 2)}\n`);
   renameSync(tmp, stateFile);

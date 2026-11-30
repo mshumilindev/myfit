@@ -14,6 +14,9 @@ set -euo pipefail
 repo_root=$(git rev-parse --show-toplevel)
 cd "$repo_root"
 
+# E5 (owner 30.11): push з сесії Claude лише у вікні після слова cpd; гейт працює й у хмарі, де хуки Claude не запускаються
+node devflow/bin/wf-pre-push-gate.mjs || exit 1
+
 if [ ! -d node_modules ]; then
   echo "[pre-push] node_modules відсутній. Запусти: npm install"
   exit 1
