@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Free, on-the-fly widget refresh (owner 01.12): any git event republishes the wf snapshot, detached, zero tokens.
+# Never blocks or fails git. wf-publish debounces (one publisher at a time).
+root=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
+[ -f "$root/devflow/bin/wf-publish.mjs" ] || exit 0
+( CLAUDE_PROJECT_DIR="$root" nohup node "$root/devflow/bin/wf-publish.mjs" >/dev/null 2>&1 & ) >/dev/null 2>&1
+exit 0
