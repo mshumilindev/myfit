@@ -53,3 +53,10 @@ describe('widget is live on the fly (owner 30.11): latency limits are a contract
     expect(cfg.publish.minIntervalMs).toBeLessThanOrEqual(1000);
   });
 });
+
+describe('Later panel (owner 30.11): no progress, no padlocks', () => {
+  it('shows only the count and never draws a padlock inside Later', () => {
+    expect(src).toMatch(/if g == "Later" \{ text\("\\\(its\.count\)"/);
+    expect(src).toMatch(/if g != "Later" \{ drawPadlock\(r\) \}/);
+  });
+});
