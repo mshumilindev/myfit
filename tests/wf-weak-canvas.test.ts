@@ -109,8 +109,8 @@ describe('status flags a design request filed under Development (owner 29.11)', 
     const dir = mkdtempSync(join(tmpdir(), 'wf-mf-'));
     const wf = (...a: string[]) => run(a, { dir });
     wf('start', 'T-7', 't', '--no-branch');
-    wf('add', 'R.1', '--kind', 'extra', '--text', 'ховер ефекти і анімація кластера');
-    wf('add', 'R.2', '--kind', 'extra', '--text', 'виправ баг у ховері');
+    wf('add', 'R.1', '--kind', 'extra', '--text', 'hover effects and cluster animation');
+    wf('add', 'R.2', '--kind', 'extra', '--text', 'fix a bug in the hover');
     const out = wf('status').out;
     expect(out).toMatch(/R\.1: looks like a design request filed under Development/);
     expect(out).not.toMatch(/R\.2: looks like a design/);

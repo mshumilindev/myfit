@@ -379,6 +379,8 @@ describe('a live downstream run shows as in progress (SPO-639)', () => {
     run(['start', 'SPO-9', 'live'], { dir });
     run(['add', 'D1', '--text', 'open dev work'], { dir });
     run(['add', 'gate.1', '--stage', 'Quality gate', '--text', 'lint'], { dir });
+    // one-doing (E6): the auto-started D1 is parked so only the category order is under test
+    run(['unstart', 'D1'], { dir });
     expect(run(['doing', 'gate.1'], { dir }).code).not.toBe(0);
     expect(run(['doing', 'gate.1', '--live'], { dir }).code).toBe(0);
     run(['add', 'S1', '--stage', 'Spike', '--text', 'research'], { dir });

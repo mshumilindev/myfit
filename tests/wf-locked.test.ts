@@ -142,7 +142,7 @@ describe('there is always something in progress', () => {
     expect(read().qaPending).toBe(true);
     expect(read().items.filter((i: any) => i.status === 'doing')).toEqual([]);
     writeFileSync(join(dir, 'wf.json'), JSON.stringify({ ...read(), qaPending: false }));
-    run(['doing', 'D2', '--note', 'auto-started after QA PASS'], { dir });
+    run(['doing', 'D2', '--note', 'auto-started after QA PASS', '--reseal'], { dir });
     let doing = read().items.filter((i: any) => i.status === 'doing');
     expect(doing.map((i: any) => i.id)).toEqual(['D2']);
     expect(doing[0].note).toMatch(/auto-started/);
