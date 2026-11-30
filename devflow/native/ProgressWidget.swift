@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 207
+// devflow-widget-rev: 208
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 207
+let widgetRev = 208
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -1421,7 +1421,7 @@ final class WidgetView: NSView {
         queueSend("move", task: pair[0], text: "", stage: pair[2], item: pair[1])
     }
 
-    /// Open questions for the owner: wrapped text, quick-answer chips, Answer / Copy question / Dismiss; answered ones fold into a muted line.
+    /// Open questions for the owner: wrapped text, Copy question only (owner 30.11); answered ones fold into a muted line.
     func questionsBlock(_ c: Card, _ w: CGFloat, _ y0: CGFloat, _ draw: Bool) -> CGFloat {
         let pad: CGFloat = 20
         let open = c.questions.filter { $0.status == "open" }
@@ -1441,7 +1441,7 @@ final class WidgetView: NSView {
             // option chips wrap over rows
             var rows = 0
             var cx: CGFloat = 0
-            for o in (first ? q.options : []) {
+            for o in ([] as [String]) {
                 let cw = chipWidth(o, "", 12)
                 if rows == 0 || cx + cw > inner { rows += 1; cx = 0 }
                 cx += cw + 8
@@ -1463,7 +1463,7 @@ final class WidgetView: NSView {
                 var oy = y + 14 + th + 10
                 var ox = pad + 20
                 if !sent {
-                    for o in (first ? q.options : []) {
+                    for o in ([] as [String]) {
                         let cw = chipWidth(o, "", 12)
                         if ox + cw > pad + 20 + inner && ox > pad + 20 { ox = pad + 20; oy += 36 }
                         let qid = q.id
@@ -1475,18 +1475,14 @@ final class WidgetView: NSView {
                 }
                 let ay = y + h - 14 - 28
                 if !first {
-                    hits.append(Hit(rect: r) { self.openAnswer(q) })
                 } else if sent {
                     text(outboxError.isEmpty ? "Sent \u{00B7} waiting for the chat\u{2026}" : outboxError, pad + 20, ay + 7, 11.5, false, 0.7, true, c: tcolor("skipped"))
                 } else {
                     var bx = pad + 20
-                    let task = c.task
                     let ckey = "q:" + q.id
                     let prompt = c.task + " " + q.id + ": " + q.text + (q.options.isEmpty ? "" : "\nOptions: " + q.options.joined(separator: " / ")) + "\nMy answer: "
                     let cw = chip(copied == ckey ? sentMark() : "Copy question", bx, ay, true) { self.sendToClaude(prompt, ckey) }
                     bx += cw + 8
-                    let qid = q.id
-                    chip("Dismiss", bx, ay, true) { self.queueSend("dismiss", task: task, text: "", stage: "", item: qid) }
                 }
             }
             y += h + 10
