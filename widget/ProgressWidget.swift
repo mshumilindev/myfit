@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 184
+// devflow-widget-rev: 185
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 184
+let widgetRev = 185
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -1804,7 +1804,13 @@ final class WidgetView: NSView {
         let order = ["Spike", "Design", "Risk", "Plan", "Development", "Design QA", "Development QA", "Tests", "Quality gate", "CI", "Deploy test", "Deploy prod", "Legal"]
         var groups: [String] = []
         for it in c.items { let g = it.stage.isEmpty ? "Development" : it.stage; if g != "Later" && !groups.contains(g) { groups.append(g) } }
-        groups.sort { (order.firstIndex(of: $0) ?? (blockOf($0) == 1 ? 4 : 99), groups.firstIndex(of: $0) ?? 0) < (order.firstIndex(of: $1) ?? (blockOf($1) == 1 ? 4 : 99), groups.firstIndex(of: $1) ?? 0) }
+        func rank(_ g: String) -> Int { order.firstIndex(of: g) ?? (blockOf(g) == 1 ? 4 : 99) }
+        let seen = groups
+        groups.sort { a, b in
+            let ra = rank(a), rb = rank(b)
+            if ra != rb { return ra < rb }
+            return (seen.firstIndex(of: a) ?? 0) < (seen.firstIndex(of: b) ?? 0)
+        }
         for b in 0..<5 {
             let gs = groups.filter { blockOf($0) == b }
             if gs.isEmpty { continue }
