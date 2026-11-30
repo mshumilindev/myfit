@@ -35,5 +35,8 @@ describe('footer counters (owner 30.11)', () => {
       expect(src).toContain(`"${k}"`);
     expect(src).toMatch(/tally\[k, default: 0\] \+= 1/);
     expect(src).toMatch(/let sameRow = false/);
+    // an unknown status is counted as "other", never dropped, so the sum always equals the total
+    expect(src).toMatch(/\(other\) other/);
+    expect(src).toMatch(/!known\.contains\(\$0\.key\)/);
   });
 });
