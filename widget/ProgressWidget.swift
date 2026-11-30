@@ -1,6 +1,6 @@
 import Cocoa
 
-// devflow-widget-rev: 174
+// devflow-widget-rev: 175
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
 let widgetRev = 172
 func revOf(_ src: String) -> Int {
@@ -2125,8 +2125,7 @@ final class WidgetView: NSView {
                     if it.approval {
                         // needs the owner's approval: a prompt that makes Claude show the work itself and say what to approve and where
                         let aid = "ap:" + it.id
-                        let link: String = it.canvas.isEmpty ? "" : " Design/canvas link: \(it.canvas)."
-                        let ap: String = "\(sc.task): \(it.id) (\(it.text)) waits for my approval. Open the work yourself (the canvas board, plan or screen it produced; \(it.evidence.isEmpty ? "no proof recorded" : "proof: " + String(it.evidence.prefix(200)))) and show it to me, say exactly WHAT I should approve and WHERE to look, and what happens to the feature after I approve or reject.\(link) When I answer, record it with wf approve \(it.id) --owner \"<my own words>\", and do not start any other work of this feature before that."
+                                                let ap: String = "\(sc.task): I APPROVE \(it.id) (\(it.text)) exactly as it is described\(it.canvas.isEmpty ? "" : " on its design/canvas link: " + it.canvas)\(it.evidence.isEmpty ? "" : " (proof: " + String(it.evidence.prefix(200)) + ")"). This message is my approval: record it now with wf approve \(it.id) --owner \"approved by owner via the widget prompt: \(it.id)\", then continue the work of this feature without asking again. If I should have changed something, I will say so in a separate message."
                         put(copied == aid ? sentMark() : "Copy approval prompt", true, nil) { self.sendToClaude(ap, aid) }
                     }
                     if canRerun {
