@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 204
+// devflow-widget-rev: 205
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 204
+let widgetRev = 205
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -523,6 +523,8 @@ func kindColor(_ kind: String) -> NSColor {
     }
 }
 /// Re-verifying: its own fuchsia, apart from done green, in-progress blue and next-step teal (owner 29.11)
+/// Loading screen accent: the violet of the canvas boards LoadTasks/LoadError (not the in-progress blue)
+func loadAccent() -> NSColor { darkTheme ? NSColor(srgbRed: 0.663, green: 0.545, blue: 1.0, alpha: 1) : NSColor(srgbRed: 0.478, green: 0.337, blue: 0.831, alpha: 1) }
 func rvColor() -> NSColor { NSColor(srgbRed: 0.86, green: 0.36, blue: 0.78, alpha: 1) }
 func nextCap() -> NSColor { darkTheme ? NSColor(srgbRed: 0.725, green: 0.635, blue: 1.0, alpha: 1) : NSColor(srgbRed: 0.659, green: 0.4, blue: 0.0, alpha: 1) }
 // Dashboard: start the local server first when it is not running, then open it.
@@ -1570,7 +1572,7 @@ final class WidgetView: NSView {
             if draw { img.draw(in: NSRect(x: pad, y: y + 1, width: iw, height: ih), from: NSRect.zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil) }
         } else {
             let pname = snap.project.isEmpty ? projectLabel(repo) : snap.project
-            text(pname, pad, y + 7, 16, true, 1, draw)
+            text(loadingNow ? pname.capitalized : pname, pad, y + 7, 16, true, 1, draw)
         }
         let dash = snap.dashboard
         let dw = chip("Dashboard \u{2197}", 0, y + 2, right: w - pad, draw) {
@@ -1980,10 +1982,10 @@ final class WidgetView: NSView {
             if !bad.isEmpty { tcolor("blocked").setStroke(); let o = NSBezierPath(roundedRect: r.insetBy(dx: 0.75, dy: 0.75), xRadius: 16, yRadius: 16); o.lineWidth = 1.5; o.stroke() }
         }
         var y = y0 + 14
-        caps(bad.isEmpty ? "Starting up" : "Offline", ix, y, 11, 0.1, 0.8, draw, c: bad.isEmpty ? tcolor("doing") : tcolor("blocked"))
+        caps(bad.isEmpty ? "Starting up" : "Offline", ix, y, 11, 0.1, 0.8, draw, c: bad.isEmpty ? loadAccent() : tcolor("blocked"))
         text("step \(min(st, n - 1) + 1) of \(n)", 0, y - 1, 11.5, false, 0.55, draw, right: w - pad - 16)
         y += 24
-        if draw { flatBar(NSRect(x: ix, y: y, width: cardW - 32, height: 5), CGFloat(min(st, n - 1)) / CGFloat(n - 1), bad.isEmpty ? tcolor("doing") : tcolor("blocked")) }
+        if draw { flatBar(NSRect(x: ix, y: y, width: cardW - 32, height: 5), CGFloat(min(st, n - 1)) / CGFloat(n - 1), bad.isEmpty ? loadAccent() : tcolor("blocked")) }
         y += 19
         for (i, step) in loadSteps.enumerated() {
             let cy = y + 12
@@ -2000,14 +2002,14 @@ final class WidgetView: NSView {
                 } else if i == st {
                     let ring = NSBezierPath(ovalIn: r.insetBy(dx: 1.5, dy: 1.5))
                     ring.lineWidth = 2.5
-                    tcolor("doing").withAlphaComponent(0.3).setStroke()
+                    loadAccent().withAlphaComponent(0.3).setStroke()
                     ring.stroke()
                     let a = CGFloat(Date().timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1)) * 360
                     let arc = NSBezierPath()
                     arc.appendArc(withCenter: NSPoint(x: r.midX, y: r.midY), radius: 7.5, startAngle: a, endAngle: a + 90)
                     arc.lineWidth = 2.5
                     arc.lineCapStyle = .round
-                    tcolor("doing").setStroke()
+                    loadAccent().setStroke()
                     arc.stroke()
                 } else {
                     let ring = NSBezierPath(ovalIn: r.insetBy(dx: 1, dy: 1))
