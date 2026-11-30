@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 198
+// devflow-widget-rev: 199
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 198
+let widgetRev = 199
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -1290,16 +1290,26 @@ final class WidgetView: NSView {
         let t = (field?.stringValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty, let c = cur else { return }
         if !composerQuestion.isEmpty { queueSend("answer", task: c.task, text: t, stage: "", item: composerQuestion) }
-        else if composerEdit.isEmpty { queueSend("enqueue", task: c.task, text: t, stage: composerStage, item: "") }
+        else if composerEdit.isEmpty {
+            if composerStage == newFeatureChip {
+                // Board QueueSheet: "+ New feature…" opens a category named by the text ("Name | first item"; without "|" the name is also the item).
+                let parts = t.components(separatedBy: "|").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                let fname = parts[0]
+                let itemText = parts.count > 1 && !parts[1].isEmpty ? parts[1] : fname
+                guard !fname.isEmpty else { return }
+                queueSend("enqueue", task: c.task, text: itemText, stage: "Development \u{00B7} " + fname, item: "")
+            } else { queueSend("enqueue", task: c.task, text: t, stage: composerStage, item: "") }
+        }
         else { queueSend("edit", task: c.task, text: t, stage: "", item: composerEdit) }
         closeComposer()
     }
 
+    var newFeatureChip: String { "\u{FF0B} New feature\u{2026}" }
     func composerStages() -> [String] {
         var out: [String] = [queueDefaultStage]
         for it in cur?.items ?? [] where it.stage.hasPrefix("Development \u{00B7} ") && !out.contains(it.stage) { out.append(it.stage) }
         for s in ["Design", "Tests"] where !out.contains(s) { out.append(s) }
-        return Array(out.prefix(6))
+        return Array(out.prefix(6)) + [newFeatureChip]
     }
 
     /// The bottom sheet over the Tasks tab: dimmed list, one text field, the category chips and the Add button.
@@ -2441,7 +2451,7 @@ final class WidgetView: NSView {
                         _ = put("Edit text", false, nil) { self.openComposer(it) }
                         _ = put("Move to \u{2304}", false, nil) {
                             let menu = NSMenu()
-                            for st in self.composerStages() {
+                            for st in self.composerStages() where st != self.newFeatureChip {
                                 let mi = NSMenuItem(title: st, action: #selector(WidgetView.moveMenuPicked(_:)), keyEquivalent: "")
                                 mi.target = self
                                 mi.representedObject = [qtask, qid, st]
