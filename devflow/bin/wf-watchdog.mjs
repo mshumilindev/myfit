@@ -45,7 +45,8 @@ export function openWork(state) {
 export function triage(state, now = Date.now()) {
   if (!state?.task || !Array.isArray(state.items)) return [];
   const out = [];
-  const doing = state.items.filter((i) => i.status === 'doing');
+  // a paused item waits for the owner's answer: never a stale or unattended card
+  const doing = state.items.filter((i) => i.status === 'doing' && !i.paused);
   const min = (t) => Math.round((now - t) / 60000);
   const ap = approvalPending(state);
   if (ap.length)
@@ -100,7 +101,7 @@ export function shouldRun(state) {
 const STALE_CARD_MIN = 10;
 
 export function autoNoteText(state, journalLines, now) {
-  const doing = (state?.items ?? []).filter((i) => i.status === 'doing');
+  const doing = (state?.items ?? []).filter((i) => i.status === 'doing' && !i.paused);
   if (doing.length !== 1) return null;
   const it = doing[0];
   if (it.noteAt && now - it.noteAt < NOTE_STALE_MS) return null;

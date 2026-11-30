@@ -26,6 +26,15 @@ export function decideStop({ input = {}, state, mtimeMs, now = Date.now() }) {
       block: false,
       reason: 'waiting for the owner approval: all work is stopped by design',
     };
+  // Paused (owner 30.11): every item in progress waits for the owner's answer, so the turn may end and the owner sees the question
+  {
+    const running = state.items.filter((i) => i.status === 'doing');
+    if (running.length > 0 && running.every((i) => i.paused))
+      return {
+        block: false,
+        reason: 'paused: waiting for the owner answer to the question on the card',
+      };
+  }
   // Work already started is never left idle: an item in progress blocks the stop even on a repeated stop attempt.
   // The only ways out are the honest ones: `wf done --evidence` (finished) or `wf block`/`wf skip` with a reason.
   // Hard rule (owner, 29.11): no scheduled Watchdog registered for the task means the turn does not end.

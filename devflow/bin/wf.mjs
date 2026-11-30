@@ -279,6 +279,10 @@ export function buildEvent(cmd, { positional, flags }, now = Date.now()) {
     case 'unblock':
     case 'unskip':
       return { type: cmd, ts: now, item: first };
+    case 'pause':
+      return { type: 'pause', ts: now, item: first, reason: rest.join(' ') };
+    case 'resume':
+      return { type: 'resume', ts: now, item: first };
     case 'need-approval':
       return { type: 'needapproval', ts: now, item: first, reason: rest.join(' ') };
     case 'approve':

@@ -370,6 +370,9 @@ export function summarize(
         stage: clip(stageOf(i), 40),
         label: clipDots(`${i.id} ${i.text ?? ''}`, 120),
         note: clip(i.note ?? '', 160),
+        ...(i.paused
+          ? { paused: true, pausedReason: clip(String(i.paused.reason ?? ''), 160) }
+          : {}),
         pct: typeof i.pct === 'number' ? i.pct : -1,
         noteAt: Number(i.noteAt ?? 0),
       })),
@@ -407,6 +410,7 @@ export function summarize(
             ...(typeof i.reverifyAt === 'number' ? { reverifyAt: i.reverifyAt } : {}),
           }
         : {}),
+      ...(i.paused ? { paused: true, pausedReason: String(i.paused.reason ?? '') } : {}),
       ...(i.needsApproval
         ? { approval: true, approvalReason: String(i.needsApproval.reason ?? '') }
         : {}),

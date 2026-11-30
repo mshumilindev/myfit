@@ -1251,3 +1251,36 @@ describe('category must match the item text (owner 30.11)', () => {
     ).toThrow(/cannot be restaged/);
   });
 });
+
+describe('Paused state (R.182)', () => {
+  const running = () => {
+    const s = reduce(withItems(), { type: 'doing', ts: T, item: 'a' });
+    return s;
+  };
+  it('pause keeps status doing and stores the question; resume clears it', () => {
+    let s = reduce(running(), { type: 'pause', ts: T, item: 'a', reason: 'pick option A or B' });
+    const it = s.items.find((i: { id: string }) => i.id === 'a');
+    expect(it.status).toBe('doing');
+    expect(it.paused.reason).toBe('pick option A or B');
+    s = reduce(s, { type: 'resume', ts: T, item: 'a' });
+    expect(s.items.find((i: { id: string }) => i.id === 'a').paused).toBeUndefined();
+    expect(() => reduce(s, { type: 'resume', ts: T, item: 'a' })).toThrow(/not paused/);
+  });
+  it('only an item in progress can be paused; done clears the flag', () => {
+    expect(() => reduce(withItems(), { type: 'pause', ts: T, item: 'b', reason: 'x' })).toThrow(
+      /in progress/,
+    );
+    let s = reduce(running(), { type: 'pause', ts: T, item: 'a', reason: 'q' });
+    s = reduce(s, { type: 'done', ts: T, item: 'a', evidence: 'proof' });
+    expect(s.items.find((i: { id: string }) => i.id === 'a').paused).toBeUndefined();
+  });
+  it('stop hook lets the turn end while every item in progress is paused', () => {
+    const base = running();
+    const paused = reduce(base, { type: 'pause', ts: T, item: 'a', reason: 'q' });
+    const d = decideStop({ state: paused, mtimeMs: Date.now(), now: Date.now() });
+    expect(d.block).toBe(false);
+    expect(d.reason).toContain('paused');
+    const d2 = decideStop({ state: base, mtimeMs: Date.now(), now: Date.now() });
+    expect(d2.block).toBe(true);
+  });
+});

@@ -28,6 +28,8 @@ const EVENT_TYPES = [
   'qacycle',
   'needapproval',
   'approve',
+  'pause',
+  'resume',
   'reuse',
   'reopen',
   'na',
@@ -137,6 +139,8 @@ export function validateEvent(event) {
       'qacycle',
       'needapproval',
       'approve',
+      'pause',
+      'resume',
       'reuse',
       'reopen',
       'reverify',
@@ -873,6 +877,7 @@ function reduceCore(state, event) {
       if (item.status !== 'skipped') {
         // not applicable straight from open work (owner 29.11): becomes skipped with the reason kept
         item.status = 'skipped';
+        delete item.paused;
         item.skipReason = String(event.reason ?? 'not applicable').slice(0, 200);
       }
       item.na = true;
@@ -910,6 +915,23 @@ function reduceCore(state, event) {
         throw new Error(`${item.id}: approval needs the owner's own words (--owner "<quote>")`);
       delete item.needsApproval;
       item.approved = { at: event.ts, word: event.ownerWord.trim().slice(0, 160) };
+      return next;
+    }
+    case 'pause': {
+      // Paused (owner 30.11): the item keeps running status "doing" but waits for the owner's ANSWER to a question
+      const item = findItem(next, event.item);
+      if (item.status !== 'doing')
+        throw new Error(`${item.id}: only an item in progress can be paused`);
+      item.paused = {
+        reason: String(String(event.reason ?? '').trim() || 'needs the owner answer').slice(0, 160),
+        at: event.ts,
+      };
+      return next;
+    }
+    case 'resume': {
+      const item = findItem(next, event.item);
+      if (!item.paused) throw new Error(`${item.id}: not paused`);
+      delete item.paused;
       return next;
     }
     case 'qacycle': {
@@ -1042,6 +1064,7 @@ function reduceCore(state, event) {
       }
       assertDevQaEvidence(item, event, next);
       item.status = 'done';
+      delete item.paused;
       item.doneAt = event.ts;
       item.evidence = event.evidence;
       delete item.outdated;
@@ -1080,6 +1103,7 @@ function reduceCore(state, event) {
       const item = findItem(next, event.item);
       assertFrom(item, ['todo', 'doing', 'blocked'], event.type);
       item.status = 'blocked';
+      delete item.paused;
       item.needs = event.needs;
       item.reason = event.reason ?? '';
       return next;
@@ -1099,6 +1123,7 @@ function reduceCore(state, event) {
           `${item.id}: QA is never skipped or not needed (owner 29.11): run it and close it with evidence`,
         );
       item.status = 'skipped';
+      delete item.paused;
       item.reason = event.reason;
       // na: really not needed for this task (crossed out, counts as done); otherwise a skipped step is still wanted (yellow)
       if (event.na === true) item.na = true;
