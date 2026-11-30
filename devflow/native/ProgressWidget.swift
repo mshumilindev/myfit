@@ -1,6 +1,6 @@
 import Cocoa
 
-// devflow-widget-rev: 177
+// devflow-widget-rev: 178
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
 let widgetRev = 172
 func revOf(_ src: String) -> Int {
@@ -8,7 +8,7 @@ func revOf(_ src: String) -> Int {
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
 }
 
-struct Item { let id: String; let text: String; let status: String; let why: String; let evidence: String; let stage: String; let stale: Bool; var about = ""; var from = ""; var cid = ""; var na = false; var locked = false; var rechecking = false; var canvas = ""; var amends = ""; var lane = ""; var rerun = ""; var reverify = false; var approval = false }
+struct Item { let id: String; let text: String; let status: String; let why: String; let evidence: String; let stage: String; let stale: Bool; var about = ""; var from = ""; var cid = ""; var na = false; var locked = false; var rechecking = false; var canvas = ""; var amends = ""; var lane = ""; var rerun = ""; var reverify = false; var approval = false; var paused = false; var pausedReason = "" }
 struct Card { let task: String; let pct: Int; let done: Int; let total: Int; let eta: String; let now: String; let items: [Item]; let at: Double; let source: String; let branch: String; var title = ""; var blurb = ""; var nextKind = ""; var nextLabel = ""; var nextPrompt = ""; var nextNote = ""; var nextStage = ""; var doingList: [(String, String, String)] = []; var questions: [Question] = []; var chat = ""; var doingPct: [Int] = []; var runDone = 0; var runTotal = 0; var runUp = "" }
 struct Question { let id: String; let text: String; let status: String; var options: [String] = []; var answer = ""; var item = ""; var askedAt = 0.0 }
 func parseQuestions(_ v: Any?) -> [Question] {
@@ -271,7 +271,7 @@ func loadSnapshot(fast: Bool = false) -> Snapshot {
         if let wd = o["watchdog"] as? [String: Any], let wts = (wd["ts"] as? NSNumber)?.doubleValue, (wd["finished"] as? Bool) != true { wdBest = max(wdBest, wts) }
         for t in (o["tasks"] as? [[String: Any]]) ?? [] {
             let items = ((t["blocks"] as? [[String: Any]]) ?? []).map {
-                Item(id: str($0["id"]), text: str($0["text"]), status: str($0["status"]), why: str($0["why"]), evidence: str($0["evidence"]), stage: str($0["stage"]), stale: ($0["stale"] as? Bool) ?? false, about: str($0["about"]), from: str($0["from"]), cid: str($0["cid"]), na: ($0["na"] as? Bool) ?? false, locked: ($0["lockedNow"] as? Bool) ?? false, rechecking: ($0["rechecking"] as? Bool) ?? false, canvas: str($0["canvas"]), amends: str($0["amends"]), lane: str($0["lane"]), rerun: str($0["rerun"]), reverify: ($0["reverify"] as? Bool) ?? false, approval: ($0["approval"] as? Bool) ?? false)
+                Item(id: str($0["id"]), text: str($0["text"]), status: str($0["status"]), why: str($0["why"]), evidence: str($0["evidence"]), stage: str($0["stage"]), stale: ($0["stale"] as? Bool) ?? false, about: str($0["about"]), from: str($0["from"]), cid: str($0["cid"]), na: ($0["na"] as? Bool) ?? false, locked: ($0["lockedNow"] as? Bool) ?? false, rechecking: ($0["rechecking"] as? Bool) ?? false, canvas: str($0["canvas"]), amends: str($0["amends"]), lane: str($0["lane"]), rerun: str($0["rerun"]), reverify: ($0["reverify"] as? Bool) ?? false, approval: ($0["approval"] as? Bool) ?? false, paused: ($0["paused"] as? Bool) ?? false, pausedReason: str($0["pausedReason"]))
             }
             snap.cards.append(Card(task: str(t["task"]), pct: num(t["pct"]), done: num(t["done"]), total: num(t["total"]),
                                    eta: str(t["eta"]), now: str(t["now"]), items: items, at: at, source: src, branch: str(t["branch"]), title: str(t["title"]), blurb: str(t["summary"]),
@@ -462,6 +462,7 @@ func color(_ s: String) -> NSColor {
         case "skipped": return NSColor(srgbRed: 0.89, green: 0.671, blue: 0.251, alpha: 1)
         case "na": return NSColor(srgbRed: 0.576, green: 0.553, blue: 0.82, alpha: 1)
         case "approval": return NSColor(srgbRed: 1.0, green: 0.5, blue: 0.1, alpha: 1)
+        case "paused": return NSColor(srgbRed: 0.722, green: 0.851, blue: 0.294, alpha: 1)
         default: return NSColor(srgbRed: 0.353, green: 0.373, blue: 0.408, alpha: 1)
         }
     }
@@ -472,6 +473,7 @@ func color(_ s: String) -> NSColor {
     case "skipped": return NSColor(srgbRed: 0.851, green: 0.627, blue: 0.18, alpha: 1)
     case "na": return NSColor(srgbRed: 0.49, green: 0.447, blue: 0.769, alpha: 1)
     case "approval": return NSColor(srgbRed: 0.92, green: 0.4, blue: 0.0, alpha: 1)
+    case "paused": return NSColor(srgbRed: 0.58, green: 0.72, blue: 0.12, alpha: 1)
     default: return NSColor(srgbRed: 0.788, green: 0.8, blue: 0.824, alpha: 1)
     }
 }
@@ -487,6 +489,7 @@ func tcolor(_ s: String) -> NSColor {
         case "reverify": return NSColor(srgbRed: 0.95, green: 0.55, blue: 0.88, alpha: 1)
         case "na": return NSColor(srgbRed: 0.714, green: 0.694, blue: 0.929, alpha: 1)
         case "approval": return NSColor(srgbRed: 1.0, green: 0.64, blue: 0.32, alpha: 1)
+        case "paused": return NSColor(srgbRed: 0.722, green: 0.851, blue: 0.294, alpha: 1)
         default: return NSColor(white: 0.7, alpha: 1)
         }
     }
@@ -499,6 +502,7 @@ func tcolor(_ s: String) -> NSColor {
     case "reverify": return NSColor(srgbRed: 0.62, green: 0.14, blue: 0.55, alpha: 1)
     case "na": return NSColor(srgbRed: 0.349, green: 0.302, blue: 0.659, alpha: 1)
     case "approval": return NSColor(srgbRed: 0.72, green: 0.3, blue: 0.0, alpha: 1)
+    case "paused": return NSColor(srgbRed: 0.373, green: 0.478, blue: 0.043, alpha: 1)
     default: return NSColor(white: 0.4, alpha: 1)
     }
 }
@@ -660,9 +664,9 @@ func statusName(_ s: String) -> String {
     }
 }
 /// Display key of an item: a skipped step that is not needed for the task is its own status, "na".
-func statusKey(_ i: Item) -> String { i.approval ? "approval" : i.reverify ? "reverify" : i.status == "skipped" && i.na ? "na" : i.stale ? "rerun" : i.status }
-func colorOf(_ i: Item) -> NSColor { i.approval ? color("approval") : i.reverify ? rvColor() : i.status == "skipped" && i.na ? color("na") : i.stale ? NSColor(srgbRed: 0.50, green: 0.64, blue: 0.56, alpha: 0.75) : color(i.status) }
-func statusLabel(_ i: Item) -> String { i.approval ? "Needs owner approval" : i.reverify ? "Re-verifying" : i.rechecking ? "Re-checking now" : i.locked ? "Locked" : i.status == "skipped" && i.na ? "Not needed" : i.stale ? (i.status == "done" ? "Done \u{00B7} outdated" : "Outdated \u{00B7} waits for cpd") : statusName(i.status) }
+func statusKey(_ i: Item) -> String { i.approval ? "approval" : i.paused ? "paused" : i.reverify ? "reverify" : i.status == "skipped" && i.na ? "na" : i.stale ? "rerun" : i.status }
+func colorOf(_ i: Item) -> NSColor { i.approval ? color("approval") : i.paused ? color("paused") : i.reverify ? rvColor() : i.status == "skipped" && i.na ? color("na") : i.stale ? NSColor(srgbRed: 0.50, green: 0.64, blue: 0.56, alpha: 0.75) : color(i.status) }
+func statusLabel(_ i: Item) -> String { i.approval ? "Needs owner approval" : i.paused ? "Paused \u{00B7} needs your answer" : i.reverify ? "Re-verifying" : i.rechecking ? "Re-checking now" : i.locked ? "Locked" : i.status == "skipped" && i.na ? "Not needed" : i.stale ? (i.status == "done" ? "Done \u{00B7} outdated" : "Outdated \u{00B7} waits for cpd") : statusName(i.status) }
 
 func explain(_ i: Item) -> String {
     if i.stage == "Later" && !i.lane.isEmpty { return "Category: " + i.lane + ". " + explainBase(i) }
@@ -1955,6 +1959,46 @@ final class WidgetView: NSView {
             y += rnh + 16
         }
 
+        // Paused card (owner 30.11, R.182): items waiting for the owner's ANSWER; one button copies the question prompt; static (no animation)
+        let pzItems = c.items.filter { $0.paused && !$0.approval }
+        if !pzItems.isEmpty {
+            let pk = color("paused")
+            let ptw = w - 2 * pad - 32
+            let pids: String = pzItems.map { $0.id }.joined(separator: " \u{00B7} ")
+            let ptitle: String = fit(pids + " " + (pzItems.count == 1 ? pzItems[0].text : ""), 14, true, ptw)
+            let pth = wrapped(ptitle, 0, 0, ptw, 14, 1, false, bold: true)
+            let pnote: String = fit(pzItems.count == 1 && !pzItems[0].pausedReason.isEmpty ? pzItems[0].pausedReason : "Claude needs your answer. Copy the prompt, paste it in the chat, Claude asks the question there as a form with options.", 12, false, ptw)
+            let ptn = wrapped(pnote, 0, 0, ptw, 12, 0.7, false)
+            let pnh: CGFloat = 14 + 28 + 10 + pth + 4 + ptn + 12 + 32 + 14
+            if draw {
+                let r = NSRect(x: pad, y: y, width: w - 2 * pad, height: pnh)
+                pk.withAlphaComponent(darkTheme ? 0.14 : 0.12).setFill()
+                NSBezierPath(roundedRect: r, xRadius: 16, yRadius: 16).fill()
+                pk.withAlphaComponent(0.55).setStroke()
+                let rp = NSBezierPath(roundedRect: r.insetBy(dx: 0.5, dy: 0.5), xRadius: 16, yRadius: 16)
+                rp.lineWidth = 1
+                rp.stroke()
+                let pix = pad + 16
+                let tile = NSRect(x: pix, y: y + 14, width: 28, height: 28)
+                pk.withAlphaComponent(0.25).setFill()
+                NSBezierPath(roundedRect: tile, xRadius: 8, yRadius: 8).fill()
+                pk.setFill()
+                NSBezierPath(roundedRect: NSRect(x: tile.midX - 5.5, y: tile.minY + 7, width: 4, height: 14), xRadius: 1.5, yRadius: 1.5).fill()
+                NSBezierPath(roundedRect: NSRect(x: tile.midX + 1.5, y: tile.minY + 7, width: 4, height: 14), xRadius: 1.5, yRadius: 1.5).fill()
+                caps("PAUSED \u{00B7} NEEDS YOUR ANSWER \u{00B7} \(pzItems.count)", pix + 38, y + 14 + 8, 10.5, 0.1, 1, true, c: pk)
+                var ty = y + 14 + 28 + 10
+                _ = wrapped(ptitle, pix, ty, ptw, 14, 1, true, bold: true)
+                ty += pth + 4
+                _ = wrapped(pnote, pix, ty, ptw, 12, 0.7, true)
+                ty += ptn + 12
+                let pkey = "pz:" + c.task
+                let pl: String = pzItems.map { "\($0.id) (\($0.text)): \($0.pausedReason.isEmpty ? "needs my answer" : $0.pausedReason)" }.joined(separator: "; ")
+                let pprompt: String = "\(c.task): paused and waiting for my answer: \(pl). Ask me the question here in the chat as a form with options, wait for my answer, then run wf resume <id> and continue."
+                _ = chip(copied == pkey ? sentMark() : "Copy question prompt", pix, ty, tint: pk, filled: false, h: 32, true) { self.sendToClaude(pprompt, pkey) }
+            }
+            y += pnh + 16
+        }
+
         // Needs-approval card (owner 00:02, R.167): every square waiting for the owner, in the approval colours; static (no animation, no repaint cost)
         let apItems = c.items.filter { $0.approval }
         if !apItems.isEmpty {
@@ -2314,7 +2358,7 @@ final class WidgetView: NSView {
                     if it.reverify {
                         pulsingRV.append(r)
                         colorOf(it).setFill()
-                    } else if it.status == "doing" && !it.approval {
+                    } else if it.status == "doing" && !it.approval && !it.paused {
                         pulsing.append(r)
                         color("doing").setFill()
                     } else if it.status == "skipped" && it.na {
@@ -2358,6 +2402,12 @@ final class WidgetView: NSView {
                         NSColor.white.withAlphaComponent(0.95).setFill()
                         NSBezierPath(roundedRect: NSRect(x: r.midX - 1.1, y: r.minY + 3.0, width: 2.2, height: r.height * 0.48), xRadius: 1.1, yRadius: 1.1).fill()
                         NSBezierPath(ovalIn: NSRect(x: r.midX - 1.3, y: r.maxY - 5.2, width: 2.6, height: 2.6)).fill()
+                    }
+                    if it.paused && !it.locked && !it.approval {
+                        // paused (owner 30.11): two dark bars, the pause glyph, on the lime square
+                        NSColor(srgbRed: 0.063, green: 0.125, blue: 0.039, alpha: 0.92).setFill()
+                        NSBezierPath(roundedRect: NSRect(x: r.midX - 3.6, y: r.minY + 4, width: 2.4, height: r.height - 8), xRadius: 1.1, yRadius: 1.1).fill()
+                        NSBezierPath(roundedRect: NSRect(x: r.midX + 1.2, y: r.minY + 4, width: 2.4, height: r.height - 8), xRadius: 1.1, yRadius: 1.1).fill()
                     }
                     if it.rechecking {
                         // re-check running: a STATIC marker (owner 29.11, R.147: the animated shimmer repainted the whole panel for every square while a recheck ran and the widget lagged); no spot(), so nothing repaints
@@ -2511,6 +2561,8 @@ final class WidgetView: NSView {
             if rerunN > 0 { counters.append(("\(rerunN) re-run", "rerun")) }
             let rvN = c0.items.filter { $0.reverify }.count
             if rvN > 0 { counters.append(("\(rvN) re-verifying", "reverify")) }
+            let pzN = c0.items.filter { $0.paused && !$0.approval }.count
+            if pzN > 0 { counters.append(("\(pzN) paused", "paused")) }
             let apN = c0.items.filter { $0.approval }.count
             if apN > 0 { counters.append(("\(apN) need approval", "approval")) }
             let recN = c0.items.filter { $0.rechecking }.count
