@@ -725,6 +725,23 @@ describe('run progress counts the owner run and names what is up next (owner 29.
     expect(runOf([], now)).toEqual({ done: 0, total: 0, up: '' });
   });
 
+  it('counts an R.n step whose text does not start with Owner request (R.191 Spike)', async () => {
+    // @ts-expect-error plain mjs module
+    const { runOf } = await import('../devflow/bin/wf-snapshot.mjs');
+    const now = 10_000_000;
+    const items = [
+      {
+        id: 'R.9',
+        text: 'Spike: dynamic categories',
+        kind: 'step',
+        status: 'done',
+        doneAt: now - 1000,
+      },
+      { id: 'A.1', text: 'plain step', kind: 'step', status: 'todo' },
+    ];
+    expect(runOf(items, now)).toEqual({ done: 1, total: 1, up: '' });
+  });
+
   it('does not count a re-verifying item as done', async () => {
     // @ts-expect-error plain mjs module
     const { runOf } = await import('../devflow/bin/wf-snapshot.mjs');

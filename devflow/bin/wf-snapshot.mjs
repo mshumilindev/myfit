@@ -58,7 +58,10 @@ const quantile = (sorted, q) => sorted[Math.min(sorted.length - 1, Math.floor(q 
 export function runOf(items, now = Date.now()) {
   const mine = items.filter(
     (i) =>
-      (i.from === 'owner' || i.kind === 'extra' || /^Owner request/i.test(String(i.text ?? ''))) &&
+      (i.from === 'owner' ||
+        i.kind === 'extra' ||
+        /^R\.\d+$/.test(String(i.id ?? '')) || // every R.n is an owner request, whatever its text says (R.191 starts with "Spike:")
+        /^Owner request/i.test(String(i.text ?? ''))) &&
       !i.qaOf &&
       !i.locked &&
       !(i.status === 'skipped') &&
