@@ -23,12 +23,17 @@ describe('stage lists stay in sync across core, snapshot, dashboard and widget',
   });
   it('the native widget orders every canonical stage (both lists)', () => {
     const src = read('devflow/native/ProgressWidget.swift');
-    const lists = [...src.matchAll(/let (?:order|canon|always)[^=]*= ?\[?([^\n]*)\]/g)].map(
-      (m) => m[1],
-    );
+    const lists = [...src.matchAll(/let (order|canon|always)[^=]*= ?\[?([^\n]*)\]/g)].map((m) => ({
+      name: m[1],
+      list: m[2],
+    }));
     expect(lists.length).toBeGreaterThanOrEqual(2);
-    for (const l of lists)
-      for (const n of names.filter((x) => x !== 'Legal'))
-        expect(l, `widget list misses ${n}`).toContain(`"${n}"`);
+    for (const { name, list } of lists)
+      for (const n of names.filter((x) => x !== 'Legal')) {
+        // owner R.160: a plain "Development" category never appears (only "Development · <feature>"), so the
+        // always-shown list deliberately leaves it out
+        if (name === 'always' && n === 'Development') continue;
+        expect(list, `widget list ${name} misses ${n}`).toContain(`"${n}"`);
+      }
   });
 });
