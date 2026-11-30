@@ -25,6 +25,20 @@ export function evidenceRule(item, event) {
     return `E2 spike: evidence must cite the «Interaction with existing» section and the role × (creates / sees / changes / consent / without addon) table (CLAUDE.md spike rule)`;
   if (base === 'Risk' && !(/risk|ризик/i.test(ev) && /regress|регрес|baseline/i.test(ev)))
     return `E3 risk: evidence must name the risk register and the regression plan/baseline (risk-assessment.md)`;
+  // E8 (owner 30.11): UI work is built FROM the approved canvas boards, never from memory, and is closed only by a pixel-perfect PASS
+  const uiWork = /widget|bento|tile|screen|layout|canvas|design|dashboard|visual|\bui\b/i.test(
+    String(item.text ?? ''),
+  );
+  const uiStage =
+    ['Development', 'Design QA', 'Development QA'].includes(base) ||
+    /^(qa|dq)\./.test(String(item.id));
+  if (
+    uiWork &&
+    uiStage &&
+    !item.na &&
+    !(/board|canvas|\.dc\.html/i.test(ev) && /pixel/i.test(ev) && /pass/i.test(ev))
+  )
+    return 'E8 canvas-pixel: UI work is closed only with evidence that names the canvas board(s) it was built from, the pixel-perfect comparison against them and the verdict PASS (loop fix -> compare until PASS)';
   return null;
 }
 

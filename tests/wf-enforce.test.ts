@@ -36,6 +36,22 @@ describe('E2/E3 evidence for Spike and Risk', () => {
       }),
     ).toBeNull();
   });
+  it('E8: UI work needs canvas boards + pixel comparison + PASS', () => {
+    const ui: any = { id: 'x.dev', text: 'Build the widget Bento layout', stage: 'Development' };
+    expect(evidenceRule(ui, { type: 'done', evidence: 'commit abc, looks fine' })).toMatch(/E8/);
+    expect(
+      evidenceRule(ui, {
+        type: 'done',
+        evidence: 'built from boards Bento11-16; pixel-perfect compare vs canvas: PASS',
+      }),
+    ).toBeNull();
+    expect(
+      evidenceRule({ id: 'x.9', text: 'Fix lint', stage: 'Development' } as any, {
+        type: 'done',
+        evidence: 'lint green',
+      }),
+    ).toBeNull();
+  });
   it('owner requests are exempt', () => {
     expect(
       evidenceRule({ id: 'R.5', stage: 'Spike', text: 'Spike x' } as any, {
