@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import process from 'node:process';
 import { ensureWatchdog, fingerprint, isAlive, openWork } from './wf-watchdog.mjs';
-import { unattendedItems } from '../core/wf-core.mjs';
+import { approvalPending, unattendedItems } from '../core/wf-core.mjs';
 
 const MINUTE = 60_000;
 
@@ -24,6 +24,14 @@ export function signal(prev, now, { state, alive, stallMs = 10 * MINUTE }) {
   const next = { fp, since: prev && prev.fp === fp ? prev.since : now, said: prev?.said ?? {} };
   if (!prev) return { line: null, next };
   let line = null;
+  // owner 30.11: a pending approval stops everything; say so every 3 minutes until the owner has answered
+  const ap = state ? approvalPending(state) : [];
+  if (ap.length > 0 && now - (prev.said.apAt ?? 0) >= 3 * MINUTE) {
+    line = `APPROVAL-STOP ${ap.map((i) => i.id).join(', ')}: ALL work is stopped until the owner approves; present it to the owner now`;
+    next.said = { ...prev.said, apAt: now };
+    return { line, next };
+  }
+  if (ap.length > 0) next.said = { ...next.said, apAt: prev.said.apAt };
   // an auto-started item the chat has not touched is nagged EVERY 3 minutes until the chat reports (never once and then silent)
   const un = unattendedItems(state, now);
   if (un.length > 0 && now - (prev.said.unatAt ?? 0) >= 3 * MINUTE) {
@@ -34,7 +42,7 @@ export function signal(prev, now, { state, alive, stallMs = 10 * MINUTE }) {
   if (un.length > 0) next.said = { ...next.said, unatAt: prev.said.unatAt };
   if (prev.fp !== fp) {
     line = `CHANGED: ${open} open, ${doing ? 'something doing' : 'nothing doing'}`;
-    next.said = { unatAt: next.said.unatAt };
+    next.said = { unatAt: next.said.unatAt, apAt: next.said.apAt };
   } else if (open > 0 && !alive && !next.said.dead) {
     line = 'WATCHDOG-DEAD: open work but the daemon heartbeat is gone';
     next.said = { ...next.said, dead: true };

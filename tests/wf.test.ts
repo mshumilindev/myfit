@@ -1120,13 +1120,23 @@ describe('requires-approval square blocks the whole feature (owner 29.11, R.159)
         s.items.find((i: { id: string }) => i.id === 'a2'),
       )?.id,
     ).toBe('a1');
+    // owner 30.11: "when we have something for approval, all work stops categorically": other features wait too
     expect(
       approvalBlocking(
         s,
         s.items.find((i: { id: string }) => i.id === 'b1'),
+      )?.id,
+    ).toBe('a1');
+    expect(() => reduce(s, { type: 'doing', ts: T, item: 'b1' })).toThrow(/ALL work stops/);
+    expect(nextItem(s)?.id).not.toBe('a2');
+    expect(nextItem(s)?.id).not.toBe('b1');
+    // the pending item itself is not blocked by its own approval
+    expect(
+      approvalBlocking(
+        s,
+        s.items.find((i: { id: string }) => i.id === 'a1'),
       ),
     ).toBeNull();
-    expect(nextItem(s)?.id).not.toBe('a2');
     expect(() => reduce(s, { type: 'approve', ts: T, item: 'a1' })).toThrow(/owner's own words/);
     s = reduce(s, { type: 'approve', ts: T, item: 'a1', ownerWord: 'затверджую дизайн' });
     expect(

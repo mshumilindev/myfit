@@ -55,3 +55,36 @@ describe('unattended auto-started items (owner 30.11)', () => {
     expect(r.line).toMatch(/^UNATTENDED a/);
   });
 });
+
+describe('pending approval stops everything (owner 30.11)', () => {
+  const st = {
+    task: { id: 'T' },
+    items: [
+      { id: 'd1', status: 'done', needsApproval: { reason: 'design', at: 1 } },
+      { id: 'x', status: 'doing' },
+    ],
+  };
+  it('the watcher repeats APPROVAL-STOP every 3 min and triage lists it', async () => {
+    // @ts-expect-error untyped ESM
+    const { signal } = await import('../devflow/bin/wf-watch.mjs');
+    let r = signal(null, 0, { state: st, alive: true });
+    r = signal(r.next, 4 * 60_000, { state: st, alive: true });
+    expect(r.line).toMatch(/^APPROVAL-STOP d1/);
+    r = signal(r.next, 5 * 60_000, { state: st, alive: true });
+    expect(r.line).toBeNull();
+    r = signal(r.next, 8 * 60_000, { state: st, alive: true });
+    expect(r.line).toMatch(/^APPROVAL-STOP d1/);
+    expect(triage(st as never).join('\n')).toMatch(/APPROVAL-STOP d1/);
+  });
+  it('the Stop hook lets the turn end so the owner can answer, even with an item in progress', async () => {
+    // @ts-expect-error untyped ESM
+    const { decideStop } = await import('../devflow/core/wf-stop.mjs');
+    const withDoing = { ...st, watchdog: true, items: [...st.items, { id: 'y', status: 'doing' }] };
+    expect(decideStop({ state: withDoing, mtimeMs: Date.now() }).block).toBe(false);
+    const noPending = {
+      ...withDoing,
+      items: withDoing.items.map((i) => ({ ...i, needsApproval: undefined })),
+    };
+    expect(decideStop({ state: noPending, mtimeMs: Date.now() }).block).toBe(true);
+  });
+});

@@ -424,10 +424,10 @@ export function featureOf(state, i) {
 /** Items waiting for the owner's approval (the "requires approval" square, owner 29.11): they block the rest of their feature. */
 export const approvalPending = (state) => state.items.filter((i) => i.needsApproval);
 export function approvalBlocking(state, item) {
+  // owner 30.11: one pending approval stops ALL work, not only its own feature. Exempt: the pending item itself and its own QA.
   if (item.needsApproval) return null;
-  const f = featureOf(state, item);
-  if (!f) return null;
-  return approvalPending(state).find((p) => featureOf(state, p) === f) ?? null;
+  if (isQaItem(item) && approvalPending(state).some((p) => p.id === item.qaOf)) return null;
+  return approvalPending(state)[0] ?? null;
 }
 
 export function qaOpenFor(state) {
@@ -1382,7 +1382,7 @@ function gateOrder(state, item, event) {
   const blockedBy = approvalBlocking(state, item);
   if (blockedBy)
     throw new Error(
-      `${item.id}: ${blockedBy.id} requires the owner's approval first (${blockedBy.needsApproval.reason}); the whole feature waits until \`wf approve ${blockedBy.id} --owner "<quote>"\``,
+      `${item.id}: ${blockedBy.id} requires the owner's approval first (${blockedBy.needsApproval.reason}); ALL work stops until \`wf approve ${blockedBy.id} --owner "<quote>"\``,
     );
   const base = stageBaseOf(guessStage(item));
   // Development QA is the quality brake after every development item (owner, 29.11, hard): the next development item,
@@ -1564,7 +1564,15 @@ export function renderStatus(state) {
   }
   if (!state.watchdog) out.push(WATCHDOG_MISSING);
   const nx = nextItem(state);
-  if (nx) {
+  const pendingAp = approvalPending(state);
+  if (pendingAp.length) {
+    // owner 30.11: a pending approval stops ALL work; the banner goes right under the header so it cannot be missed
+    out.splice(
+      1,
+      0,
+      `⛔ ВСЮ РОБОТУ ЗУПИНЕНО: чекає схвалення власника: ${pendingAp.map((i) => i.id).join(', ')}. Покажи це власнику ЗАРАЗ (назва + борди) і завершуй хід; нічого іншого не починай, поки не буде wf approve <id> --owner "<його слова>"`,
+    );
+  } else if (nx) {
     out.push(
       `ДІЯ: роби ${nx.id} (${stageNameOf(nx)}) зараз і далі по порядку, поки категорія не закрита; пауза лише між категоріями; не питай дозволу (wf done --evidence)${nx.status === 'done' ? ' · це повторний прогін: тести застаріли після нових пунктів' : ''}`,
     );

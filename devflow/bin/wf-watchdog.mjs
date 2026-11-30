@@ -18,7 +18,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import process from 'node:process';
 import { createHash } from 'node:crypto';
-import { isLockedNow, staleItems, unattendedItems } from '../core/wf-core.mjs';
+import { approvalPending, isLockedNow, staleItems, unattendedItems } from '../core/wf-core.mjs';
 import { LOCAL_PROOF } from '../core/wf-gates.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -47,7 +47,12 @@ export function triage(state, now = Date.now()) {
   const out = [];
   const doing = state.items.filter((i) => i.status === 'doing');
   const min = (t) => Math.round((now - t) / 60000);
-  if (doing.length === 0 && openWork(state) > 0)
+  const ap = approvalPending(state);
+  if (ap.length)
+    out.push(
+      `APPROVAL-STOP ${ap.map((i) => i.id).join(', ')}: all work is stopped, show it to the owner`,
+    );
+  if (doing.length === 0 && openWork(state) > 0 && !ap.length)
     out.push('NOTHING DOING: open work exists, take the next item from `wf status` now');
   if (doing.length > 1) out.push(`${doing.length} DOING: keep exactly one, close or park the rest`);
   for (const i of doing) {
