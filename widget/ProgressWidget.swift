@@ -1,6 +1,6 @@
 import Cocoa
 
-// devflow-widget-rev: 175
+// devflow-widget-rev: 176
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
 let widgetRev = 172
 func revOf(_ src: String) -> Int {
@@ -2095,7 +2095,7 @@ final class WidgetView: NSView {
                         }
                         _ = put("Move up", false, nil) { self.queueSend("up", task: qtask, text: "", stage: "", item: qid) }
                         put("Cancel item", false, nil) { self.queueSend("cancel", task: qtask, text: "", stage: "", item: qid); self.selected = nil }
-                    } else if canFinish {
+                    } else if canFinish && !it.approval {
                         let others: [Item] = sc.items.filter { $0.id != it.id && $0.status != "done" }
                         let names: [String] = others.map { "\($0.id) (\($0.text))" }
                         let rest: String = names.joined(separator: "; ")
@@ -2125,7 +2125,7 @@ final class WidgetView: NSView {
                     if it.approval {
                         // needs the owner's approval: a prompt that makes Claude show the work itself and say what to approve and where
                         let aid = "ap:" + it.id
-                                                let ap: String = "\(sc.task): I APPROVE \(it.id) (\(it.text)) exactly as it is described\(it.canvas.isEmpty ? "" : " on its design/canvas link: " + it.canvas)\(it.evidence.isEmpty ? "" : " (proof: " + String(it.evidence.prefix(200)) + ")"). This message is my approval: record it now with wf approve \(it.id) --owner \"approved by owner via the widget prompt: \(it.id)\", then continue the work of this feature without asking again. If I should have changed something, I will say so in a separate message."
+                        let ap: String = "\(sc.task): I APPROVE \(it.id) (\(it.text)) exactly as it is described\(it.canvas.isEmpty ? "" : " on its design/canvas link: " + it.canvas)\(it.evidence.isEmpty ? "" : " (proof: " + String(it.evidence.prefix(200)) + ")"). This message is my approval: record it now with wf approve \(it.id) --owner \"approved by owner via the widget prompt: \(it.id)\", then continue the work of this feature without asking again. If I should have changed something, I will say so in a separate message."
                         put(copied == aid ? sentMark() : "Copy approval prompt", true, nil) { self.sendToClaude(ap, aid) }
                     }
                     if canRerun {
