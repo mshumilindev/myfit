@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 183
+// devflow-widget-rev: 184
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 183
+let widgetRev = 184
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -2315,7 +2315,9 @@ final class WidgetView: NSView {
             let rIn: CGFloat = g == "Later" ? 14 : 0  // the Later panel sits on the page margins, its content is inset inside it
             if draw && fit(g, 11, true, w - 2 * pad - 60 - ind) != g { cutTips.append((NSRect(x: pad + ind, y: y - 2, width: w - 2 * pad - 60 - ind, height: 18), g)) }
             caps(fit(g, 11, true, w - 2 * pad - 60 - ind), pad + ind, y, 11, 0.08, darkTheme ? 0.62 : 0.62, draw)
-            text("\(gd)/\(its.count)", 0, y, 11.5, true, full ? 1 : 0.55, draw, right: w - pad - rIn, c: full ? tcolor("done") : nil)
+            // Later never shows progress (owner 30.11): only how many items wait there, and it unlocks after 100% of everything else
+            if g == "Later" { text("\(its.count)", 0, y, 11.5, true, 0.55, draw, right: w - pad - rIn) }
+            else { text("\(gd)/\(its.count)", 0, y, 11.5, true, full ? 1 : 0.55, draw, right: w - pad - rIn, c: full ? tcolor("done") : nil) }
             y += 20
             if its.isEmpty { text("not planned yet", pad + ind, y - 2, 10, false, 0.4, draw); y += sq + 14; continue }
             if g != "Later" {
@@ -2389,7 +2391,7 @@ final class WidgetView: NSView {
                         ink0.withAlphaComponent(0.28).setStroke()
                         lp.lineWidth = 0.8
                         lp.stroke()
-                        drawPadlock(r)
+                        if g != "Later" { drawPadlock(r) }  // no padlock icons in Later (owner 30.11)
                     } else {
                         NSBezierPath(roundedRect: r, xRadius: 3.5, yRadius: 3.5).fill()
                     }
