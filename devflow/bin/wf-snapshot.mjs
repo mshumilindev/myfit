@@ -221,7 +221,12 @@ function pickNext(task, allItems) {
   }
 }
 
-export function nextStepOf(task, items, stale, pick = null) {
+export function nextStepOf(task, allItems, stale, pick = null) {
+  // owner 30.11 (live screenshot): an item that waits for the owner (paused question or approval) has its own card and is
+  // never "what is being done right now" nor the next step: the in-progress card must not show it a second time
+  const waits = (i) => i.status === 'doing' && (i.paused || i.needsApproval);
+  const items = allItems.filter((i) => !waits(i));
+  if (pick && waits(pick)) pick = null;
   // what is being done right now wins over what comes next, with its live description
   const cur = items.find((i) => i.status === 'doing');
   if (cur) {

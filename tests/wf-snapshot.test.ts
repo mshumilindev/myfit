@@ -291,5 +291,7 @@ describe('paused item in the snapshot (R.182)', () => {
     expect(a.pausedReason).toBe('option A or B');
     // owner 30.11 (live screenshot): a paused item shows only in the Paused card, never twice
     expect(t.doingCards.find((c: { id: string }) => c.id === 'a')).toBeUndefined();
+    // and it is not the "in progress"/next card either: the next step is the other open item
+    expect(t.next.id).toBe('b');
   });
 });
