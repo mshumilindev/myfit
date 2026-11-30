@@ -3,7 +3,7 @@
   "testRunner": "vitest",
   "plugins": ["@stryker-mutator/vitest-runner"],
   "vitest": {
-    "configFile": "vitest.config.ts"
+    "configFile": "vitest.stryker.config.ts"
   },
   "mutate": ["devflow/core/wf-core.mjs", "devflow/core/wf-stop.mjs"],
   "coverageAnalysis": "perTest",
