@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 205
+// devflow-widget-rev: 206
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 205
+let widgetRev = 206
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -1481,10 +1481,7 @@ final class WidgetView: NSView {
                     text(outboxError.isEmpty ? "Sent \u{00B7} waiting for the chat\u{2026}" : outboxError, pad + 20, ay + 7, 11.5, false, 0.7, true, c: tcolor("skipped"))
                 } else {
                     var bx = pad + 20
-                    let qq = q
                     let task = c.task
-                    let aw = chip("Answer\u{2026}", bx, ay, filled: true, true) { self.openAnswer(qq) }
-                    bx += aw + 8
                     let ckey = "q:" + q.id
                     let prompt = c.task + " " + q.id + ": " + q.text + (q.options.isEmpty ? "" : "\nOptions: " + q.options.joined(separator: " / ")) + "\nMy answer: "
                     let cw = chip(copied == ckey ? sentMark() : "Copy question", bx, ay, true) { self.sendToClaude(prompt, ckey) }
@@ -1904,7 +1901,7 @@ final class WidgetView: NSView {
         if let q0 = openQs.first {
             let qkey = "q:" + q0.id
             let qprompt = c.task + " " + q0.id + ": " + q0.text + (q0.options.isEmpty ? "" : "\nOptions: " + q0.options.joined(separator: " / ")) + "\nMy answer: "
-            let qt = HalfTile(cap: "Open questions \u{00B7} \(openQs.count)", color: kindColor("ask"), title: q0.id + " " + q0.text, note: openQs.count > 1 ? "+\(openQs.count - 1) more waiting" : "", chip: "Answer\u{2026}", chipAction: { self.openAnswer(q0) }, chip2: copied == qkey ? sentMark() : "Copy question", chip2Action: { self.sendToClaude(qprompt, qkey) }, fullTitle: true)
+            let qt = HalfTile(cap: "Open questions \u{00B7} \(openQs.count)", color: kindColor("ask"), title: q0.id + " " + q0.text, note: openQs.count > 1 ? "+\(openQs.count - 1) more waiting" : "", chip: copied == qkey ? sentMark() : "Copy question", chipAction: { self.sendToClaude(qprompt, qkey) }, fullTitle: true)
             let qh = halfHeight(qt, iw0)
             if draw { drawHalf(qt, NSRect(x: pad, y: y, width: fullW, height: qh)) }
             y += qh + gap
