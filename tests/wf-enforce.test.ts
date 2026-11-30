@@ -155,3 +155,22 @@ describe('E7 owner request first', () => {
     ).toBeNull();
   });
 });
+
+describe('E5 git gate never blocks publishing the wf state branch', () => {
+  const gate = async (cmd: string, extra: string[] = []) => {
+    const { spawnSync } = await import('node:child_process');
+    return spawnSync('node', ['devflow/bin/wf-pre-push-gate.mjs', ...extra], {
+      env: { ...process.env, CLAUDECODE: '1', WF_PUSH_CMD: cmd, WF_STATE_DIR: '/nonexistent' },
+      encoding: 'utf8',
+    }).status;
+  };
+  it('lets a wf-state push through, blocks everything else in a Claude session', async () => {
+    expect(await gate('git push --quiet origin abc123:refs/heads/wf-state')).toBe(0);
+    expect(await gate('git push --quiet origin abc123:refs/heads/wf-state', ['--state-only'])).toBe(
+      0,
+    );
+    expect(await gate('git push origin main')).toBe(1);
+    expect(await gate('git push origin main wf-state:refs/heads/wf-state')).toBe(1);
+    expect(await gate('')).toBe(1);
+  });
+});

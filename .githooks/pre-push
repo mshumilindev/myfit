@@ -15,7 +15,11 @@ repo_root=$(git rev-parse --show-toplevel)
 cd "$repo_root"
 
 # E5 (owner 30.11): push з сесії Claude лише у вікні після слова cpd; гейт працює й у хмарі, де хуки Claude не запускаються
+# публікація стану wf (лише refs/heads/wf-state) не є cpd і не гоняє важкий гейт; перевіряємо аргументи батьківського `git push`
+push_cmd=$(tr '\0' ' ' < "/proc/$PPID/cmdline" 2>/dev/null || true)
+export WF_PUSH_CMD="$push_cmd"
 node devflow/bin/wf-pre-push-gate.mjs || exit 1
+if node devflow/bin/wf-pre-push-gate.mjs --state-only; then exit 0; fi
 
 if [ ! -d node_modules ]; then
   echo "[pre-push] node_modules відсутній. Запусти: npm install"
