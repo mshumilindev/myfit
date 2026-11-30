@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 195
+// devflow-widget-rev: 196
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 195
+let widgetRev = 196
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -889,6 +889,13 @@ final class WidgetView: NSView {
             } else {
                 if tint == nil, let kt = kd?.1 { kt.withAlphaComponent(0.18).setFill() } else { ov(0.07).setFill() }
                 path.fill()
+                if bentoMode && kd == nil && tint == nil {
+                    ov(0.22).setStroke()
+                    let bp = NSBezierPath(roundedRect: r.insetBy(dx: 0.5, dy: 0.5), xRadius: h / 2, yRadius: h / 2)
+                    bp.lineWidth = 1
+                    bp.stroke()
+                    fga = 1
+                }
             }
             if let t = eff, !filled { fgc = t; fga = 1 }
             let ty = y + (h - size * 1.22) / 2
@@ -2907,7 +2914,7 @@ final class WidgetView: NSView {
                 let tw = text(p.0, 0, 0, 12, true, 1, false)
                 if i > 0 { px += 12 }
                 if px + tw > pad + avail + 0.5 && px > pad { px = pad; ly += 18 } else if i > 0 && bentoMode { text("\u{00B7}", px - 9, ly, 12, true, 0.6, draw) }
-                px += text(p.0, px, ly, 12, true, 1, draw, c: tcolor(p.1))
+                px += text(p.0, px, ly, 12, !(bentoMode && p.1 == "done"), 1, draw, c: tcolor(p.1))
             }
             if !sameRow { y = ly + 18 + 12 }
         }
