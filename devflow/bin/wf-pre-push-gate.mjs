@@ -14,8 +14,13 @@ const args = String(process.env.WF_PUSH_CMD ?? '')
 const pushIdx = args.indexOf('push');
 const refspecs = pushIdx < 0 ? [] : args.slice(pushIdx + 1).filter((a) => !a.startsWith('-'));
 // `origin <sha>:refs/heads/wf-state`: the first positional is the remote, the rest are refspecs
-const targets = refspecs.slice(1).map((r) => r.split(':').pop());
-const stateOnly = targets.length > 0 && targets.every((t) => t === 'refs/heads/wf-state');
+const targets = refspecs.slice(1).map((r) =>
+  r
+    .split(':')
+    .pop()
+    .replace(/^refs\/heads\//, ''),
+);
+const stateOnly = targets.length > 0 && targets.every((t) => t === 'wf-state');
 if (process.argv.includes('--state-only')) process.exit(stateOnly ? 0 : 1);
 if (stateOnly) process.exit(0);
 if (!process.env.CLAUDECODE && !process.env.CLAUDE_CODE_ENTRYPOINT) process.exit(0);

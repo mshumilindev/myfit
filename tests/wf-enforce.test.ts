@@ -174,3 +174,28 @@ describe('E5 git gate never blocks publishing the wf state branch', () => {
     expect(await gate('')).toBe(1);
   });
 });
+
+describe('E4/E5 shell parsing (verifier fixes)', () => {
+  it('isGatedPush: wf-state pushes and quoted text pass, others are gated', async () => {
+    const { isGatedPush } = await import('../devflow/core/wf-enforce.mjs');
+    expect(isGatedPush('git push origin HEAD:refs/heads/wf-state')).toBe(false);
+    expect(isGatedPush('git commit -m "do not git push yet"')).toBe(false);
+    expect(isGatedPush('git -C . push origin main')).toBe(true);
+    expect(isGatedPush('git push')).toBe(true);
+    expect(isGatedPush('firebase deploy --only hosting')).toBe(true);
+  });
+  it('stateWrite: only real writes to state files', async () => {
+    const { stateWrite } = await import('../devflow/core/wf-enforce.mjs');
+    expect(stateWrite('cp .claude/state/wf.json /tmp/x')).toBe(false);
+    expect(stateWrite('cat .claude/state/wf.json | head')).toBe(false);
+    expect(stateWrite("sed -i 's/a/b/' .claude/state/wf.json")).toBe(true);
+    expect(stateWrite('echo x > .claude/state/wf.json')).toBe(true);
+    expect(stateWrite('node scripts/wf.mjs status')).toBe(false);
+  });
+  it('MultiEdit on wf.json is blocked', async () => {
+    const { toolRule } = await import('../devflow/core/wf-enforce.mjs');
+    expect(
+      toolRule({ tool: 'MultiEdit', input: { file_path: '/x/.claude/state/wf.json' } }),
+    ).toBeTruthy();
+  });
+});

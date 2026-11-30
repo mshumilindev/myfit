@@ -430,11 +430,8 @@ function seedApprovedChain(next, item) {
   if (!(stageBaseOf(guessStage(item)) === 'Design' && !item.optional && !isQaItem(item))) return;
   let dev = next.items.find((i) => i.designOf === item.id);
   if (!dev) {
-    const name =
-      String(item.feature || String(item.text ?? '').replace(/^\s*Design:?\s*/i, ''))
-        .replace(/\s+/g, ' ')
-        .trim()
-        .slice(0, 26) || item.id;
+    // one shared category for every approved design (owner 30.11: a category per design was far too many features)
+    const name = 'Approved designs';
     dev = {
       id: `${item.id}.dev`,
       text: `Build the approved design ${item.id}: ${item.text ?? ''}`.slice(0, 140),
@@ -835,6 +832,10 @@ function reduceCore(state, event) {
           );
       }
       // plain "Development" must not exist (owner 29.11, R.139/R.160): build work always lives under a feature
+      if (event.amends && !event.stage && !event.locked) {
+        const base = next.items.find((i) => i.id === event.amends);
+        if (base?.stage) event = { ...event, stage: base.stage };
+      }
       if (
         !event.locked &&
         guessStage({ id: event.item, text: event.text, stage: event.stage }) === 'Development'
@@ -882,6 +883,7 @@ function reduceCore(state, event) {
         }
         if (
           next.qaPerItem &&
+          !added.amends && // an amendment (owner 30.11: design comments are amendments) is covered by the QA of the item it extends
           (devEligible(added) || designEligible(added)) &&
           !next.items.some((i) => i.qaOf === added.id)
         )
@@ -891,7 +893,6 @@ function reduceCore(state, event) {
     case 'qapolicy': {
       // turn per-item QA on for a running task and backfill it for open items and recently finished ones
       next.qaPerItem = true;
-      for (const d of [...next.items]) if (d.approved) seedApprovedChain(next, d);
       const since = Number(event.since ?? 0);
       for (const d of [...next.items]) {
         if (!(devEligible(d) || designEligible(d)) || next.items.some((i) => i.qaOf === d.id))
