@@ -1217,6 +1217,20 @@ describe('a design closed without owner approval blocks its feature (R.158)', ()
 });
 
 describe('category must match the item text (owner 30.11)', () => {
+  it.each([
+    ['Spike', 'Spike'],
+    ['Risk', 'Risk'],
+    ['Plan', 'Plan'],
+    ['Tests', 'Tests'],
+    ['Legal', 'Legal'],
+  ])('a "%s:" text is refused in a Development feature and accepted in %s', (label, stage) => {
+    expect(categoryMismatch(`${label}: x`, 'Development · Probe')).toEqual({
+      want: stage,
+      have: 'Development · Probe',
+    });
+    expect(categoryMismatch(`${label}: x`, stage)).toBeNull();
+    expect(categoryMismatch(`${label}: x`, 'Later')).toBeNull();
+  });
   it('categoryMismatch: a "Design:" text is only valid in Design; Later is exempt', () => {
     expect(categoryMismatch('Design: widget modes', 'Development · Widget modes')).toEqual({
       want: 'Design',
