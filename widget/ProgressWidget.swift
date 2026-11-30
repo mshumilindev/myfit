@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 202
+// devflow-widget-rev: 203
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 202
+let widgetRev = 203
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -236,9 +236,10 @@ var loadPreview = -1        // QA only: `loadpreview N` shows the loading screen
 var loadFailed = ""         // title of the step that failed; empty when all is well
 var loadFirstDone = false
 let loadSteps: [(String, String)] = [
+    ("Finding Claude", "the Claude app is running"),
+    ("Reading local task state", ".claude/state/wf.json"),
     ("Fetching the wf-state branch", "git fetch origin \u{00B7} other chats"),
-    ("Reading task state", "tasks and progress from the branch"),
-    ("Checking branches and CI", "GitHub \u{00B7} your branches"),
+    ("Checking branches and CI", ""),
     ("Ready", "")
 ]
 func setLoad(_ step: Int, failed: String = "") {
@@ -261,7 +262,7 @@ func loadSnapshot(fast: Bool = false) -> Snapshot {
     var snap = Snapshot()
     var newest = 0.0
     var wdBest = 0.0
-    if names.isEmpty { if !fast { setLoad(0, failed: loadSteps[0].0) } } else if !fast { setLoad(1) }
+    if names.isEmpty { if !fast { setLoad(0, failed: loadSteps[2].0) } } else if !fast { setLoad(1) }
     for n in names {
         let txt = git(["show", "refs/remotes/origin/wf-state:" + String(n)])
         guard let data = txt.data(using: .utf8),
@@ -1968,23 +1969,34 @@ final class WidgetView: NSView {
     /// Start-up milestones with a live spinner; a failed step turns red with what still works (design: LoadTasks, LoadError).
     func renderLoading(_ w: CGFloat, _ y0: CGFloat, _ draw: Bool) -> CGFloat {
         let pad: CGFloat = 20
-        loadLock.lock(); let st = loadPreview >= 0 ? loadPreview : loadStep; let bad = loadPreview >= 0 ? "" : loadFailed; loadLock.unlock()
-        var y = y0
-        caps(bad.isEmpty ? "Starting up" : "Offline", pad, y, 11, 0.1, 0.8, draw, c: bad.isEmpty ? tcolor("doing") : tcolor("blocked"))
-        text("step \(min(st, 3) + 1) of 4", 0, y - 1, 11.5, false, 0.55, draw, right: w - pad)
-        y += 26
+        loadLock.lock(); let st = (loadPreview >= 0 ? loadPreview : loadStep) + 1; let bad = loadPreview >= 0 ? "" : loadFailed; loadLock.unlock()
+        let n = loadSteps.count
+        let cardW = w - 2 * pad
+        let ix = pad + 16
+        let cardH: CGFloat = 14 + 24 + 19 + CGFloat(n) * 38 + (bad.isEmpty ? 6 : 46)
+        if draw {
+            let r = NSRect(x: pad, y: y0, width: cardW, height: cardH)
+            surface(r, 16, 0.12, 0.05)
+            if !bad.isEmpty { tcolor("blocked").setStroke(); let o = NSBezierPath(roundedRect: r.insetBy(dx: 0.75, dy: 0.75), xRadius: 16, yRadius: 16); o.lineWidth = 1.5; o.stroke() }
+        }
+        var y = y0 + 14
+        caps(bad.isEmpty ? "Starting up" : "Offline", ix, y, 11, 0.1, 0.8, draw, c: bad.isEmpty ? tcolor("doing") : tcolor("blocked"))
+        text("step \(min(st, n - 1) + 1) of \(n)", 0, y - 1, 11.5, false, 0.55, draw, right: w - pad - 16)
+        y += 24
+        if draw { flatBar(NSRect(x: ix, y: y, width: cardW - 32, height: 5), CGFloat(min(st, n - 1)) / CGFloat(n - 1), bad.isEmpty ? tcolor("doing") : tcolor("blocked")) }
+        y += 19
         for (i, step) in loadSteps.enumerated() {
             let cy = y + 12
-            let r = NSRect(x: pad, y: cy - 9, width: 18, height: 18)
+            let r = NSRect(x: ix, y: cy - 9, width: 18, height: 18)
             if draw {
                 if i < st {
                     tcolor("done").setFill()
                     NSBezierPath(ovalIn: r).fill()
-                    text("\u{2713}", pad + 4.5, cy - 7, 11, true, 1, true, c: NSColor.white)
+                    text("\u{2713}", ix + 4.5, cy - 7, 11, true, 1, true, c: NSColor.white)
                 } else if i == st && !bad.isEmpty {
                     tcolor("blocked").setFill()
                     NSBezierPath(ovalIn: r).fill()
-                    text("!", pad + 7, cy - 7, 11, true, 1, true, c: NSColor.white)
+                    text("!", ix + 7, cy - 7, 11, true, 1, true, c: NSColor.white)
                 } else if i == st {
                     let ring = NSBezierPath(ovalIn: r.insetBy(dx: 1.5, dy: 1.5))
                     ring.lineWidth = 2.5
@@ -2006,16 +2018,30 @@ final class WidgetView: NSView {
             }
             let reached = i <= st
             let failedHere = i == st && !bad.isEmpty
-            text(step.0, pad + 30, y + 1, 13, reached, reached ? 1 : 0.5, draw, c: failedHere ? tcolor("blocked") : nil)
-            let sub = failedHere ? "git fetch failed: no network, trying again" : (i < st || i == st ? step.1 : "")
-            if !sub.isEmpty { text(sub, pad + 30, y + 17, 11, false, 0.55, draw) }
+            text(step.0, ix + 30, y + 1, 13, reached, reached ? 1 : 0.5, draw, c: failedHere ? tcolor("blocked") : nil)
+            let sub = failedHere ? "git fetch failed: no network" : (i < st || i == st ? step.1 : "")
+            if !sub.isEmpty { text(sub, ix + 30, y + 17, 11, false, 0.55, draw) }
             y += 38
         }
         if !bad.isEmpty {
-            text("Adding to the queue and answering questions still work.", pad, y + 2, 11, false, 0.55, draw)
-            y += 22
+            chip("Retry now", ix, y + 4, tint: tcolor("blocked"), filled: true, h: 32, draw) { controller.refresh() }
+            text("trying again on its own", ix + 110, y + 13, 11, false, 0.55, draw)
         }
-        return y + 8
+        y = y0 + cardH + 12
+        // what still works / while it loads (boards LoadError, LoadTasks)
+        let note = bad.isEmpty ? "Everything already cached is shown as soon as it exists; the list above fills in, nothing blocks." : "Reading the last snapshot, adding to the queue and answering questions: they are sent when the connection is back."
+        let nh = wrapped(note, 0, 0, cardW - 32, 11.5, 0.6, false)
+        if draw { surface(NSRect(x: pad, y: y, width: cardW, height: 14 + 14 + nh + 14), 16, 0.12, 0.05) }
+        caps(bad.isEmpty ? "While it loads" : "What still works", ix, y + 14, 10.5, 0.1, 0.8, draw)
+        _ = wrapped(note, ix, y + 14 + 18, cardW - 32, 11.5, 0.6, draw)
+        y += 14 + 14 + nh + 14 + 12
+        if draw {
+            let fr = NSRect(x: pad, y: y, width: cardW, height: 40)
+            ov(0.07).setFill(); NSBezierPath(roundedRect: fr, xRadius: 12, yRadius: 12).fill()
+            ov(0.14).setStroke(); let fo = NSBezierPath(roundedRect: fr.insetBy(dx: 0.5, dy: 0.5), xRadius: 12, yRadius: 12); fo.lineWidth = 1; fo.stroke()
+        }
+        text("Add to the queue\u{2026} (works offline)", ix, y + 12, 13, false, 0.5, draw)
+        return y + 40 + 8
     }
 
     /// Everything loaded, no active task: say so and say how to start one (design: LoadIdle).
