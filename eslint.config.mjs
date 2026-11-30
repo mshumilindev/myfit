@@ -6,6 +6,8 @@ import tseslint from 'typescript-eslint';
 export default tseslint.config(
   {
     ignores: [
+      '.stryker-tmp/**',
+      'reports/mutation/**',
       '**/dist/',
       'mobile/android/**/build/', // gitignored Gradle output (generated native-bridge.js etc.), not source
       '**/dist-e2e*/',
