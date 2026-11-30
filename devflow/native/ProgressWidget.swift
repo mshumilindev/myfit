@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 190
+// devflow-widget-rev: 191
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 190
+let widgetRev = 191
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -1916,11 +1916,15 @@ final class WidgetView: NSView {
             let dB = bi.filter { $0.status == "doing" }.count
             let bb = b
             var chips: [(String, Bool)] = []
+            var doneGroups = 0
             for g in gs {
                 let its = c.items.filter { gname($0) == g }
                 let gd = its.filter { isDone($0) }.count
-                chips.append((g.replacingOccurrences(of: "Development \u{00B7} ", with: "") + " " + (its.isEmpty ? "\u{2014}" : "\(gd)/\(its.count)"), gd == its.count && !its.isEmpty))
+                if gd == its.count && !its.isEmpty { doneGroups += 1; continue }
+                chips.append((g.replacingOccurrences(of: "Development \u{00B7} ", with: "") + " " + (its.isEmpty ? "\u{2014}" : "\(gd)/\(its.count)"), false))
             }
+            // minimal: only groups with open work get a chip; finished groups collapse into one count
+            if doneGroups > 0 { chips.append(("\(doneGroups) done", true)) }
             blocks.append(BentoBlock(name: blockNames[b], color: blockCols[b], done: bd, total: bi.count, segs: [(CGFloat(bd) / bn, green), (CGFloat(rvB) / bn, rvColor()), (CGFloat(dB) / bn, color("doing"))], shut: collapsedBlocks.contains(b), tap: { if self.collapsedBlocks.contains(bb) { self.collapsedBlocks.remove(bb) } else { self.collapsedBlocks.insert(bb) }; self.onChange() }, chips: chips))
         }
         tiles[progressIdx].blocks = blocks
