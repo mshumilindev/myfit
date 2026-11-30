@@ -52,3 +52,12 @@ export function toolRule({ tool, input = {}, cpdAt = 0, now = Date.now() }) {
   }
   return null;
 }
+
+/** E6: exactly one item is `doing` at a time (progress-reporting.md); --force and --live do not lift it. */
+export function singleDoing(state, event) {
+  if (event?.type !== 'doing') return null;
+  const other = state.items.find((i) => i.status === 'doing' && i.id !== event.item);
+  return other
+    ? `E6 one-doing: ${other.id} is already in progress; finish it (wf done/block/skip) or wf unstart ${other.id} first`
+    : null;
+}

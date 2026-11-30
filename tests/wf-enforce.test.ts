@@ -1,7 +1,13 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- untyped ESM wf modules */
 /** Owner 30.11: owner rules are enforced by scripts (wf-enforce.mjs), each with a rule id. */
 import { describe, expect, it } from 'vitest';
-import { englishOnly, evidenceRule, toolRule, CPD_TTL_MS } from '../devflow/core/wf-enforce.mjs';
+import {
+  englishOnly,
+  evidenceRule,
+  singleDoing,
+  toolRule,
+  CPD_TTL_MS,
+} from '../devflow/core/wf-enforce.mjs';
 
 describe('E1 english-only', () => {
   it('rejects Cyrillic text, reason and note; accepts English', () => {
@@ -64,5 +70,19 @@ describe('E4 state files and E5 cpd window', () => {
       toolRule({ tool: 'Bash', input: { command: 'firebase deploy --only hosting' } }),
     ).toMatch(/E5/);
     expect(toolRule({ tool: 'Bash', input: { command: 'git commit -m x' } })).toBeNull();
+  });
+});
+
+describe('E6 one doing', () => {
+  const st: any = {
+    items: [
+      { id: 'a', status: 'doing' },
+      { id: 'b', status: 'todo' },
+    ],
+  };
+  it('blocks a second doing, allows the same item', () => {
+    expect(singleDoing(st, { type: 'doing', item: 'b' })).toMatch(/E6/);
+    expect(singleDoing(st, { type: 'doing', item: 'a' })).toBeNull();
+    expect(singleDoing(st, { type: 'done', item: 'b' })).toBeNull();
   });
 });

@@ -25,7 +25,7 @@
  * State: .claude/state/wf.json (gitignored); journal: .claude/state/wf-events.jsonl (ids/categories/time only).
  * WF_STATE_DIR overrides the directory (tests). Exit codes: 0 ok, 2 rejected input, 1 unexpected error.
  */
-import { englishOnly, evidenceRule } from '../core/wf-enforce.mjs';
+import { englishOnly, evidenceRule, singleDoing } from '../core/wf-enforce.mjs';
 import {
   appendFileSync,
   closeSync,
@@ -483,6 +483,10 @@ function apply(dir, event, args) {
     }
   }
   // owner 30.11: rules are enforced here, in the script, not by the chat remembering them (wf-enforce.mjs)
+  {
+    const w = singleDoing(state, event);
+    if (w) throw new Error(w);
+  }
   if (!args.flags.force) {
     const why =
       englishOnly(event) ??
