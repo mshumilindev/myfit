@@ -1,6 +1,6 @@
 import Cocoa
 
-// devflow-widget-rev: 173
+// devflow-widget-rev: 174
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
 let widgetRev = 172
 func revOf(_ src: String) -> Int {
@@ -2433,7 +2433,7 @@ final class WidgetView: NSView {
                 }
             }
             y += sq + 14
-            if g == "Later" { y += 14 }  // air below the Later panel
+            if g == "Later" { y += 6 }  // air below the Later panel (same rhythm as between the cards)
             if let s = selected, s.0 == c.task, its.contains(where: { $0.id == s.1 }) { openDetails() }
         }
         closeRail(y)
