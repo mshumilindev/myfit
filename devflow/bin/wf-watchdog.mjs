@@ -27,6 +27,8 @@ const CYCLE_MS = 60_000;
 const RECHECK_EVERY_MS = 180_000;
 const NOTE_STALE_MS = 120_000;
 export const BEAT_PUBLISH_MS = 60_000;
+/** Owner 30.11 (R.212): the send_later chain carries exactly this text, never prose; the answer to it is one short English line or nothing. */
+export const WATCHDOG_MESSAGE = 'wf wake';
 
 /** Open work the watchdog stays for: items still to do or in progress (locked and optional ones do not count). */
 export function openWork(state) {
@@ -64,7 +66,7 @@ export function triage(state, now = Date.now()) {
       const at = Number(JSON.parse(readFileSync(wf, 'utf8')).at) || 0;
       if (now - at > 3 * 60000)
         out.push(
-          `WAKE-CHAIN DEAD ${min(at)} min: create send_later(delay_minutes 1) NOW with the watchdog chain message, then run wf wake`,
+          `WAKE-CHAIN DEAD ${min(at)} min: create send_later(delay_minutes 1) NOW with the message exactly "${WATCHDOG_MESSAGE}", then run wf wake`,
         );
     }
   } catch {

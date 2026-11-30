@@ -145,3 +145,19 @@ describe('wake chain (owner 30.11): a stale stamp is shouted by triage', () => {
     }
   });
 });
+
+describe('watchdog replies are tiny English (owner 30.11, R.212)', () => {
+  it('wf wake answers with one short English line; idle says there is nothing to reply', async () => {
+    const { mkdtempSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const { run } = await import('../devflow/bin/wf.mjs');
+    const { WATCHDOG_MESSAGE } = await import('../devflow/bin/wf-watchdog.mjs');
+    expect(WATCHDOG_MESSAGE).toBe('wf wake');
+    const dir = mkdtempSync(join(tmpdir(), 'wake-msg-'));
+    expect(run(['wake'], { dir }).out).toBe('idle · no reply');
+    run(['start', 'T-9', 't', '--no-branch'], { dir });
+    run(['add', 'D1', '--text', 'first'], { dir });
+    expect(run(['wake'], { dir }).out).toMatch(/^ok \d+% · \d+ open$/);
+  });
+});

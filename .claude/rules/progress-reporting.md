@@ -221,3 +221,9 @@
 4. Хмарна сесія не запускає хуки Claude, тому критичні правила сидять там, де працюють завжди: E4 (печатка `sealHash` у `wf.json`, ламається від ручної правки) і E1/E2/E3/E6 у самому `wf`; E5 у git-хуку `.githooks/pre-push` (`wf-pre-push-gate.mjs`, слово `cpd` шукається в транскрипті сесії; `wf` сам вмикає `core.hooksPath`). Хуки Claude (`wf-enforce-hook`) лишаються другим шаром. Не покриті: `firebase deploy` і `gh api …dispatches` у хмарі (немає точки перехоплення).
 5. E7 owner-first: поки є відкритий запит власника `R.n` у To do, `wf doing` для будь-якого іншого пункту відмовляє; запит виконують, закривають з комітним доказом або `skip`/`block` з причиною. Попередження в triage замало: гейт у `wf`.
 6. Будильник (рестарт контейнера вбиває всі процеси, демон теж): ланцюжок `send_later` 1 хв робить `wf wake` (штамп `wake.json` + оживлення демона). Якщо штамп старший за 3 хв при відкритій роботі, triage і `wf status` кричать `WAKE-CHAIN DEAD`: створити `send_later` негайно. Перевіряється тестом `tests/wf-triage.test.ts`.
+
+## Watchdog replies: tiny English, nothing from the server (owner 30.11, R.212)
+
+1. The `send_later` chain carries exactly `wf wake` (`WATCHDOG_MESSAGE` in `devflow/bin/wf-watchdog.mjs`), never prose.
+2. `wf wake` prints one short English line: `ok NN% · N open` or `idle · no reply`. The reply to a no-op reminder is that line at most, in English, or nothing; no recap, no Ukrainian, no restated plans.
+3. Scripts send nothing to the server when there is nothing to report; only real state changes (progress %, a finished step, a blocker) are worth a message.

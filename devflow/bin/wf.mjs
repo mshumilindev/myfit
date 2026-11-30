@@ -44,7 +44,7 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { uptime as osUptime } from 'node:os';
-import { ensureWatchdog, isAlive, triage } from './wf-watchdog.mjs';
+import { ensureWatchdog, isAlive, openWork, triage } from './wf-watchdog.mjs';
 import {
   labelOf,
   mergeHost,
@@ -60,6 +60,7 @@ import {
 } from '../core/wf-intake.mjs';
 import {
   emptyState,
+  progress as progressOf,
   ID_RE,
   isValidState,
   nextItem,
@@ -533,7 +534,14 @@ export function run(argv, { dir = defaultDir(), now = Date.now() } = {}) {
       /* best effort */
     }
     ensureWatchdog(dir, process.env.CLAUDE_PROJECT_DIR ?? process.cwd());
-    return { code: 0, out: 'wf: wake stamped' };
+    // owner 30.11 (R.212): the reply to a wake must be tiny English, never server text; nothing to report = say nothing
+    const ws = load(join(dir, 'wf.json'));
+    if (!ws || !ws.task) return { code: 0, out: 'idle \u00b7 no reply' };
+    const open = openWork(ws);
+    return {
+      code: 0,
+      out: open > 0 ? `ok ${progressOf(ws).pct}% \u00b7 ${open} open` : 'idle \u00b7 no reply',
+    };
   }
   if (cmd === 'report') {
     const state = load(join(dir, 'wf.json'));
