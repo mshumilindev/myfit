@@ -25,3 +25,33 @@ describe('watchdog start triage', () => {
     expect(triage(mk([{ id: 'x', status: 'blocked' }]), NOW).join()).toMatch(/BLOCKED/);
   });
 });
+
+describe('unattended auto-started items (owner 30.11)', () => {
+  // @ts-expect-error untyped ESM
+  const core = import('../devflow/core/wf-core.mjs');
+  const MIN = 60_000;
+  const mk = (note: string, noteAt: number, extra = {}) => ({
+    task: { id: 'T' },
+    items: [{ id: 'a', status: 'doing', note, noteAt, startedAt: noteAt, ...extra }],
+  });
+  it('flags an auto-started item after 3 min, not before, and not once the chat has its own note', async () => {
+    const { unattendedItems } = await core;
+    const auto = 'starting a (auto-started after the previous step closed)';
+    expect(unattendedItems(mk(auto, 0), 2 * MIN)).toEqual([]);
+    expect(unattendedItems(mk(auto, 0), 4 * MIN)).toEqual([{ id: 'a', minutes: 4 }]);
+    expect(unattendedItems(mk('drawing the bento board', 0), 30 * MIN)).toEqual([]);
+    expect(unattendedItems(mk(auto, 0, { autoNote: true }), 30 * MIN)).toEqual([]);
+  });
+  it('the watcher repeats the nag every 3 minutes until the chat reports', async () => {
+    // @ts-expect-error untyped ESM
+    const { signal } = await import('../devflow/bin/wf-watch.mjs');
+    const st = mk('starting a (auto-started after the previous step closed)', 0);
+    let r = signal(null, 0, { state: st, alive: true });
+    r = signal(r.next, 4 * MIN, { state: st, alive: true });
+    expect(r.line).toMatch(/^UNATTENDED a/);
+    r = signal(r.next, 5 * MIN, { state: st, alive: true });
+    expect(r.line).toBeNull();
+    r = signal(r.next, 7.5 * MIN, { state: st, alive: true });
+    expect(r.line).toMatch(/^UNATTENDED a/);
+  });
+});

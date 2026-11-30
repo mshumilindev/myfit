@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import process from 'node:process';
 import { ensureWatchdog, fingerprint, isAlive, openWork } from './wf-watchdog.mjs';
+import { unattendedItems } from '../core/wf-core.mjs';
 
 const MINUTE = 60_000;
 
@@ -23,9 +24,17 @@ export function signal(prev, now, { state, alive, stallMs = 10 * MINUTE }) {
   const next = { fp, since: prev && prev.fp === fp ? prev.since : now, said: prev?.said ?? {} };
   if (!prev) return { line: null, next };
   let line = null;
+  // an auto-started item the chat has not touched is nagged EVERY 3 minutes until the chat reports (never once and then silent)
+  const un = unattendedItems(state, now);
+  if (un.length > 0 && now - (prev.said.unatAt ?? 0) >= 3 * MINUTE) {
+    line = `UNATTENDED ${un.map((u) => u.id).join(', ')}: wf auto-started it ${un[0].minutes} min ago and the chat has not begun; do the work now and report wf note --pct`;
+    next.said = { ...prev.said, unatAt: now };
+    return { line, next };
+  }
+  if (un.length > 0) next.said = { ...next.said, unatAt: prev.said.unatAt };
   if (prev.fp !== fp) {
     line = `CHANGED: ${open} open, ${doing ? 'something doing' : 'nothing doing'}`;
-    next.said = {};
+    next.said = { unatAt: next.said.unatAt };
   } else if (open > 0 && !alive && !next.said.dead) {
     line = 'WATCHDOG-DEAD: open work but the daemon heartbeat is gone';
     next.said = { ...next.said, dead: true };

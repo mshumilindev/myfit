@@ -18,7 +18,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import process from 'node:process';
 import { createHash } from 'node:crypto';
-import { isLockedNow, staleItems } from '../core/wf-core.mjs';
+import { isLockedNow, staleItems, unattendedItems } from '../core/wf-core.mjs';
 import { LOCAL_PROOF } from '../core/wf-gates.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -59,6 +59,10 @@ export function triage(state, now = Date.now()) {
     else if (i.pct === undefined || i.pct === null)
       out.push(`NO PROGRESS ${i.id}: report wf note --pct`);
   }
+  for (const u of unattendedItems(state, now))
+    out.push(
+      `UNATTENDED ${u.id}: auto-started ${u.minutes} min ago, the chat has not begun the work`,
+    );
   const stale = staleItems(state);
   const local = stale.filter((i) => LOCAL_PROOF.has(i.id));
   if (local.length)
@@ -108,7 +112,7 @@ export function autoNoteText(state, journalLines, now) {
   const hhmm = new Date(last.ts).toISOString().slice(11, 16);
   const base = String(it.note ?? '')
     .replace(
-      /^(?:STALE \d+m no chat update \u00b7 )?auto: last wf activity .*? UTC(?: \u00b7 |$)/,
+      /^(?:(?:STALE \d+m no chat update|UNATTENDED, chat has not started) \u00b7 )?auto: last wf activity .*? UTC(?: \u00b7 |$)/,
       '',
     )
     .replace(/ \u00b7 auto: last wf activity .*? UTC$/, '')
@@ -116,7 +120,12 @@ export function autoNoteText(state, journalLines, now) {
   // a card whose chat has not reported for STALE_CARD_MIN says so itself, so a hanging card is never mistaken for live work
   // 5-minute steps: the mark changes rarely, so a stalled card never makes a publish every minute
   const idleMin = Math.floor((now - (it.noteAt ?? it.startedAt ?? last.ts)) / 300000) * 5;
-  const stale = idleMin >= STALE_CARD_MIN ? `STALE ${idleMin}m no chat update \u00b7 ` : '';
+  const unat = unattendedItems(state, now).some((u) => u.id === it.id);
+  const stale = unat
+    ? 'UNATTENDED, chat has not started \u00b7 '
+    : idleMin >= STALE_CARD_MIN
+      ? `STALE ${idleMin}m no chat update \u00b7 `
+      : '';
   const live = `${stale}auto: last wf activity ${last.type}${last.item ? ' ' + last.item : ''} at ${hhmm} UTC`;
   // the live part goes first: the card cuts the line at its end, and the freshest fact must be what the owner sees
   const text = base ? `${live} \u00b7 ${base}` : live;

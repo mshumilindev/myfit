@@ -279,6 +279,25 @@ const DOWNSTREAM_BASES = new Set([
  * Downstream items (tests, CI, deploys) finished before a later non-downstream item was added no longer cover the whole
  * task: they must be proven again. Uses `item.doneAt` and `state.lastAdd`, both kept by the reducer.
  */
+/** Minutes after which an auto-started item nobody has touched counts as unattended (owner 30.11). */
+export const UNATTENDED_MIN = 3;
+
+/**
+ * Items that wf started by itself (auto-start) and that the chat has not touched since: the card says "in progress"
+ * but nobody works on it. The auto-start note is the marker; the chat's first own `wf note` replaces it.
+ */
+export function unattendedItems(state, now = Date.now()) {
+  return (state?.items ?? [])
+    .filter(
+      (i) =>
+        i.status === 'doing' &&
+        !i.autoNote &&
+        /auto-started/.test(String(i.note ?? '')) &&
+        now - (i.noteAt ?? i.startedAt ?? now) >= UNATTENDED_MIN * 60000,
+    )
+    .map((i) => ({ id: i.id, minutes: Math.round((now - (i.noteAt ?? i.startedAt)) / 60000) }));
+}
+
 export function staleItems(state) {
   const last = state.lastAdd ?? 0;
   return state.items.filter(
@@ -1504,6 +1523,10 @@ export function renderStatus(state) {
         (i) =>
           `! ${i.id}: прогрес кроку не звітовано, смужка в віджеті порожня: wf note ${i.id} "<що робиться>" --pct <0-100>`,
       ),
+    ...unattendedItems(state).map(
+      (u) =>
+        `! ${u.id}: UNATTENDED ${u.minutes} min: wf started it, the chat has not begun; start the real work now and report it (wf note ${u.id} "<what you do>" --pct N)`,
+    ),
     ...state.items
       .filter((i) => i.status === 'done' && i.reverify === true)
       .map(
