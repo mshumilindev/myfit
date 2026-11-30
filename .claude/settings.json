@@ -57,6 +57,16 @@
             "timeout": 5
           }
         ]
+      },
+      {
+        "matcher": "Edit|Write|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/devflow/bin/wf-enforce-hook.mjs\"",
+            "timeout": 5
+          }
+        ]
       }
     ],
     "PostToolUse": [
@@ -166,6 +176,15 @@
             "type": "command",
             "command": "node \"$CLAUDE_PROJECT_DIR/scripts/wf-context-hook.mjs\"",
             "timeout": 10
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/devflow/bin/wf-cpd-marker-hook.mjs\"",
+            "timeout": 5
           }
         ]
       }

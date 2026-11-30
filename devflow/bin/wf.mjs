@@ -25,6 +25,7 @@
  * State: .claude/state/wf.json (gitignored); journal: .claude/state/wf-events.jsonl (ids/categories/time only).
  * WF_STATE_DIR overrides the directory (tests). Exit codes: 0 ok, 2 rejected input, 1 unexpected error.
  */
+import { englishOnly, evidenceRule } from '../core/wf-enforce.mjs';
 import {
   appendFileSync,
   closeSync,
@@ -480,6 +481,16 @@ function apply(dir, event, args) {
         `${it.id} is a design item without a canvas link: publish the canvas and run wf canvas ${it.id} <link> first (owner rule 29.11)`,
       );
     }
+  }
+  // owner 30.11: rules are enforced here, in the script, not by the chat remembering them (wf-enforce.mjs)
+  if (!args.flags.force) {
+    const why =
+      englishOnly(event) ??
+      evidenceRule(
+        state.items.find((i) => i.id === event.item),
+        event,
+      );
+    if (why) throw new Error(why);
   }
   const next = reduce(state, event);
   const tmp = `${stateFile}.${process.pid}.tmp`;
