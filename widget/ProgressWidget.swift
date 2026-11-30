@@ -1,15 +1,15 @@
 import Cocoa
 
-// devflow-widget-rev: 214
+// devflow-widget-rev: 215
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 214
+let widgetRev = 215
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
 }
 
 struct Item { let id: String; let text: String; let status: String; let why: String; let evidence: String; let stage: String; let stale: Bool; var about = ""; var from = ""; var cid = ""; var na = false; var locked = false; var rechecking = false; var canvas = ""; var amends = ""; var lane = ""; var rerun = ""; var reverify = false; var approval = false; var paused = false; var pausedReason = "" }
-struct Card { let task: String; let pct: Int; let done: Int; let total: Int; let eta: String; let now: String; let items: [Item]; let at: Double; let source: String; let branch: String; var title = ""; var blurb = ""; var nextKind = ""; var nextLabel = ""; var nextPrompt = ""; var nextNote = ""; var nextStage = ""; var doingList: [(String, String, String)] = []; var questions: [Question] = []; var chat = ""; var doingPct: [Int] = []; var runDone = 0; var runTotal = 0; var runUp = "" }
+struct Card { let task: String; let pct: Int; let done: Int; let total: Int; let eta: String; let now: String; let items: [Item]; let at: Double; let source: String; let branch: String; var title = ""; var blurb = ""; var nextKind = ""; var nextLabel = ""; var nextPrompt = ""; var nextNote = ""; var nextStage = ""; var doingList: [(String, String, String)] = []; var questions: [Question] = []; var chat = ""; var doingPct: [Int] = []; var runDone = 0; var runTotal = 0; var runUp = ""; var nextPromptAll = ""; var nextLabelAll = "" }
 struct Question { let id: String; let text: String; let status: String; var options: [String] = []; var answer = ""; var item = ""; var askedAt = 0.0 }
 func parseQuestions(_ v: Any?) -> [Question] {
     ((v as? [[String: Any]]) ?? []).map { Question(id: str($0["id"]), text: str($0["text"]), status: str($0["status"]), options: ((($0["options"]) as? [String]) ?? []), answer: str($0["answer"]), item: str($0["item"]), askedAt: (($0["askedAt"] as? NSNumber)?.doubleValue ?? 0)) }
@@ -276,7 +276,7 @@ func loadSnapshot(fast: Bool = false) -> Snapshot {
             }
             snap.cards.append(Card(task: str(t["task"]), pct: num(t["pct"]), done: num(t["done"]), total: num(t["total"]),
                                    eta: str(t["eta"]), now: str(t["now"]), items: items, at: at, source: src, branch: str(t["branch"]), title: str(t["title"]), blurb: str(t["summary"]),
-                                   nextKind: str((t["next"] as? [String: Any])?["kind"]), nextLabel: str((t["next"] as? [String: Any])?["label"]), nextPrompt: str((t["next"] as? [String: Any])?["prompt"]), nextNote: str((t["next"] as? [String: Any])?["note"]), nextStage: str((t["next"] as? [String: Any])?["stage"]), doingList: ((t["doingCards"] as? [[String: Any]]) ?? []).map { (str($0["label"]), str($0["note"]), str($0["stage"])) }, questions: parseQuestions(t["questions"]), chat: str(t["chat"]), doingPct: ((t["doingCards"] as? [[String: Any]]) ?? []).map { ($0["pct"] as? NSNumber)?.intValue ?? -1 }, runDone: ((t["run"] as? [String: Any])?["done"] as? NSNumber)?.intValue ?? 0, runTotal: ((t["run"] as? [String: Any])?["total"] as? NSNumber)?.intValue ?? 0, runUp: str((t["run"] as? [String: Any])?["up"])))
+                                   nextKind: str((t["next"] as? [String: Any])?["kind"]), nextLabel: str((t["next"] as? [String: Any])?["label"]), nextPrompt: str((t["next"] as? [String: Any])?["prompt"]), nextNote: str((t["next"] as? [String: Any])?["note"]), nextStage: str((t["next"] as? [String: Any])?["stage"]), doingList: ((t["doingCards"] as? [[String: Any]]) ?? []).map { (str($0["label"]), str($0["note"]), str($0["stage"])) }, questions: parseQuestions(t["questions"]), chat: str(t["chat"]), doingPct: ((t["doingCards"] as? [[String: Any]]) ?? []).map { ($0["pct"] as? NSNumber)?.intValue ?? -1 }, runDone: ((t["run"] as? [String: Any])?["done"] as? NSNumber)?.intValue ?? 0, runTotal: ((t["run"] as? [String: Any])?["total"] as? NSNumber)?.intValue ?? 0, runUp: str((t["run"] as? [String: Any])?["up"]), nextPromptAll: str((t["next"] as? [String: Any])?["promptAll"]), nextLabelAll: str((t["next"] as? [String: Any])?["labelAll"])))
         }
         for b in (o["branches"] as? [[String: Any]]) ?? [] {
             let br = Branch(name: str(b["name"]), kind: str(b["kind"]), ahead: num(b["ahead"]), subject: str(b["subject"]), date: str(b["date"]), blurb: str(b["summary"]))
@@ -1893,6 +1893,15 @@ final class WidgetView: NSView {
             let h = halfHeight(ht, iw0)
             if draw { drawHalf(ht, NSRect(x: pad, y: y, width: fullW, height: h)) }
             y += h + gap
+            // owner 01.12: at the Quality gate a second tile hands over every open gate step in one prompt
+            if !c.nextPromptAll.isEmpty {
+                let akey = "gates:" + c.task
+                let allPrompt = c.nextPromptAll
+                let at = HalfTile(cap: "Quality gate \u{00B7} all at once", color: kc, title: c.nextLabelAll, chip: copied == akey ? sentMark() : "Copy prompt (all)", chipAction: { self.sendToClaude(allPrompt, akey) })
+                let ah = halfHeight(at, iw0)
+                if draw { drawHalf(at, NSRect(x: pad, y: y, width: fullW, height: ah)) }
+                y += ah + gap
+            }
         }
 
         // open questions: one full-width tile (the whole question wraps), Answer + Copy question (answer in the chat)
