@@ -21,6 +21,7 @@ export default defineConfig({
       'tests/wf-qa-per-item.test.ts',
       'tests/wf-questions.test.ts',
       'tests/wf-queue.test.ts',
+      'tests/wf-reducer-cases.test.ts',
       'tests/wf-seed.test.ts',
       'tests/wf-shipped-request.test.ts',
       'tests/wf-snapshot.test.ts',
