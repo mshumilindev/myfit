@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 188
+// devflow-widget-rev: 189
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 188
+let widgetRev = 189
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -1686,6 +1686,12 @@ final class WidgetView: NSView {
         var chipLabel = ""
         var chipAction: (() -> Void)? = nil
         var tap: (() -> Void)? = nil
+        /// group tiles are neutral cards (like the Full group rows); only the bar and the number carry status colour
+        var neutral = false
+        var bigColor: NSColor? = nil
+        /// segmented bar like the Full category bar: done green, re-verifying teal, in progress blue (fractions of the whole)
+        var segs: [(CGFloat, NSColor)] = []
+        var shut: Bool? = nil
     }
 
     func bentoHeight(_ t: BentoTile) -> CGFloat {
@@ -1693,25 +1699,36 @@ final class WidgetView: NSView {
         if !t.big.isEmpty { h += t.bigSize + 8 }
         if !t.title.isEmpty { h += 20 }
         if !t.note.isEmpty { h += 17 }
-        if t.frac != nil { h += 14 }
+        if t.frac != nil || !t.segs.isEmpty { h += 14 }
         if !t.chipLabel.isEmpty { h += 40 }
         return h + 10
     }
 
     func drawBentoTile(_ t: BentoTile, _ r: NSRect) {
-        t.color.withAlphaComponent(darkTheme ? 0.16 : 0.12).setFill()
+        (t.neutral ? ov(0.06) : t.color.withAlphaComponent(darkTheme ? 0.16 : 0.12)).setFill()
         NSBezierPath(roundedRect: r, xRadius: 14, yRadius: 14).fill()
-        t.color.withAlphaComponent(0.5).setStroke()
+        (t.neutral ? ov(0.18) : t.color.withAlphaComponent(0.5)).setStroke()
         let ip = NSBezierPath(roundedRect: r.insetBy(dx: 0.5, dy: 0.5), xRadius: 14, yRadius: 14)
         ip.lineWidth = 1
         ip.stroke()
         let ix = r.minX + 12
         let iw = r.width - 24
         var y = r.minY + 12
-        caps(t.cap.uppercased(), ix, y, 10.5, 0.1, 1, true, c: t.color)
+        let capText = t.cap.uppercased()
+        let capFit = fit(capText, 10.5, true, iw - (t.shut == nil ? 0 : 18))
+        if capFit != capText { cutTips.append((NSRect(x: ix, y: y, width: iw, height: 14), t.cap)) }
+        caps(capFit, ix, y, 10.5, 0.1, t.neutral ? 0.75 : 1, true, c: t.neutral ? nil : t.color)
+        if let shut = t.shut {
+            let hx = r.maxX - 16, hy = y + 6
+            let chv = NSBezierPath()
+            chv.lineWidth = 1.5; chv.lineCapStyle = .round; chv.lineJoinStyle = .round
+            if shut { chv.move(to: NSPoint(x: hx - 2, y: hy - 4)); chv.line(to: NSPoint(x: hx + 2, y: hy)); chv.line(to: NSPoint(x: hx - 2, y: hy + 4)) } else { chv.move(to: NSPoint(x: hx - 4, y: hy - 2)); chv.line(to: NSPoint(x: hx, y: hy + 2)); chv.line(to: NSPoint(x: hx + 4, y: hy - 2)) }
+            ov(0.55).setStroke()
+            chv.stroke()
+        }
         y += 14
         if !t.big.isEmpty {
-            text(t.big, ix, y + 2, t.bigSize, true, 1, true)
+            text(t.big, ix, y + 2, t.bigSize, true, 1, true, c: t.bigColor)
             y += t.bigSize + 8
         }
         if !t.title.isEmpty {
@@ -1726,13 +1743,17 @@ final class WidgetView: NSView {
             text(f, ix, y, 11.5, false, 0.65, true)
             y += 17
         }
-        if let fr = t.frac {
+        if t.frac != nil || !t.segs.isEmpty {
             let track = NSRect(x: ix, y: y + 4, width: iw, height: 4)
-            ov(0.14).setFill()
+            ov(darkTheme ? 0.12 : 0.14).setFill()
             NSBezierPath(roundedRect: track, xRadius: 2, yRadius: 2).fill()
-            if fr > 0 {
-                t.color.setFill()
-                NSBezierPath(roundedRect: NSRect(x: track.minX, y: track.minY, width: max(4, track.width * min(1, fr)), height: 4), xRadius: 2, yRadius: 2).fill()
+            var sx = track.minX
+            let parts: [(CGFloat, NSColor)] = t.segs.isEmpty ? [(t.frac ?? 0, t.color)] : t.segs
+            for sg in parts where sg.0 > 0 {
+                let sw = track.width * min(1, sg.0)
+                sg.1.setFill()
+                NSBezierPath(roundedRect: NSRect(x: sx, y: track.minY, width: max(4, sw), height: 4), xRadius: 2, yRadius: 2).fill()
+                sx += sw
             }
             y += 14
         }
@@ -1796,29 +1817,43 @@ final class WidgetView: NSView {
         if !rv.isEmpty { tiles.append(BentoTile(span: 1, cap: "Re-verifying", color: rvColor(), big: "\(rv.count)", note: rv.prefix(3).map { $0.id }.joined(separator: " \u{00B7} "))) }
         let qn = queueCount(c)
         if qn > 0 { tiles.append(BentoTile(span: 1, cap: "Queue", color: color("todo"), big: "\(qn)", note: "tap to add", tap: { self.setMode(false); self.openComposer() })) }
+        // Later never shows progress (owner 30.11): only how many items wait there; violet like the Full panel
         let later = c.items.filter { $0.stage == "Later" }
-        if !later.isEmpty { tiles.append(BentoTile(span: 1, cap: "Later", color: color("skipped"), big: "\(later.filter { isDone($0) }.count)/\(later.count)", note: "tap to open in Full", tap: { self.setMode(false) })) }
-        // categories: one tile per block, then one per group seen in Full
+        if !later.isEmpty { tiles.append(BentoTile(span: 2, cap: "Later", color: accent(), big: "\(later.count)", note: "waiting, unlocks after everything else", tap: { self.setMode(false) })) }
+        // categories: the SAME groups, order, counts and collapse state as the Full blocks (one source of truth: same rules)
         let order = ["Spike", "Design", "Risk", "Plan", "Development", "Design QA", "Development QA", "Tests", "Quality gate", "CI", "Deploy test", "Deploy prod", "Legal"]
-        var groups: [String] = []
-        for it in c.items { let g = it.stage.isEmpty ? "Development" : it.stage; if g != "Later" && !groups.contains(g) { groups.append(g) } }
-        func rank(_ g: String) -> Int { order.firstIndex(of: g) ?? (blockOf(g) == 1 ? 4 : 99) }
-        let seen = groups
-        groups.sort { a, b in
-            let ra = rank(a), rb = rank(b)
-            if ra != rb { return ra < rb }
-            return (seen.firstIndex(of: a) ?? 0) < (seen.firstIndex(of: b) ?? 0)
-        }
+        let always: Set<String> = ["Spike", "Design", "Risk", "Plan", "Design QA", "Development QA", "Tests", "Quality gate", "CI", "Deploy test", "Deploy prod"]
+        func gname(_ it: Item) -> String { it.stage.isEmpty ? "Development" : it.stage }
+        var groups = order.filter { g in always.contains(g) || c.items.contains { gname($0) == g } }
+        var feats: [String] = []
+        for it in c.items { let g = gname(it); if g.hasPrefix("Development") && !feats.contains(g) && g != "Development" && g != "Development QA" { feats.append(g) } }
+        if let at = groups.firstIndex(of: "Development") { groups.insert(contentsOf: feats, at: at + 1) } else if let at = groups.firstIndex(of: "Design QA") { groups.insert(contentsOf: feats, at: at) }
+        for it in c.items { let g = gname(it); if !groups.contains(g) { groups.append(g) } }
+        groups.removeAll { $0 == "Later" }
+        groups = groups.enumerated().sorted { (blockOf($0.element), $0.offset) < (blockOf($1.element), $1.offset) }.map { $0.element }
+        let green = color("done")
         for b in 0..<5 {
             let gs = groups.filter { blockOf($0) == b }
             if gs.isEmpty { continue }
-            let bi = c.items.filter { $0.stage != "Later" && blockOf($0.stage.isEmpty ? "Development" : $0.stage) == b }
+            let bi = c.items.filter { $0.stage != "Later" && blockOf(gname($0)) == b }
             let bd = bi.filter { isDone($0) }.count
-            tiles.append(BentoTile(span: 2, cap: blockNames[b], color: blockCols[b], big: "\(bi.isEmpty ? 0 : bd * 100 / bi.count)%", bigSize: 22, note: "\(bd) of \(bi.count)", frac: bi.isEmpty ? 0 : CGFloat(bd) / CGFloat(bi.count), tap: { self.setMode(false) }))
+            let bpct = bi.isEmpty ? 0 : bd * 100 / bi.count
+            let shut = collapsedBlocks.contains(b)
+            let bb = b
+            tiles.append(BentoTile(span: 2, cap: blockNames[b], color: blockCols[b], big: "\(bpct)%", bigSize: 22, note: "\(bd) of \(bi.count)", frac: bi.isEmpty ? 0 : CGFloat(bd) / CGFloat(bi.count), tap: { if self.collapsedBlocks.contains(bb) { self.collapsedBlocks.remove(bb) } else { self.collapsedBlocks.insert(bb) }; self.onChange() }, shut: shut))
+            if shut { continue }
             for g in gs {
-                let its = c.items.filter { ($0.stage.isEmpty ? "Development" : $0.stage) == g }
+                let its = c.items.filter { gname($0) == g }
                 let gd = its.filter { isDone($0) }.count
-                tiles.append(BentoTile(span: 1, cap: g.replacingOccurrences(of: "Development \u{00B7} ", with: ""), color: blockCols[b], big: "\(gd)/\(its.count)", frac: its.isEmpty ? 0 : CGFloat(gd) / CGFloat(its.count), tap: { self.setMode(false) }))
+                let full = gd == its.count && !its.isEmpty
+                let n = CGFloat(max(1, its.count))
+                let rvN = its.filter { $0.reverify }.count
+                let dN = its.filter { $0.status == "doing" }.count
+                var tile = BentoTile(span: 1, cap: g.replacingOccurrences(of: "Development \u{00B7} ", with: ""), color: blockCols[b], big: its.isEmpty ? "\u{2014}" : "\(gd)/\(its.count)", neutral: true)
+                tile.bigColor = full ? tcolor("done") : nil
+                if its.isEmpty { tile.note = "not planned yet" }
+                else { tile.segs = [(CGFloat(gd) / n, green), (CGFloat(rvN) / n, rvColor()), (CGFloat(dN) / n, color("doing"))] }
+                tiles.append(tile)
             }
         }
         // lay out: span-2 tiles take a row, span-1 tiles pair up; a row is as tall as its tallest tile
