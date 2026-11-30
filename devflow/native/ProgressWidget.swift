@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 212
+// devflow-widget-rev: 213
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 212
+let widgetRev = 213
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -1831,7 +1831,7 @@ final class WidgetView: NSView {
             flatBar(NSRect(x: ix0, y: top + 44, width: iw0, height: 6), CGFloat(c.pct) / 100, barCol)
             let ty = top + 60
             text(c.task, ix0, ty, 14, true, 1, true)
-            let wdOpen = c.items.contains { ($0.status == "todo" && !$0.locked) || $0.status == "doing" }
+            let wdOpen = c.items.contains { ($0.status == "todo" && !$0.locked) || $0.status == "doing" || $0.status == "blocked" }
             if snap.wdTs > 0 && wdOpen {
                 let wdAge = max(0, (Date().timeIntervalSince1970 * 1000 - snap.wdTs) / 60000)
                 let down = wdAge > 2
@@ -2115,7 +2115,7 @@ final class WidgetView: NSView {
             var ty = top + 80
             text(c.task, ix, ty, 14, true, 1, true)
             // watchdog status always on top of the main card: heartbeat age, or down after 2 min of silence (open work only)
-            let wdOpen = c.items.contains { ($0.status == "todo" && !$0.locked) || $0.status == "doing" }
+            let wdOpen = c.items.contains { ($0.status == "todo" && !$0.locked) || $0.status == "doing" || $0.status == "blocked" }
             if snap.wdTs > 0 && wdOpen {
                 let wdAge = max(0, (Date().timeIntervalSince1970 * 1000 - snap.wdTs) / 60000)
                 let down = wdAge > 2
