@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 203
+// devflow-widget-rev: 204
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 203
+let widgetRev = 204
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -1969,7 +1969,7 @@ final class WidgetView: NSView {
     /// Start-up milestones with a live spinner; a failed step turns red with what still works (design: LoadTasks, LoadError).
     func renderLoading(_ w: CGFloat, _ y0: CGFloat, _ draw: Bool) -> CGFloat {
         let pad: CGFloat = 20
-        loadLock.lock(); let st = (loadPreview >= 0 ? loadPreview : loadStep) + 1; let bad = loadPreview >= 0 ? "" : loadFailed; loadLock.unlock()
+        loadLock.lock(); let st = [2, 3, 3, 4][max(0, min(3, loadPreview >= 0 ? loadPreview : loadStep))]; let bad = loadPreview >= 0 ? "" : loadFailed; loadLock.unlock()
         let n = loadSteps.count
         let cardW = w - 2 * pad
         let ix = pad + 16
