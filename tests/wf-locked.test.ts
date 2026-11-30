@@ -9,6 +9,7 @@ import {
   progress,
   isLockedNow,
   approvalPending,
+  developmentOpen,
 } from '../devflow/core/wf-core.mjs';
 import { budOf, budLabelOf } from '../devflow/core/wf-intake.mjs';
 import { decideStop as realDecideStop } from '../devflow/core/wf-stop.mjs';
@@ -292,5 +293,18 @@ describe('na drops the untouched live QA of the item that is not needed (owner 3
     );
     expect(state.items.map((i: { id: string }) => i.id)).toEqual(['P.1']);
     expect(state.items[0].status).toBe('skipped');
+  });
+});
+
+describe('an item blocked on the owner cpd does not hold back a new design (owner 30.11)', () => {
+  it('developmentOpen ignores blocked-for-cpd but still counts other blocked items', () => {
+    const base = { kind: 'step', stage: 'Development', text: 't' };
+    const state = {
+      items: [
+        { ...base, id: 'E1', status: 'blocked', needs: 'cpd' },
+        { ...base, id: 'E2', status: 'blocked', needs: 'access' },
+      ],
+    };
+    expect(developmentOpen(state as never).map((i: { id: string }) => i.id)).toEqual(['E2']);
   });
 });

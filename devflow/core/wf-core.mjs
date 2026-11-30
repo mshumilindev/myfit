@@ -431,6 +431,8 @@ export const developmentOpen = (state) =>
     (i) =>
       // a blocked one counts too (owner 29.11): probe and re-shoot it first; only if truly impossible, pause, never start a design
       (i.status === 'todo' || i.status === 'doing' || i.status === 'blocked') &&
+      // waiting for the owner's cpd is not open work for the chat: nothing can be done on it before the push (owner 30.11)
+      !(i.status === 'blocked' && i.needs === 'cpd') &&
       !i.optional &&
       !isLockedNow(state.items, i) &&
       !waitingDesignQa(state.items, i) &&
