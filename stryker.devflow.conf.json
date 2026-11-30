@@ -29,8 +29,6 @@
     "client",
     "functions",
     "desktop",
-    "brand",
-    "public",
     "**/dist",
     ".git"
   ]
