@@ -10,6 +10,16 @@ jobs:
   stryker:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # wf-core.mjs has ~3300 mutants: one runner cannot finish them in 45 min, so it is cut by line ranges
+        mutate:
+          - devflow/core/wf-core.mjs:1-450
+          - devflow/core/wf-core.mjs:451-900
+          - devflow/core/wf-core.mjs:901-1350
+          - devflow/core/wf-core.mjs:1351-1800
+          - devflow/core/wf-stop.mjs
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -17,4 +27,4 @@ jobs:
           node-version: 22
       - run: npm ci
       - run: npm i --no-save --no-audit --no-fund @stryker-mutator/core@9 @stryker-mutator/vitest-runner@9
-      - run: npx stryker run stryker.devflow.conf.json
+      - run: npx stryker run stryker.devflow.conf.json --mutate ${{ matrix.mutate }}

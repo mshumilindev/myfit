@@ -1,13 +1,21 @@
 {
   "$schema": "https://raw.githubusercontent.com/stryker-mutator/stryker/master/packages/core/schema/stryker-schema.json",
   "testRunner": "vitest",
-  "plugins": ["@stryker-mutator/vitest-runner"],
+  "plugins": [
+    "@stryker-mutator/vitest-runner"
+  ],
   "vitest": {
     "configFile": "vitest.stryker.config.ts"
   },
-  "mutate": ["devflow/core/wf-core.mjs", "devflow/core/wf-stop.mjs"],
+  "mutate": [
+    "devflow/core/wf-core.mjs",
+    "devflow/core/wf-stop.mjs"
+  ],
   "coverageAnalysis": "perTest",
-  "reporters": ["clear-text", "json"],
+  "reporters": [
+    "clear-text",
+    "json"
+  ],
   "thresholds": {
     "high": 80,
     "low": 70,
@@ -15,5 +23,15 @@
   },
   "tempDirName": ".stryker-tmp",
   "ignoreStatic": true,
-  "concurrency": 4
+  "concurrency": 4,
+  "ignorePatterns": [
+    "docs",
+    "client",
+    "functions",
+    "desktop",
+    "brand",
+    "public",
+    "**/dist",
+    ".git"
+  ]
 }
