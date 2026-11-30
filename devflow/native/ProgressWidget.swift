@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 208
+// devflow-widget-rev: 209
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 208
+let widgetRev = 209
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -1916,7 +1916,7 @@ final class WidgetView: NSView {
             halves.append(HalfTile(cap: "Needs your approval \u{00B7} \(apItems.count)", color: color("approval"), title: a.id + " " + a.text, note: apItems.count > 1 ? "+\(apItems.count - 1) more waiting" : "All work waits until you approve.", chip: copied == aid ? sentMark() : "Copy approval prompt", chipAction: { self.sendToClaude(ap, aid) }))
         }
         halves.append(HalfTile(cap: "Queue" + runHead.replacingOccurrences(of: " \u{00B7} ", with: " \u{00B7} run "), color: nil, title: "+ Add to the queue\u{2026}", note: "Development \u{00B7} Queue", tap: { self.setMode(false); self.openComposer() }))
-        let laterN = c.items.filter { $0.stage == "Later" }.count
+        let laterN = c.items.filter { $0.stage == "Later" && $0.locked }.count
         if laterN > 0 { halves.append(HalfTile(cap: "Later", color: nil, title: "\(laterN)", note: "locked until all else is 100%", tap: { self.setMode(false) })) }
         let tw = (fullW - gap) / 2
         var hi = 0
@@ -2667,7 +2667,7 @@ final class WidgetView: NSView {
             if draw && fit(g, 11, true, w - 2 * pad - 60 - ind) != g { cutTips.append((NSRect(x: pad + ind, y: y - 2, width: w - 2 * pad - 60 - ind, height: 18), g)) }
             caps(fit(g, 11, true, w - 2 * pad - 60 - ind), pad + ind, y, 11, 0.08, darkTheme ? 0.62 : 0.62, draw)
             // Later never shows progress (owner 30.11): only how many items wait there, and it unlocks after 100% of everything else
-            if g == "Later" { text("\(its.count)", 0, y, 11.5, true, 0.55, draw, right: w - pad - rIn) }
+            if g == "Later" { text("\(its.filter { $0.locked }.count)", 0, y, 11.5, true, 0.55, draw, right: w - pad - rIn) }
             else { text("\(gd)/\(its.count)", 0, y, 11.5, true, full ? 1 : 0.55, draw, right: w - pad - rIn, c: full ? tcolor("done") : nil) }
             y += 20
             if its.isEmpty { text("not planned yet", pad + ind, y - 2, 10, false, 0.4, draw); y += sq + 14; continue }
