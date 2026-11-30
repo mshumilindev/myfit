@@ -75,7 +75,7 @@ export function ownerFirst(state, event) {
 const stripQuoted = (c) => c.replace(/"(?:[^"\\]|\\.)*"|'[^']*'/g, '""');
 const GIT_PUSH = /(^|[^\w-])git(\s+-[cC]\s+\S+|\s+--[\w-]+(=\S+)?)*\s+push\b/;
 const OTHER_PUSH =
-  /(\bfirebase(-tools)?\s+deploy\b|\bgh\s+workflow\s+run\b|\bgh\s+release\b|\bgh\s+api\b[^|;&]*(dispatches|git\/refs|releases|-X\s*(POST|PUT|PATCH|DELETE))|\bgit\s+tag\b)/;
+  /(\bfirebase(-tools)?\s+(hosting:channel:)?deploy\b|\bnpm\s+run\s+deploy\b|\bgh\s+workflow\s+run\b|\bgh\s+release\b|\bgh\s+api\b[^|;&]*(dispatches|git\/refs|releases|-X\s*(POST|PUT|PATCH|DELETE))|\bgit\s+tag\b)/;
 const WRAPPER = /\b(sh|bash|zsh|dash|eval|xargs|env|python3?|node)\b/;
 const SINGLE = /^[^;&|\n`$<>()]*$/;
 /** E5 for a Bash command: true when it pushes or deploys outside the wf-state branch. Conservative: unknown shapes are gated. */
@@ -93,7 +93,9 @@ export function isGatedPush(command) {
     words.some(
       (w) =>
         /^--?(all|mirror|tags|follow-tags|delete|d|prune|force|f|force-with-lease)/.test(w) ||
-        w.startsWith('+'),
+        w.startsWith('+') ||
+        w.startsWith(':') ||
+        w === '--atomic',
     )
   )
     return true;
@@ -137,6 +139,7 @@ export function stateWrite(command) {
       return /(write|unlink|rename|rmSync|copyFile|truncate|remove|open\([^)]*['"][wax+])/i.test(
         seg,
       );
+    if (/^find\b/.test(seg)) return /(-delete|-exec)/.test(seg);
     return !READERS.test(seg);
   });
 }
