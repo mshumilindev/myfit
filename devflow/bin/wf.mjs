@@ -69,6 +69,7 @@ import {
   toJournalEntry,
   guessStage,
   stageBaseOf,
+  isShippedOwnerRequest,
 } from '../core/wf-core.mjs';
 import { eventsFromInbox } from '../core/wf-inbox.mjs';
 
@@ -468,7 +469,13 @@ function apply(dir, event, args) {
     !args.flags.force
   ) {
     const it = state.items.find((i) => i.id === event.item);
-    if (it && stageBaseOf(guessStage(it)) === 'Design' && !it.canvas && !it.na) {
+    if (
+      it &&
+      stageBaseOf(guessStage(it)) === 'Design' &&
+      !it.canvas &&
+      !it.na &&
+      !isShippedOwnerRequest(it, event)
+    ) {
       throw new Error(
         `${it.id} is a design item without a canvas link: publish the canvas and run wf canvas ${it.id} <link> first (owner rule 29.11)`,
       );

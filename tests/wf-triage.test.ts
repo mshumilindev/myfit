@@ -9,6 +9,13 @@ describe('watchdog start triage', () => {
     const st = mk([{ id: 'a', status: 'doing', noteAt: NOW - 60_000, pct: 40 }]);
     expect(triage(st, NOW)).toEqual([]);
   });
+  it('flags an owner request that hangs in To do (owner 30.11)', () => {
+    const st = mk([
+      { id: 'a', status: 'doing', noteAt: NOW - 60_000, pct: 40 },
+      { id: 'R.7', status: 'todo' },
+    ]);
+    expect(triage(st, NOW).join()).toMatch(/OWNER REQUESTS OPEN R\.7.*commit <sha>/);
+  });
   it('flags nothing doing while work is open', () => {
     expect(triage(mk([{ id: 'a', status: 'todo' }]), NOW)[0]).toMatch(/NOTHING DOING/);
   });

@@ -65,6 +65,12 @@ export function triage(state, now = Date.now()) {
     else if (i.pct === undefined || i.pct === null)
       out.push(`NO PROGRESS ${i.id}: report wf note --pct`);
   }
+  // an owner request never hangs in To do unseen (owner 30.11): do it, or close it with the commit that already shipped it
+  const open = state.items.filter((i) => /^R\.\d+$/.test(i.id) && i.status === 'todo' && !i.locked);
+  if (open.length)
+    out.push(
+      `OWNER REQUESTS OPEN ${open.map((i) => i.id).join(', ')}: do each, or if already shipped close it now: wf done <id> --evidence "commit <sha>"`,
+    );
   for (const u of unattendedItems(state, now))
     out.push(
       `UNATTENDED ${u.id}: auto-started ${u.minutes} min ago, the chat has not begun the work`,

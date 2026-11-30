@@ -1507,7 +1507,15 @@ function gateTaskSwitch(state, event) {
     );
 }
 
+/** Bullet-proof bookkeeping (owner 30.11): an owner request (R.n) whose work already shipped is closed by its commit proof,
+ * even while an approval stop holds the other work and even when the request was filed under Design (no new design is drawn). */
+export const isShippedOwnerRequest = (item, event) =>
+  /^R\.\d+$/.test(String(item?.id ?? '')) &&
+  event?.type === 'done' &&
+  /\b[0-9a-f]{7,40}\b/.test(String(event.evidence ?? ''));
+
 function gateOrder(state, item, event) {
+  if (isShippedOwnerRequest(item, event)) return;
   // --force skips the order only with the owner's own words (--owner "<quote>"): the model can no longer wave it through (owner 29.11)
   if (
     event.force === true &&
