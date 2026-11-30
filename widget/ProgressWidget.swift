@@ -1,6 +1,6 @@
 import Cocoa
 
-// devflow-widget-rev: 180
+// devflow-widget-rev: 181
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
 let widgetRev = 172
 func revOf(_ src: String) -> Int {
@@ -2559,21 +2559,32 @@ final class WidgetView: NSView {
         let moreLabel = showAll ? "Less" : "More"
         var counters: [(String, String)] = []
         if showMore, let c0 = cur {
-            let n = { (k: String) -> Int in c0.items.filter { $0.status == k && !$0.stale && !$0.reverify }.count }
-            let rerunN = c0.items.filter { $0.stale }.count
-            counters.append(("\(n("done")) done", "done"))
-            if n("doing") > 0 { counters.append(("\(n("doing")) in progress", "doing")) }
-            if rerunN > 0 { counters.append(("\(rerunN) re-run", "rerun")) }
-            let rvN = c0.items.filter { $0.reverify }.count
-            if rvN > 0 { counters.append(("\(rvN) re-verifying", "reverify")) }
-            let pzN = c0.items.filter { $0.paused && !$0.approval }.count
-            if pzN > 0 { counters.append(("\(pzN) paused", "paused")) }
-            let apN = c0.items.filter { $0.approval }.count
-            if apN > 0 { counters.append(("\(apN) need approval", "approval")) }
-            let recN = c0.items.filter { $0.rechecking }.count
-            if recN > 0 { counters.append(("\(recN) re-checking", "doing")) }
-            if n("blocked") > 0 { counters.append(("\(n("blocked")) blocked", "blocked")) }
-            if n("skipped") > 0 { counters.append(("\(n("skipped")) skipped", "skipped")) }
+            // Owner 30.11: the counters PARTITION every item exactly once, so they always add up to the total and never lie
+            // (approval/paused/re-verify/re-check/outdated/locked each win over the plain status the item also has).
+            var tally: [String: Int] = [:]
+            for it in c0.items {
+                let k: String
+                if it.approval { k = "approval" }
+                else if it.paused { k = "paused" }
+                else if it.reverify { k = "reverify" }
+                else if it.rechecking { k = "recheck" }
+                else if it.stale { k = "rerun" }
+                else if it.locked { k = "locked" }
+                else { k = it.status }
+                tally[k, default: 0] += 1
+            }
+            func add(_ key: String, _ label: String, _ style: String) { if let v = tally[key], v > 0 { counters.append(("\(v) \(label)", style)) } }
+            add("done", "done", "done")
+            add("doing", "in progress", "doing")
+            add("todo", "to do", "todo")
+            add("paused", "paused", "paused")
+            add("approval", "need approval", "approval")
+            add("recheck", "re-checking", "doing")
+            add("reverify", "re-verifying", "reverify")
+            add("rerun", "re-run", "rerun")
+            add("blocked", "blocked", "blocked")
+            add("skipped", "skipped", "skipped")
+            add("locked", "locked", "locked")
         }
         let avail = w - 2 * pad
         // Main-foot: counters left and buttons right share one row when they fit; otherwise counters wrap above.
@@ -2581,7 +2592,7 @@ final class WidgetView: NSView {
         if customAnchor != nil { chipsTotal += chipWidth("\u{21BA} Reset position", "", 12) + 8 }
         var countersW: CGFloat = 0
         for (i, p) in counters.enumerated() { countersW += text(p.0, 0, 0, 12, true, 1, false) + (i > 0 ? 12 : 0) }
-        let sameRow = showMore && countersW + 16 + chipsTotal <= avail
+        let sameRow = false // owner 30.11: the buttons always drop to the next row, never share the counters row
         if showMore {
             var px = pad
             var ly = y + (sameRow ? 5 : 0)
