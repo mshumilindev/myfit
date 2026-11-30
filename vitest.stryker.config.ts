@@ -26,6 +26,7 @@ export default defineConfig({
       'tests/wf-stage-order.test.ts',
       'tests/wf-summary.test.ts',
       'tests/wf-triage.test.ts',
+      'tests/wf-validate.test.ts',
       'tests/wf-views.test.ts',
       'tests/wf-watch.test.ts',
       'tests/wf-watchdog-liveness.test.ts',
