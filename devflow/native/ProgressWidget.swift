@@ -2607,7 +2607,7 @@ final class WidgetView: NSView {
             railTopY = 0
         }
         for g in groups {
-            let its = c.items.filter { ($0.stage.isEmpty ? "Development" : $0.stage) == g }
+            let its = c.items.filter { ($0.stage.isEmpty ? "Development" : $0.stage) == g && (g != "Later" || $0.locked) }
             let gd = its.filter { ($0.status == "done" && !$0.stale && !$0.reverify) || ($0.status == "skipped" && $0.na) }.count
             let full = gd == its.count && !its.isEmpty
             let bk = g == "Later" ? -2 : blockOf(g)
@@ -2667,7 +2667,7 @@ final class WidgetView: NSView {
             if draw && fit(g, 11, true, w - 2 * pad - 60 - ind) != g { cutTips.append((NSRect(x: pad + ind, y: y - 2, width: w - 2 * pad - 60 - ind, height: 18), g)) }
             caps(fit(g, 11, true, w - 2 * pad - 60 - ind), pad + ind, y, 11, 0.08, darkTheme ? 0.62 : 0.62, draw)
             // Later never shows progress (owner 30.11): only how many items wait there, and it unlocks after 100% of everything else
-            if g == "Later" { text("\(its.filter { $0.locked }.count)", 0, y, 11.5, true, 0.55, draw, right: w - pad - rIn) }
+            if g == "Later" { text("\(its.count)", 0, y, 11.5, true, 0.55, draw, right: w - pad - rIn) }
             else { text("\(gd)/\(its.count)", 0, y, 11.5, true, full ? 1 : 0.55, draw, right: w - pad - rIn, c: full ? tcolor("done") : nil) }
             y += 20
             if its.isEmpty { text("not planned yet", pad + ind, y - 2, 10, false, 0.4, draw); y += sq + 14; continue }
