@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 197
+// devflow-widget-rev: 198
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 197
+let widgetRev = 198
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -1100,15 +1100,18 @@ final class WidgetView: NSView {
 
     /// Mini card with the next step of the task a branch belongs to: NEXT, its title and the button that copies the prompt (or the cpd word). Returns the height used.
     func nextRow(for b: Branch, _ x: CGFloat, _ cw: CGFloat, _ y: CGFloat, _ draw: Bool) -> CGFloat {
-        guard let c = snap.cards.first(where: { !$0.nextLabel.isEmpty && b.name.lowercased().contains($0.task.lowercased()) }) else { return 0 }
+        let found = snap.cards.first(where: { !$0.nextLabel.isEmpty && b.name.lowercased().contains($0.task.lowercased()) })
+        // Board Cpd: every branch waiting for cpd carries the NEXT row "Say cpd: push, CI, deploy" with the Run cpd button.
+        guard found != nil || b.kind == "cpd" else { return 0 }
         let key = "next:" + b.name
+        let nextText = found?.nextLabel ?? "Say cpd: push, CI, deploy"
+        let kind = found?.nextKind ?? "cpd"
+        let prompt = found?.nextPrompt ?? ""
         var label = "Copy prompt"
-        if c.nextKind == "cpd" { label = "Run cpd" } else if copied == key { label = sentMark() }
-        let kind = c.nextKind
-        let prompt = c.nextPrompt
+        if kind == "cpd" { label = "Run cpd" } else if copied == key { label = sentMark() }
         let bw = chipWidth(label, "", 12)
         let tw = cw - 24 - bw - 12
-        let th = wrapped(c.nextLabel, 0, 0, tw, 12.5, 1, false, bold: true)
+        let th = wrapped(nextText, 0, 0, tw, 12.5, 1, false, bold: true)
         var h: CGFloat = 10 + 12 + 2
         h += th + 10
         h = max(h, 48)
@@ -1122,7 +1125,7 @@ final class WidgetView: NSView {
             ip.lineWidth = 1
             ip.stroke()
             caps("NEXT", x + 12, y + 10, 10, 0.1, 1, true, c: nextCap())
-            _ = wrapped(c.nextLabel, x + 12, y + 24, tw, 12.5, 1, true, bold: true)
+            _ = wrapped(nextText, x + 12, y + 24, tw, 12.5, 1, true, bold: true)
             chip(label, 0, y + (h - 28) / 2, filled: true, right: x + cw - 12, true) {
                 if kind == "cpd" { self.runCpd() } else { self.sendToClaude(prompt, key) }
             }
