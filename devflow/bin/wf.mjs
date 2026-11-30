@@ -525,6 +525,16 @@ function apply(dir, event, args) {
 
 export function run(argv, { dir = defaultDir(), now = Date.now() } = {}) {
   const [cmd, ...restArgs] = argv;
+  if (cmd === 'wake') {
+    // owner 30.11: the send_later chain that revives a dead container stamps itself here; triage shouts when the stamp goes stale
+    try {
+      writeFileSync(join(dir, 'wake.json'), JSON.stringify({ at: now }));
+    } catch {
+      /* best effort */
+    }
+    ensureWatchdog(dir, process.env.CLAUDE_PROJECT_DIR ?? process.cwd());
+    return { code: 0, out: 'wf: wake stamped' };
+  }
   if (cmd === 'report') {
     const state = load(join(dir, 'wf.json'));
     return state && state.task

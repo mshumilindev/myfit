@@ -120,3 +120,28 @@ describe('IDLE-WORK nag (owner 30.11)', () => {
     expect(q.line === null || !/IDLE-WORK/.test(q.line)).toBe(true);
   });
 });
+
+describe('wake chain (owner 30.11): a stale stamp is shouted by triage', () => {
+  it('reports WAKE-CHAIN DEAD when the stamp is older than 3 min while work is open', async () => {
+    const { mkdtempSync, writeFileSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const dir = mkdtempSync(join(tmpdir(), 'wake-'));
+    const prev = process.env.WF_STATE_DIR;
+    process.env.WF_STATE_DIR = dir;
+    try {
+      const now = 10_000_000;
+      const state = {
+        task: { id: 'T' },
+        items: [{ id: 'a', status: 'doing', note: 'x', noteAt: now, ts: now }],
+      };
+      writeFileSync(join(dir, 'wake.json'), JSON.stringify({ at: now - 5 * 60000 }));
+      expect(triage(state, now).join(' ')).toMatch(/WAKE-CHAIN DEAD 5 min/);
+      writeFileSync(join(dir, 'wake.json'), JSON.stringify({ at: now - 60000 }));
+      expect(triage(state, now).join(' ')).not.toMatch(/WAKE-CHAIN/);
+    } finally {
+      if (prev === undefined) delete process.env.WF_STATE_DIR;
+      else process.env.WF_STATE_DIR = prev;
+    }
+  });
+});

@@ -53,6 +53,23 @@ export function triage(state, now = Date.now()) {
     out.push(
       `APPROVAL-STOP ${ap.map((i) => i.id).join(', ')}: all work is stopped, show it to the owner`,
     );
+  // the wake chain (send_later every minute) revives the daemon after a container restart; a stale stamp means nobody will
+  try {
+    const wf = join(
+      process.env.WF_STATE_DIR ??
+        join(process.env.CLAUDE_PROJECT_DIR ?? process.cwd(), '.claude', 'state'),
+      'wake.json',
+    );
+    if (existsSync(wf) && openWork(state) > 0) {
+      const at = Number(JSON.parse(readFileSync(wf, 'utf8')).at) || 0;
+      if (now - at > 3 * 60000)
+        out.push(
+          `WAKE-CHAIN DEAD ${min(at)} min: create send_later(delay_minutes 1) NOW with the watchdog chain message, then run wf wake`,
+        );
+    }
+  } catch {
+    /* triage never throws */
+  }
   if (doing.length === 0 && openWork(state) > 0 && !ap.length)
     out.push('NOTHING DOING: open work exists, take the next item from `wf status` now');
   if (doing.length > 1) out.push(`${doing.length} DOING: keep exactly one, close or park the rest`);
