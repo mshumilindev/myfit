@@ -824,6 +824,17 @@ export function buildSnapshot({
   } catch {
     /* no heartbeat file: nothing to report */
   }
+  // a cloud container is recycled between turns and kills the daemon (Claude Code on the web keeps only the repo), so the
+  // wake chain (`wf wake` every minute via send_later) is the real liveness signal: the latest of the two counts
+  try {
+    const at = Number(
+      JSON.parse(readFileSync(join(root, '.claude', 'state', 'wake.json'), 'utf8')).at,
+    );
+    if (at > 0)
+      watchdog = { ts: Math.max(watchdog?.ts ?? 0, at), finished: Boolean(watchdog?.finished) };
+  } catch {
+    /* no wake stamp */
+  }
   return {
     source: label,
     updatedAt: now,

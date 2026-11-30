@@ -295,3 +295,23 @@ describe('paused item in the snapshot (R.182)', () => {
     expect(t.next.id).toBe('b');
   });
 });
+
+describe('watchdog liveness in a recycled cloud container', () => {
+  it('the wake chain stamp counts as alive when the daemon heartbeat is older', async () => {
+    const { mkdtempSync, mkdirSync, writeFileSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const { buildSnapshot } = await import('../devflow/bin/wf-snapshot.mjs');
+    const root = mkdtempSync(join(tmpdir(), 'wf-live-'));
+    const dir = join(root, '.claude', 'state');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'watchdog.json'), JSON.stringify({ ts: 1000 }));
+    writeFileSync(join(dir, 'wake.json'), JSON.stringify({ at: 5000 }));
+    const snap = buildSnapshot({ root, now: 6000 }) as { watchdog: { ts: number } | null };
+    expect(snap.watchdog?.ts).toBe(5000);
+    writeFileSync(join(dir, 'watchdog.json'), JSON.stringify({ ts: 9000 }));
+    expect((buildSnapshot({ root, now: 9500 }) as { watchdog: { ts: number } }).watchdog.ts).toBe(
+      9000,
+    );
+  });
+});
