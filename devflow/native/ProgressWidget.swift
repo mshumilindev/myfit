@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 182
+// devflow-widget-rev: 183
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 182
+let widgetRev = 183
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -407,7 +407,8 @@ func runTool(_ path: String, _ args: [String]) -> Int32 {
 }
 
 func checkForUpdate() {
-    if Date().timeIntervalSince(lastUpdateCheck) < 120 { return }
+    // owner 30.11: on the fly. The check reads the already-fetched local ref (no network), so it runs on every refresh tick, at most every 3 s
+    if Date().timeIntervalSince(lastUpdateCheck) < 3 { return }
     lastUpdateCheck = Date()
     let latest = git(["show", "refs/remotes/origin/wf-state:widget/VERSION"]).trimmingCharacters(in: .whitespacesAndNewlines)
     let installed = ((try? String(contentsOfFile: widgetDir + "/installed-version", encoding: .utf8)) ?? "")
@@ -3325,7 +3326,7 @@ final class App: NSObject {
         }
         frontChanged()
         refresh()
-        Timer.scheduledTimer(withTimeInterval: 4, repeats: true) { _ in
+        Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { _ in   // owner 30.11: live on the fly, a fetch every 2 s (was 4)
             // follow the macOS appearance (R.187): redraw when it flips on the owner's schedule
             let dark = systemIsDark()
             if dark != self.lastDark { self.lastDark = dark; self.view.needsDisplay = true }

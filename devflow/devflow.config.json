@@ -14,7 +14,7 @@
   "publish": {
     "branch": "wf-state",
     "dir": "wf",
-    "minIntervalMs": 3000
+    "minIntervalMs": 800
   },
   "dashboardUrl": "http://localhost:5175",
   "stallMinutes": 15,

@@ -40,3 +40,16 @@ describe('footer counters (owner 30.11)', () => {
     expect(src).toMatch(/!known\.contains\(\$0\.key\)/);
   });
 });
+
+describe('widget is live on the fly (owner 30.11): latency limits are a contract', () => {
+  it('polls state every 2 s or faster and checks for a new build within 3 s', () => {
+    expect(src).toMatch(
+      /Timer\.scheduledTimer\(withTimeInterval: 2, repeats: true\) \{ _ in\s+\/\/ owner 30\.11/,
+    );
+    expect(src).toMatch(/timeIntervalSince\(lastUpdateCheck\) < 3 \{ return \}/);
+  });
+  it('publishes a state change at most 1 s after the previous push', () => {
+    const cfg = JSON.parse(readFileSync('devflow/devflow.config.json', 'utf8'));
+    expect(cfg.publish.minIntervalMs).toBeLessThanOrEqual(1000);
+  });
+});
