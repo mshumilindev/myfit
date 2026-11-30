@@ -416,7 +416,7 @@ export function summarize(
           }
         : {}),
       ...(i.paused ? { paused: true, pausedReason: String(i.paused.reason ?? '') } : {}),
-      ...(i.needsApproval
+      ...(i.needsApproval && i.status !== 'skipped'
         ? { approval: true, approvalReason: String(i.needsApproval.reason ?? '') }
         : {}),
       // what the Re-run button does: a local command can prove it again (recheck), or only a real cpd run can
