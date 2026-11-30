@@ -16,3 +16,24 @@ describe('widget theme follows macOS (owner 30.11, R.187)', () => {
     expect(src).toMatch(/lastDark/);
   });
 });
+
+describe('footer counters (owner 30.11)', () => {
+  it('partition every item once over all statuses and the buttons always take their own row', () => {
+    for (const k of [
+      'done',
+      'in progress',
+      'to do',
+      'paused',
+      'need approval',
+      're-checking',
+      're-verifying',
+      're-run',
+      'blocked',
+      'skipped',
+      'locked',
+    ])
+      expect(src).toContain(`"${k}"`);
+    expect(src).toMatch(/tally\[k, default: 0\] \+= 1/);
+    expect(src).toMatch(/let sameRow = false/);
+  });
+});

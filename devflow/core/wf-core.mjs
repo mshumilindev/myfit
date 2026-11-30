@@ -667,7 +667,24 @@ function reduceCore(state, event) {
         `${it1.id}: only an item that has not been started can be locked (it is ${it1.status})`,
       );
   }
-  if (event.type === 'restage' && stageBaseOf(String(event.stage ?? '')) === 'Later') {
+  // opening Later is the owner's word only: `wf unlock <id> --owner "<his words>"` (the automatic release when everything else is closed does not go through this event)
+  if (event.type === 'unlock') {
+    const it3 = state.items?.find((i) => i.id === event.item);
+    if (it3?.locked && String(event.ownerWord ?? '').trim().length < 3)
+      throw new Error(
+        `${it3.id}: only the owner's word opens Later: pass --owner "<his words>" to wf unlock`,
+      );
+  }
+  if (
+    event.type === 'add' &&
+    !event.locked &&
+    stageBaseOf(String(event.stage ?? '')).toLowerCase() === 'later'
+  )
+    throw new Error('Later takes only locked items the owner marked with "bud" (wf bud)');
+  if (
+    event.type === 'restage' &&
+    stageBaseOf(String(event.stage ?? '')).toLowerCase() === 'later'
+  ) {
     const it2 = state.items?.find((i) => i.id === event.item);
     if (it2 && !it2.locked)
       throw new Error(

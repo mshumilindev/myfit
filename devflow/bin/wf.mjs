@@ -281,8 +281,14 @@ export function buildEvent(cmd, { positional, flags }, now = Date.now()) {
         item: first,
         ...(typeof flags.owner === 'string' ? { ownerWord: flags.owner } : {}),
       };
-    case 'need':
     case 'unlock':
+      return {
+        type: 'unlock',
+        ts: now,
+        item: first,
+        ...(typeof flags.owner === 'string' ? { ownerWord: flags.owner } : {}),
+      };
+    case 'need':
     case 'unblock':
     case 'unskip':
       return { type: cmd, ts: now, item: first };

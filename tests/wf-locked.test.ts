@@ -75,7 +75,7 @@ describe('locked items (bud)', () => {
     s = reduce(s, { type: 'lock', ts: 3, item: 'b', ownerWord: 'bud' } as never);
     expect(s.items[1].locked).toBe(true);
     expect(progress(s)).toMatchObject({ done: 1, total: 2, pct: 50 });
-    s = reduce(s, { type: 'unlock', ts: 4, item: 'b' } as never);
+    s = reduce(s, { type: 'unlock', ts: 4, item: 'b', ownerWord: 'open it now' } as never);
     expect(s.items[1].locked).toBeUndefined();
   });
 
@@ -222,5 +222,48 @@ describe('approval wait ends with the item (owner 30.11)', () => {
     expect(approvalPending(s as never)).toHaveLength(1);
     s = reduce(s, { type: 'skip', ts: 4, item: 'a', reason: 'not needed' } as never);
     expect(approvalPending(s as never)).toHaveLength(0);
+  });
+});
+
+describe('Later guards, second pass (owner 30.11)', () => {
+  const locked = () =>
+    reduce(reduce(emptyState(), { type: 'start', ts: 1, task: 'T', title: 't' } as never), {
+      type: 'add',
+      ts: 2,
+      item: 'L.1',
+      kind: 'extra',
+      text: 'x',
+      locked: true,
+      ownerWord: 'bud: later',
+    } as never);
+  it('unlock needs the owner words', () => {
+    expect(() => reduce(locked(), { type: 'unlock', ts: 3, item: 'L.1' } as never)).toThrow(
+      /owner's word/,
+    );
+    const s: any = reduce(locked(), {
+      type: 'unlock',
+      ts: 3,
+      item: 'L.1',
+      ownerWord: 'open it',
+    } as never);
+    expect(s.items[0].locked).toBeUndefined();
+  });
+  it('adding an unlocked item to Later, or restaging to "later" in any case, is refused', () => {
+    const s = reduce(emptyState(), { type: 'start', ts: 1, task: 'T', title: 't' } as never);
+    expect(() =>
+      reduce(s, {
+        type: 'add',
+        ts: 2,
+        item: 'a',
+        kind: 'extra',
+        text: 'x',
+        stage: 'Later',
+      } as never),
+    ).toThrow(/Later takes only/);
+    const s2 = reduce(s, { type: 'add', ts: 2, item: 'a', kind: 'extra', text: 'x' } as never);
+    for (const st of ['later', 'LATER', 'Later · x'])
+      expect(() => reduce(s2, { type: 'restage', ts: 3, item: 'a', stage: st } as never)).toThrow(
+        /bud/,
+      );
   });
 });

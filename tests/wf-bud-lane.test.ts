@@ -110,7 +110,7 @@ describe('bud lanes', () => {
         stage: 'Development · Later',
       }),
     );
-    s = reduce(s as never, ev({ type: 'unlock', ts: 4, item: 'L.9' }));
+    s = reduce(s as never, ev({ type: 'unlock', ts: 4, item: 'L.9', ownerWord: 'open it now' }));
     // owner 29.11 (R.160): plain "Development" does not exist, an unlocked item lands in a feature
     expect(get(s, 'L.9')?.stage).toMatch(/^Development · /);
   });

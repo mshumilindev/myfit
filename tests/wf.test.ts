@@ -1096,7 +1096,7 @@ describe('plain Development stays impossible on unlock and odd spellings (R.160 
       ownerWord: 'bud',
       stage: 'Development · Later',
     });
-    s = reduce(s, { type: 'unlock', ts: T, item: 'g2' });
+    s = reduce(s, { type: 'unlock', ts: T, item: 'g2', ownerWord: 'open it now' });
     expect(s.items.find((i: { id: string }) => i.id === 'g2').stage).toBe('Development · Alpha');
     for (const st of ['', 'development', ' Development '])
       expect(() => reduce(s, { type: 'restage', ts: T, item: 'g1', stage: st })).toThrow(
