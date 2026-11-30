@@ -448,7 +448,9 @@ export function featureOf(state, i) {
   return n.startsWith('Development · ') ? n.slice('Development · '.length) : null;
 }
 /** Items waiting for the owner's approval (the "requires approval" square, owner 29.11): they block the rest of their feature. */
-export const approvalPending = (state) => state.items.filter((i) => i.needsApproval);
+// a skipped / not-needed item can no longer wait for approval (a done design still can: it holds its feature)
+export const approvalPending = (state) =>
+  state.items.filter((i) => i.needsApproval && i.status !== 'skipped');
 export function approvalBlocking(state, item) {
   // owner 30.11: one pending approval stops ALL work, not only its own feature. Exempt: the pending item itself and its own QA.
   if (item.needsApproval) return null;

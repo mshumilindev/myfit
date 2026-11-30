@@ -2,7 +2,14 @@
 /** "bud" (blocked until done): locked items wait until every other item is closed. */
 import { writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { emptyState, reduce, nextItem, progress, isLockedNow } from '../devflow/core/wf-core.mjs';
+import {
+  emptyState,
+  reduce,
+  nextItem,
+  progress,
+  isLockedNow,
+  approvalPending,
+} from '../devflow/core/wf-core.mjs';
 import { budOf, budLabelOf } from '../devflow/core/wf-intake.mjs';
 import { decideStop as realDecideStop } from '../devflow/core/wf-stop.mjs';
 
@@ -204,5 +211,16 @@ describe('Later is sacred (owner 30.11)', () => {
     expect(() => reduce(s, { type: 'lock', ts: 4, item: 'a', ownerWord: 'bud' } as never)).toThrow(
       /started/,
     );
+  });
+});
+
+describe('approval wait ends with the item (owner 30.11)', () => {
+  it('a skipped item that waited for approval no longer stops the work', () => {
+    let s = reduce(emptyState(), { type: 'start', ts: 1, task: 'T', title: 't' } as never);
+    s = reduce(s, { type: 'add', ts: 2, item: 'a', kind: 'extra', text: 'x' } as never);
+    s = reduce(s, { type: 'needapproval', ts: 3, item: 'a', reason: 'r' } as never);
+    expect(approvalPending(s as never)).toHaveLength(1);
+    s = reduce(s, { type: 'skip', ts: 4, item: 'a', reason: 'not needed' } as never);
+    expect(approvalPending(s as never)).toHaveLength(0);
   });
 });
