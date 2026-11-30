@@ -1,0 +1,39 @@
+name: wf watchdog (external supervisor)
+
+# A Claude Code cloud container is recycled between turns and kills every local daemon (only the repo survives).
+# This job lives OUTSIDE the container: when the published wf snapshot goes stale while a task is open, it queues
+# the message `wf wake` into the owner's session (claude -p ... --cloud <session>), which revives the chat.
+# Needs repo secret CLAUDE_CODE_OAUTH_TOKEN (claude setup-token) and repo variables WF_SESSION_ID, WF_SNAPSHOT_FILE.
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+jobs:
+  wake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    if: ${{ vars.WF_SESSION_ID != '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: wf-state
+      - name: Decide
+        id: d
+        run: |
+          node -e '
+            const s = JSON.parse(require("fs").readFileSync("wf/" + process.env.F, "utf8"));
+            const open = (s.tasks || []).length > 0;
+            const idle = (Date.now() - Number(s.updatedAt || 0)) / 60000;
+            const stale = open && idle > 6;
+            console.log(`open=${open} idle=${idle.toFixed(1)}min stale=${stale}`);
+            require("fs").appendFileSync(process.env.GITHUB_OUTPUT, `stale=${stale}\n`);
+          '
+        env:
+          F: ${{ vars.WF_SNAPSHOT_FILE }}
+      - name: Queue wf wake into the session
+        if: steps.d.outputs.stale == 'true'
+        run: npx --yes @anthropic-ai/claude-code@latest -p "wf wake" --cloud "$SESSION"
+        env:
+          SESSION: ${{ vars.WF_SESSION_ID }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
