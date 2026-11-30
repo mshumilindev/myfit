@@ -76,3 +76,32 @@ describe('copied widget prompts are never new requests (owner 30.11, R.213)', ()
     expect(worthAdding('please fix the hover animation on the card')).toBe(true);
   });
 });
+
+describe('prompts the widget really generates are all recognised (owner 30.11, R.213)', () => {
+  it('nextStepOf prompts for work, in-progress, blocked and finished states match isWidgetPrompt', async () => {
+    const { isWidgetPrompt } = await import('../devflow/core/wf-intake.mjs');
+    const { nextStepOf } = await import('../devflow/bin/wf-snapshot.mjs');
+    type Step = { prompt?: string } | null;
+    const mk = (items: Record<string, unknown>[]) => nextStepOf('T-1', items, new Set()) as Step;
+    const todo = mk([{ id: 'D1', text: 'build it', status: 'todo', stage: 'Development' }]);
+    const doing = mk([
+      { id: 'D1', text: 'build it', status: 'doing', stage: 'Development', note: 'working' },
+    ]);
+    const blocked = mk([
+      {
+        id: 'D1',
+        text: 'build it',
+        status: 'blocked',
+        stage: 'Development',
+        needs: 'access',
+        reason: 'no key',
+      },
+    ]);
+    const done = mk([
+      { id: 'D1', text: 'build it', status: 'done', stage: 'Development', evidence: 'x' },
+    ]);
+    for (const n of [todo, doing, blocked, done]) {
+      if (n && n.prompt && n.prompt !== 'cpd') expect(isWidgetPrompt(n.prompt)).toBe(true);
+    }
+  });
+});

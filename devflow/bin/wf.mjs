@@ -50,6 +50,8 @@ import {
   mergeHost,
   mergedText,
   ownerMessages,
+  isWidgetPrompt,
+  widgetPromptStep,
   budOf,
   budLabelOf,
   readCursor,
@@ -921,6 +923,14 @@ export function intakeFromTranscript({ dir = defaultDir(), transcript = newestTr
       .map((i) => i.id)
       .sort((a, b) => Number(b.slice(2)) - Number(a.slice(2)))[0];
     for (const m of fresh) {
+      // owner 30.11 (R.213): a prompt the widget generated is RUN, never filed; this holds for every item kind (R, L, Q, gate, ...)
+      if (isWidgetPrompt(m.text)) {
+        const stepId = widgetPromptStep(m.text);
+        const target = stepId ? load(file)?.items.find((i) => i.id === stepId) : null;
+        if (target && target.status === 'todo')
+          run(['doing', stepId, '--note', 'picked up from the copied widget prompt'], { dir });
+        continue;
+      }
       const bud = budOf(m.text);
       const label = bud ? budLabelOf(bud) : labelOf(m.text);
       if (!worthAdding(m.text) || known.has(label)) continue;
