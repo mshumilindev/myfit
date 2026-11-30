@@ -1,6 +1,6 @@
 import Cocoa
 
-// devflow-widget-rev: 181
+// devflow-widget-rev: 182
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
 let widgetRev = 172
 func revOf(_ src: String) -> Int {
@@ -2585,6 +2585,10 @@ final class WidgetView: NSView {
             add("blocked", "blocked", "blocked")
             add("skipped", "skipped", "skipped")
             add("locked", "locked", "locked")
+            // a status the widget does not know must still be counted, never dropped (the sum always equals the total)
+            let known: Set<String> = ["done", "doing", "todo", "paused", "approval", "recheck", "reverify", "rerun", "blocked", "skipped", "locked"]
+            let other = tally.filter { !known.contains($0.key) }.reduce(0) { $0 + $1.value }
+            if other > 0 { counters.append(("\(other) other", "skipped")) }
         }
         let avail = w - 2 * pad
         // Main-foot: counters left and buttons right share one row when they fit; otherwise counters wrap above.
