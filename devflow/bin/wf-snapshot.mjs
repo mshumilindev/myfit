@@ -325,10 +325,8 @@ export function summarize(
   const waiting = new Set(items.filter((i) => isLockedNow(items, i)).map((i) => i.id));
   const n = (s) => items.filter((i) => i.status === s).length;
   // A downstream item (tests, CI, deploy) done before later work was added must be re-run: it is not progress.
-  const rerun = items.filter(
-    (i) =>
-      (i.status === 'done' && stale.has(i.id)) || (i.status === 'blocked' && i.needs === 'cpd'),
-  ).length;
+  // (a blocked step is not in the done count, so it is not subtracted again: the widget showed 2 fewer than `wf status`)
+  const rerun = items.filter((i) => i.status === 'done' && stale.has(i.id)).length;
   // a finished step the owner asked to verify again is not progress until its new proof lands
   const reverifying = items.filter(
     (i) => i.status === 'done' && i.reverify === true && !stale.has(i.id),
