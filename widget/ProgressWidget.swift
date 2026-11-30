@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 194
+// devflow-widget-rev: 195
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 194
+let widgetRev = 195
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -1798,6 +1798,10 @@ final class WidgetView: NSView {
             let br = NSRect(x: pad + fullW - 12 - bw, y: top + 4, width: bw, height: 22)
             color(key).withAlphaComponent(0.18).setFill()
             NSBezierPath(roundedRect: br, xRadius: 11, yRadius: 11).fill()
+            color(key).withAlphaComponent(0.7).setStroke()
+            let pb = NSBezierPath(roundedRect: br.insetBy(dx: 0.5, dy: 0.5), xRadius: 11, yRadius: 11)
+            pb.lineWidth = 1
+            pb.stroke()
             text(badge, br.minX + 10, br.minY + 4, 11.5, true, 1, true, c: tcolor(key))
             flatBar(NSRect(x: ix0, y: top + 44, width: iw0, height: 6), CGFloat(c.pct) / 100, barCol)
             let ty = top + 60
@@ -1832,12 +1836,13 @@ final class WidgetView: NSView {
                 for (i, d) in shown.enumerated() {
                     if i > 0 { ov(0.10).setFill(); NSBezierPath(rect: NSRect(x: ix0, y: ry + 4, width: iw0, height: 1)).fill(); ry += 9 }
                     let pct = i < c.doingPct.count ? c.doingPct[i] : -1
-                    text(fit(d.0, 13, true, iw0), ix0, ry, 13, true, 1, true)
+                    let pw0: CGFloat = pct >= 0 ? text("\(pct)%", 0, 0, 11, false, 1, false) + 8 : 0
+                    text(fit(d.0, 13, true, iw0 - pw0), ix0, ry, 13, true, 1, true)
+                    if pct >= 0 { text("\(pct)%", 0, ry + 2, 11, false, 0.65, true, right: pad + fullW - 12) }
                     ry += 18
                     if !d.1.isEmpty { text(fit(d.1, 11.5, false, iw0), ix0, ry, 11.5, false, 0.65, true); ry += 15 }
                     if pct >= 0 {
-                        flatBar(NSRect(x: ix0, y: ry + 4, width: iw0 - 36, height: 4), CGFloat(pct) / 100, kc)
-                        text("\(pct)%", 0, ry, 11, false, 0.65, true, right: pad + fullW - 12)
+                        flatBar(NSRect(x: ix0, y: ry + 4, width: iw0, height: 4), CGFloat(pct) / 100, kc)
                     } else {
                         text("no progress reported", ix0, ry, 11, false, 0.6, true)
                     }
@@ -1906,7 +1911,9 @@ final class WidgetView: NSView {
                     let cx = ix0 + CGFloat(k % 2) * (cw + 16)
                     let cy = y + 12 + 14 + 10 + CGFloat(k / 2) * 40
                     text(blockNames[e.0], cx, cy + 3, 12.5, true, 1, true)
-                    text("\(e.1)%", 0, cy, 17, true, 1, true, right: cx + cw)
+                    let pcW = text("%", 0, 0, 11, true, 1, false)
+                    text("%", cx + cw - pcW, cy + 6, 11, true, 1, true)
+                    text("\(e.1)", 0, cy, 17, true, 1, true, right: cx + cw - pcW - 1)
                     flatBar(NSRect(x: cx, y: cy + 24, width: cw, height: 4), CGFloat(e.1) / 100, color("done"))
                     let bb = e.0
                     hits.append(Hit(rect: NSRect(x: cx, y: cy - 2, width: cw, height: 34)) { self.collapsedBlocks.remove(bb); self.setMode(false) })
@@ -2797,30 +2804,31 @@ final class WidgetView: NSView {
             // card: header row (icon tile, caps title, count, chevron), then one row per prompt with a kind icon and the Copy chip (owner 00:36)
             let shown = Array(list.prefix(5))
             let rowsH: CGFloat = showPrompts ? CGFloat(shown.count) * 48 : 0
-            let ch: CGFloat = 52 + rowsH
+            let hh: CGFloat = plain ? 40 : 52
+            let ch: CGFloat = hh + rowsH
             if draw {
                 let r = NSRect(x: pad, y: y, width: w - 2 * pad, height: ch)
-                surface(r, 16, 0.10, 0.04)
+                if plain { bentoSurface(r, nil) } else { surface(r, 16, 0.10, 0.04) }
                 let ac = accent()
                 let tile = NSRect(x: pad + 14, y: y + 12, width: 28, height: 28)
-                let lx: CGFloat = plain ? pad + 14 : pad + 54
+                let lx: CGFloat = plain ? pad + 12 : pad + 54
                 if !plain {
                     ac.withAlphaComponent(0.20).setFill()
                     NSBezierPath(roundedRect: tile, xRadius: 8, yRadius: 8).fill()
                     drawChipIcon(7, tile.midX, tile.midY, ac)
                 }
-                caps("PROMPTS TO COPY", lx, y + 12 + 9, plain ? 11 : 10.5, 0.1, plain ? 0.65 : 1, true, c: plain ? nil : ac)
-                text("\(shown.count)", lx + caps("PROMPTS TO COPY", 0, 0, plain ? 11 : 10.5, 0.1, 1, false) + 8, y + 12 + (plain ? 7 : 8), plain ? 15 : 11.5, true, plain ? 1 : 0.55, true)
+                caps("PROMPTS TO COPY", lx, y + (plain ? 13 : 21), plain ? 11 : 10.5, 0.1, plain ? 0.65 : 1, true, c: plain ? nil : ac)
+                text("\(shown.count)", lx + caps("PROMPTS TO COPY", 0, 0, plain ? 11 : 10.5, 0.1, 1, false) + 8, y + (plain ? 10 : 20), plain ? 15 : 11.5, true, plain ? 1 : 0.55, true)
                 let chv = NSBezierPath()
                 chv.lineWidth = 1.5; chv.lineCapStyle = .round; chv.lineJoinStyle = .round
-                let hx = w - pad - 20, hy = y + 26
+                let hx = w - pad - 20, hy = y + hh / 2
                 if showPrompts { chv.move(to: NSPoint(x: hx - 4, y: hy - 2)); chv.line(to: NSPoint(x: hx, y: hy + 2)); chv.line(to: NSPoint(x: hx + 4, y: hy - 2)) } else { chv.move(to: NSPoint(x: hx - 2, y: hy - 4)); chv.line(to: NSPoint(x: hx + 2, y: hy)); chv.line(to: NSPoint(x: hx - 2, y: hy + 4)) }
                 ov(0.55).setStroke()
                 chv.stroke()
-                hits.append(Hit(rect: NSRect(x: pad, y: y, width: w - 2 * pad, height: 52)) { self.showPrompts.toggle(); self.onChange() })
+                hits.append(Hit(rect: NSRect(x: pad, y: y, width: w - 2 * pad, height: hh)) { self.showPrompts.toggle(); self.onChange() })
             }
             if showPrompts {
-                var ry = y + 52
+                var ry = y + hh
                 for (i, p) in shown.enumerated() {
                     if draw { ov(0.08).setFill(); NSBezierPath(rect: NSRect(x: pad + 14, y: ry, width: w - 2 * pad - 28, height: 1)).fill() }
                     let label = fit(p.label, 12.5, false, w - 2 * pad - 14 - 26 - 90)
@@ -2898,7 +2906,7 @@ final class WidgetView: NSView {
             for (i, p) in counters.enumerated() {
                 let tw = text(p.0, 0, 0, 12, true, 1, false)
                 if i > 0 { px += 12 }
-                if px + tw > pad + avail + 0.5 && px > pad { px = pad; ly += 18 }
+                if px + tw > pad + avail + 0.5 && px > pad { px = pad; ly += 18 } else if i > 0 && bentoMode { text("\u{00B7}", px - 9, ly, 12, true, 0.6, draw) }
                 px += text(p.0, px, ly, 12, true, 1, draw, c: tcolor(p.1))
             }
             if !sameRow { y = ly + 18 + 12 }
