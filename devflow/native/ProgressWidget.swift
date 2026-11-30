@@ -1,6 +1,6 @@
 import Cocoa
 
-// devflow-widget-rev: 175
+// devflow-widget-rev: 176
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
 let widgetRev = 172
 func revOf(_ src: String) -> Int {
@@ -2095,7 +2095,7 @@ final class WidgetView: NSView {
                         }
                         _ = put("Move up", false, nil) { self.queueSend("up", task: qtask, text: "", stage: "", item: qid) }
                         put("Cancel item", false, nil) { self.queueSend("cancel", task: qtask, text: "", stage: "", item: qid); self.selected = nil }
-                    } else if canFinish {
+                    } else if canFinish && !it.approval {
                         let others: [Item] = sc.items.filter { $0.id != it.id && $0.status != "done" }
                         let names: [String] = others.map { "\($0.id) (\($0.text))" }
                         let rest: String = names.joined(separator: "; ")
