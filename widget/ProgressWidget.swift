@@ -1,6 +1,6 @@
 import Cocoa
 
-// devflow-widget-rev: 179
+// devflow-widget-rev: 180
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
 let widgetRev = 172
 func revOf(_ src: String) -> Int {
@@ -446,7 +446,12 @@ func saveAnchor(_ p: NSPoint?) {
     if let p = p { UserDefaults.standard.set([Double(p.x), Double(p.y)], forKey: "devflow.anchor") }
     else { UserDefaults.standard.removeObject(forKey: "devflow.anchor") }
 }
-var darkTheme: Bool = (UserDefaults.standard.object(forKey: "devflow.dark") as? Bool) ?? true
+/// Owner 30.11 (R.187): no Day/Night button; the widget follows the macOS appearance, which itself follows the owner's schedule.
+func systemIsDark() -> Bool {
+    if let a = NSApp?.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) { return a == .darkAqua }
+    return UserDefaults.standard.string(forKey: "AppleInterfaceStyle") == "Dark"
+}
+var darkTheme: Bool { systemIsDark() }
 func ink() -> NSColor { darkTheme ? NSColor.white : NSColor(srgbRed: 0.15, green: 0.12, blue: 0.22, alpha: 1) }
 func ov(_ a: CGFloat) -> NSColor { ink().withAlphaComponent(a) }
 func panelBg() -> NSColor { darkTheme ? NSColor(srgbRed: 0.04, green: 0.0, blue: 0.09, alpha: 1) : NSColor(srgbRed: 1.0, green: 0.98, blue: 0.94, alpha: 0.98) }
@@ -2548,9 +2553,8 @@ final class WidgetView: NSView {
         var y = y0
         if updateStatus.contains("failed") { y += wrapped(String(updateStatus.prefix(240)), pad, y, w - 2 * pad, 9.5, 0.9, draw, c: color("blocked")) + 8 }
         var chipsW: CGFloat = 0
-        let dayLabel = darkTheme ? "\u{2600} Day" : "\u{263E} Night"
         let pinLabel = pinned ? "Pinned" : "Pin"
-        chipsW += chipWidth(dayLabel, "", 12) + 8 + chipWidth(pinLabel, "", 12)
+        chipsW += chipWidth(pinLabel, "", 12)
         let showMore = tab == 0 && cur != nil
         let moreLabel = showAll ? "Less" : "More"
         var counters: [(String, String)] = []
@@ -2590,12 +2594,6 @@ final class WidgetView: NSView {
             if !sameRow { y = ly + 18 + 12 }
         }
         var rx = w - pad
-        let dw = chip(dayLabel, 0, y, right: rx, draw) {
-            darkTheme.toggle()
-            UserDefaults.standard.set(darkTheme, forKey: "devflow.dark")
-            self.onChange()
-        }
-        rx -= dw + 8
         let pw = chip(pinLabel, 0, y, on: pinned, right: rx, draw) { self.pinned.toggle(); self.onChange() }
         rx -= pw + 8
         if showMore {
@@ -3219,6 +3217,7 @@ final class MainBeat {
 }
 
 final class App: NSObject {
+    var lastDark: Bool = systemIsDark()
     let width: CGFloat = 460
     let view = WidgetView()
     let panel: NSPanel
@@ -3311,7 +3310,12 @@ final class App: NSObject {
         }
         frontChanged()
         refresh()
-        Timer.scheduledTimer(withTimeInterval: 4, repeats: true) { _ in self.refresh(); self.frontChanged() }
+        Timer.scheduledTimer(withTimeInterval: 4, repeats: true) { _ in
+            // follow the macOS appearance (R.187): redraw when it flips on the owner's schedule
+            let dark = systemIsDark()
+            if dark != self.lastDark { self.lastDark = dark; self.view.needsDisplay = true }
+            self.refresh(); self.frontChanged()
+        }
         // Pulse frame rate: only while something is in progress and the panel is on screen.
         Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { _ in
             // a re-check shimmer redraws every 2nd tick (about 2.5 fps): the full layout is redrawn each time and 30+ shimmering squares stalled the main thread (R.87)
