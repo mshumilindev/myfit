@@ -96,3 +96,4 @@ desktop/release/
 devflow/dashboard/.mirror/
 .devflow/
 .stryker-tmp/
+reports/mutation/
