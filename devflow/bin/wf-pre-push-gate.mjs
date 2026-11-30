@@ -28,7 +28,10 @@ if (process.argv.includes('--state-only')) process.exit(stateOnly ? 0 : 1);
 if (stateOnly) process.exit(0);
 if (!process.env.CLAUDECODE && !process.env.CLAUDE_CODE_ENTRYPOINT) process.exit(0);
 const root = resolve(process.env.CLAUDE_PROJECT_DIR ?? process.cwd());
-const at = cpdAt(join(process.env.WF_STATE_DIR ?? join(root, '.claude', 'state'), 'cpd-ok.json'));
+const at = cpdAt(
+  join(process.env.WF_STATE_DIR ?? join(root, '.claude', 'state'), 'cpd-ok.json'),
+  process.env.WF_TRANSCRIPT_ROOT || undefined,
+);
 if (at && Date.now() - at < CPD_TTL_MS) process.exit(0);
 console.error(
   'E5 cpd: git push from a Claude session is allowed only within 4 h after the owner wrote `cpd` in chat (CLAUDE.md). Blocked by git, not by a chat hook.',

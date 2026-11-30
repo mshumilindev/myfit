@@ -176,7 +176,13 @@ describe('E5 git gate never blocks publishing the wf state branch', () => {
   const gate = async (cmd: string, extra: string[] = []) => {
     const { spawnSync } = await import('node:child_process');
     return spawnSync('node', ['devflow/bin/wf-pre-push-gate.mjs', ...extra], {
-      env: { ...process.env, CLAUDECODE: '1', WF_PUSH_CMD: cmd, WF_STATE_DIR: '/nonexistent' },
+      env: {
+        ...process.env,
+        CLAUDECODE: '1',
+        WF_PUSH_CMD: cmd,
+        WF_STATE_DIR: '/nonexistent',
+        WF_TRANSCRIPT_ROOT: '/nonexistent',
+      },
       encoding: 'utf8',
     }).status;
   };
