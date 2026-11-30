@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 213
+// devflow-widget-rev: 214
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 213
+let widgetRev = 214
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -1408,8 +1408,8 @@ final class WidgetView: NSView {
                 NSBezierPath(roundedRect: NSRect(x: pad + 20, y: ry + 15, width: 10, height: 10), xRadius: 3, yRadius: 3).fill()
                 cutText(o.text, pad + 38, ry + 6, 12.5, true, 1, tw)
                 let sub = outboxError.isEmpty ? "Sending\u{2026}" : outboxError
-                cutText(sub, pad + 38, ry + 22, 10.5, false, 0.7, tw, c: tcolor("skipped"))
-                text("pending", 0, ry + 13, 10, true, 1, true, right: w - pad - 16, c: tcolor("skipped"))
+                cutText(sub, pad + 38, ry + 22, 10.5, false, 0.7, tw, c: tcolor(wdOpen ? "blocked" : "skipped"))
+                text("pending", 0, ry + 13, 10, true, 1, true, right: w - pad - 16, c: tcolor(wdOpen ? "blocked" : "skipped"))
                 ry += 40
             }
         }
@@ -1476,7 +1476,7 @@ final class WidgetView: NSView {
                 let ay = y + h - 14 - 28
                 if !first {
                 } else if sent {
-                    text(outboxError.isEmpty ? "Sent \u{00B7} waiting for the chat\u{2026}" : outboxError, pad + 20, ay + 7, 11.5, false, 0.7, true, c: tcolor("skipped"))
+                    text(outboxError.isEmpty ? "Sent \u{00B7} waiting for the chat\u{2026}" : outboxError, pad + 20, ay + 7, 11.5, false, 0.7, true, c: tcolor(wdOpen ? "blocked" : "skipped"))
                 } else {
                     var bx = pad + 20
                     let ckey = "q:" + q.id
@@ -1831,12 +1831,15 @@ final class WidgetView: NSView {
             flatBar(NSRect(x: ix0, y: top + 44, width: iw0, height: 6), CGFloat(c.pct) / 100, barCol)
             let ty = top + 60
             text(c.task, ix0, ty, 14, true, 1, true)
-            let wdOpen = c.items.contains { ($0.status == "todo" && !$0.locked) || $0.status == "doing" || $0.status == "blocked" }
+            let wdOpen = c.items.contains { ($0.status == "todo" && !$0.locked) || $0.status == "doing" }
             if snap.wdTs > 0 && wdOpen {
                 let wdAge = max(0, (Date().timeIntervalSince1970 * 1000 - snap.wdTs) / 60000)
                 let down = wdAge > 2
                 let label = down ? "\u{25CF} watchdog down \(Int(wdAge)) min" : "\u{25CF} watchdog ok \u{00B7} \(Int(wdAge)) min"
                 text(label, 0, ty + 1.5, 11.5, true, 1, true, right: pad + fullW - 12, c: tcolor(down ? "blocked" : "done"))
+            } else {
+                // stopped on purpose: no open work, so the watchdog is idle by design (owner 01.12)
+                text(wdOpen ? "\u{25CF} watchdog down \u{00B7} no heartbeat" : "\u{25CF} watchdog stopped \u{00B7} no open work", 0, ty + 1.5, 11.5, true, 1, true, right: pad + fullW - 12, c: tcolor(wdOpen ? "blocked" : "skipped"))
             }
         }
         y += mh + gap
@@ -2115,12 +2118,15 @@ final class WidgetView: NSView {
             var ty = top + 80
             text(c.task, ix, ty, 14, true, 1, true)
             // watchdog status always on top of the main card: heartbeat age, or down after 2 min of silence (open work only)
-            let wdOpen = c.items.contains { ($0.status == "todo" && !$0.locked) || $0.status == "doing" || $0.status == "blocked" }
+            let wdOpen = c.items.contains { ($0.status == "todo" && !$0.locked) || $0.status == "doing" }
             if snap.wdTs > 0 && wdOpen {
                 let wdAge = max(0, (Date().timeIntervalSince1970 * 1000 - snap.wdTs) / 60000)
                 let down = wdAge > 2
                 let label = down ? "\u{25CF} watchdog down \(Int(wdAge)) min" : "\u{25CF} watchdog ok \u{00B7} \(Int(wdAge)) min"
                 text(label, 0, ty + 1.5, 11.5, true, 1, true, right: w - pad - 20, c: tcolor(down ? "blocked" : "done"))
+            } else {
+                // stopped on purpose: no open work, so the watchdog is idle by design (owner 01.12)
+                text(wdOpen ? "\u{25CF} watchdog down \u{00B7} no heartbeat" : "\u{25CF} watchdog stopped \u{00B7} no open work", 0, ty + 1.5, 11.5, true, 1, true, right: w - pad - 20, c: tcolor(wdOpen ? "blocked" : "skipped"))
             }
             ty += 17
             if subH > 0 { ty += 2; _ = wrapped(subLine, ix, ty, iw, 12, 0.55, true, lh: 1.15); ty += subH }
@@ -3228,7 +3234,7 @@ final class WidgetView: NSView {
                 accentBar(NSRect(x: pad, y: y, width: w - 2 * pad, height: h), color("skipped"))
                 var cy = y + 14
                 cutText(b.name, cx, cy, 13, true, 1, cw - 100)
-                text("ready for cpd", 0, cy + 1, 11.5, true, 1, true, right: w - pad - 16, c: tcolor("skipped"))
+                text("ready for cpd", 0, cy + 1, 11.5, true, 1, true, right: w - pad - 16, c: tcolor(wdOpen ? "blocked" : "skipped"))
                 cy += 16 + 8
                 if subjH > 0 { _ = wrapped(b.subject, cx, cy, cw, 12, 0.6, true, lh: 1.18); cy += subjH + 8 }
                 chip("Run cpd", cx, cy, draw) { self.runCpd() }
