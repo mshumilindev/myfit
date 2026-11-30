@@ -222,7 +222,7 @@ describe('development order is hard (owner 29.11)', () => {
     wf('done', 'D.1', '--evidence', 'x');
     wf('qa-sync', '--since', '6');
     expect(wf('done', 'D.2', '--evidence', 'x').code).not.toBe(0);
-    wf('lock', 'D.3');
+    wf('lock', 'D.3', '--owner', 'bud');
     wf('block', 'D.3', '--needs', 'access', '--reason', 'x');
     expect(wf('doing', 'D.3').code).not.toBe(0);
   });

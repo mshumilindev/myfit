@@ -624,8 +624,54 @@ export function reduce(state, event) {
   const out = reduceCore(state, event);
   return out && Array.isArray(out.items) ? releaseLanes(out) : out;
 }
+/** The owner's own word that parks an item in Later. */
+export const BUD_WORD_RE = /\bbud\b/i;
 function reduceCore(state, event) {
   validateEvent(event);
+  // LATER IS SACRED (owner 30.11, hard): a locked (bud) item is never started, finished, blocked, skipped, paused or sent for approval;
+  // only `wf unlock` (the owner's word) opens it, and an item is locked only with the owner's own word "bud".
+  if (event.item) {
+    const it0 = state.items?.find((i) => i.id === event.item);
+    if (
+      it0?.locked &&
+      it0.status === 'todo' &&
+      [
+        'doing',
+        'done',
+        'block',
+        'skip',
+        'na',
+        'pause',
+        'needapproval',
+        'reuse',
+        'qacycle',
+      ].includes(event.type)
+    )
+      throw new Error(
+        `${it0.id} is locked in Later (bud): nothing may be done with it until the owner's word opens it (wf unlock ${it0.id}); it is never started, skipped or closed`,
+      );
+  }
+  if (
+    (event.type === 'lock' || (event.type === 'add' && event.locked)) &&
+    !BUD_WORD_RE.test(String(event.ownerWord ?? ''))
+  )
+    throw new Error(
+      'Later takes only what the owner marked with the word "bud" in his message: pass --owner "<his message with bud>"',
+    );
+  if (event.type === 'lock') {
+    const it1 = state.items?.find((i) => i.id === event.item);
+    if (it1 && it1.status !== 'todo')
+      throw new Error(
+        `${it1.id}: only an item that has not been started can be locked (it is ${it1.status})`,
+      );
+  }
+  if (event.type === 'restage' && stageBaseOf(String(event.stage ?? '')) === 'Later') {
+    const it2 = state.items?.find((i) => i.id === event.item);
+    if (it2 && !it2.locked)
+      throw new Error(
+        `${it2.id}: an item goes to Later only through the owner's word "bud", never by restage`,
+      );
+  }
   const next = { ...state, items: state.items.map((i) => ({ ...i })) };
   // Owner queue operations carry the inbox entry id as `ref`: applying the same entry twice does nothing.
   if (

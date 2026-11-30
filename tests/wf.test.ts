@@ -1093,6 +1093,7 @@ describe('plain Development stays impossible on unlock and odd spellings (R.160 
       kind: 'step',
       text: 'y',
       locked: true,
+      ownerWord: 'bud',
       stage: 'Development · Later',
     });
     s = reduce(s, { type: 'unlock', ts: T, item: 'g2' });

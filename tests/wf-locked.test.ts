@@ -2,7 +2,7 @@
 /** "bud" (blocked until done): locked items wait until every other item is closed. */
 import { writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { reduce, nextItem, progress, isLockedNow } from '../devflow/core/wf-core.mjs';
+import { emptyState, reduce, nextItem, progress, isLockedNow } from '../devflow/core/wf-core.mjs';
 import { budOf, budLabelOf } from '../devflow/core/wf-intake.mjs';
 import { decideStop as realDecideStop } from '../devflow/core/wf-stop.mjs';
 
@@ -65,7 +65,7 @@ describe('locked items (bud)', () => {
 
   it('counts in the total but never as done; lock and unlock events work', () => {
     let s: any = state([item('a', 'done'), item('b', 'todo')]);
-    s = reduce(s, { type: 'lock', ts: 3, item: 'b' } as never);
+    s = reduce(s, { type: 'lock', ts: 3, item: 'b', ownerWord: 'bud' } as never);
     expect(s.items[1].locked).toBe(true);
     expect(progress(s)).toMatchObject({ done: 1, total: 2, pct: 50 });
     s = reduce(s, { type: 'unlock', ts: 4, item: 'b' } as never);
@@ -81,6 +81,7 @@ describe('locked items (bud)', () => {
       kind: 'extra',
       text: 'x',
       locked: true,
+      ownerWord: 'bud',
     } as never);
     expect(s.lastAdd).toBeUndefined();
   });
@@ -123,7 +124,9 @@ describe('there is always something in progress', () => {
     run(['start', 'SPO-9', 'auto'], { dir });
     run(['add', 'D1', '--text', 'first'], { dir });
     run(['add', 'D2', '--text', 'second'], { dir });
-    run(['add', 'L.1', '--text', 'later', '--locked', '--feature', 'Later'], { dir });
+    run(['add', 'L.1', '--text', 'later', '--locked', '--owner', 'bud', '--feature', 'Later'], {
+      dir,
+    });
     run(['doing', 'D1'], { dir });
     run(['done', 'D1', '--evidence', 'proof'], { dir });
     const read = () => JSON.parse(readFileSync(join(dir, 'wf.json'), 'utf8'));
@@ -155,5 +158,51 @@ describe('in-progress card', () => {
     expect(s.doingCards[0].label.endsWith('…')).toBe(true);
     expect(s.doingCards[0].label).not.toMatch(/ \S{1,2}…$/);
     expect(s.next.stage).toBe('Development · Widget loading screen');
+  });
+});
+
+describe('Later is sacred (owner 30.11)', () => {
+  const base = () =>
+    reduce(reduce(emptyState(), { type: 'start', ts: 1, task: 'T', title: 't' } as never), {
+      type: 'add',
+      ts: 2,
+      item: 'L.1',
+      kind: 'extra',
+      text: 'x',
+      locked: true,
+      ownerWord: 'bud: later please',
+    } as never);
+  it('a locked item can be neither started, closed, blocked, skipped nor paused', () => {
+    for (const type of ['doing', 'skip', 'block', 'na', 'pause', 'needapproval']) {
+      expect(() =>
+        reduce(base(), { type, ts: 3, item: 'L.1', reason: 'r', needs: 'access' } as never),
+      ).toThrow(/Later/);
+    }
+  });
+  it('locking or adding a locked item needs the owner word "bud"', () => {
+    const s = reduce(emptyState(), { type: 'start', ts: 1, task: 'T', title: 't' } as never);
+    expect(() =>
+      reduce(s, {
+        type: 'add',
+        ts: 2,
+        item: 'L.1',
+        kind: 'extra',
+        text: 'x',
+        locked: true,
+      } as never),
+    ).toThrow(/bud/);
+    const s2 = reduce(s, { type: 'add', ts: 2, item: 'a', kind: 'extra', text: 'x' } as never);
+    expect(() => reduce(s2, { type: 'lock', ts: 3, item: 'a' } as never)).toThrow(/bud/);
+  });
+  it('a started item cannot be locked and restage into Later is refused', () => {
+    let s = reduce(emptyState(), { type: 'start', ts: 1, task: 'T', title: 't' } as never);
+    s = reduce(s, { type: 'add', ts: 2, item: 'a', kind: 'extra', text: 'x' } as never);
+    expect(() => reduce(s, { type: 'restage', ts: 3, item: 'a', stage: 'Later' } as never)).toThrow(
+      /bud/,
+    );
+    s = reduce(s, { type: 'doing', ts: 3, item: 'a' } as never);
+    expect(() => reduce(s, { type: 'lock', ts: 4, item: 'a', ownerWord: 'bud' } as never)).toThrow(
+      /started/,
+    );
   });
 });

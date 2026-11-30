@@ -55,7 +55,7 @@ try {
           if (!worthAdding(m.text) || known.has(label)) continue;
           n += 1;
           known.add(label);
-          const flags = bud ? ['--locked', '--feature', 'Later'] : [];
+          const flags = bud ? ['--locked', '--owner', m.text, '--feature', 'Later'] : [];
           spawnSync(
             'node',
             [wf, 'add', `${bud ? 'L' : 'R'}.${n}`, '--kind', 'extra', '--text', label, ...flags],

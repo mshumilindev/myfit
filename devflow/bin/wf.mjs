@@ -208,6 +208,7 @@ export function buildEvent(cmd, { positional, flags }, now = Date.now()) {
         verify: flags.verify === true,
         ...(flags.optional ? { optional: true } : {}),
         ...(flags.locked ? { locked: true } : {}),
+        ...(typeof flags.owner === 'string' ? { ownerWord: flags.owner } : {}),
         ...(flags.probe ? { probe: true } : {}),
         // --for "<feature>": ties a design/risk/plan item to the feature it unlocks (an unapproved design blocks that feature)
         ...(typeof flags.for === 'string' && flags.for.trim() ? { feature: flags.for.trim() } : {}),
@@ -273,8 +274,14 @@ export function buildEvent(cmd, { positional, flags }, now = Date.now()) {
         verdict: String(flags.verdict ?? ''),
         text: rest.join(' '),
       };
-    case 'need':
     case 'lock':
+      return {
+        type: cmd,
+        ts: now,
+        item: first,
+        ...(typeof flags.owner === 'string' ? { ownerWord: flags.owner } : {}),
+      };
+    case 'need':
     case 'unlock':
     case 'unblock':
     case 'unskip':
@@ -496,7 +503,7 @@ export function run(argv, { dir = defaultDir(), now = Date.now() } = {}) {
                 (i) =>
                   /^R\.\d+$/.test(i.id) &&
                   !['done', 'skipped'].includes(i.status) &&
-                  (i.stage ?? 'Development') === 'Development' &&
+                  stageBaseOf(i.stage ?? 'Development') === 'Development' &&
                   stageOfMessage(i.text ?? '') === 'Design',
               )
               .map(
@@ -551,7 +558,19 @@ export function run(argv, { dir = defaultDir(), now = Date.now() } = {}) {
     ];
     for (const [suffix, lane, text] of lanes) {
       const last = run(
-        ['add', `${id}.${suffix}`, '--kind', 'extra', '--text', text, '--locked', '--lane', lane],
+        [
+          'add',
+          `${id}.${suffix}`,
+          '--kind',
+          'extra',
+          '--text',
+          text,
+          '--locked',
+          '--owner',
+          'bud',
+          '--lane',
+          lane,
+        ],
         { dir, now },
       );
       if (last.code !== 0) return last;
@@ -859,7 +878,7 @@ export function intakeFromTranscript({ dir = defaultDir(), transcript = newestTr
           'extra',
           '--text',
           label,
-          ...(bud ? ['--locked', '--lane', 'Development'] : []),
+          ...(bud ? ['--locked', '--owner', m.text, '--lane', 'Development'] : []),
           ...(!bud && stageOfMessage(m.text) === 'Design' ? ['--stage', 'Design'] : []),
           ...(!bud && amendsOf(m.text) && lastId ? ['--amends', lastId] : []),
         ],

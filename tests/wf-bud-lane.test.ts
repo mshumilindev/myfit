@@ -36,6 +36,7 @@ describe('bud lanes', () => {
         kind: 'extra',
         text: 'design x',
         locked: true,
+        ownerWord: 'bud',
         lane: 'Design',
       }),
     );
@@ -58,6 +59,7 @@ describe('bud lanes', () => {
         kind: 'extra',
         text: 'design x',
         locked: true,
+        ownerWord: 'bud',
         lane: 'Design',
       }),
     );
@@ -70,6 +72,7 @@ describe('bud lanes', () => {
         kind: 'extra',
         text: 'build x',
         locked: true,
+        ownerWord: 'bud',
         lane: 'Development · X',
       }),
     );
@@ -103,10 +106,12 @@ describe('bud lanes', () => {
         kind: 'extra',
         text: 'old',
         locked: true,
+        ownerWord: 'bud',
         stage: 'Development · Later',
       }),
     );
     s = reduce(s as never, ev({ type: 'unlock', ts: 4, item: 'L.9' }));
-    expect(get(s, 'L.9')?.stage).toBe('Development');
+    // owner 29.11 (R.160): plain "Development" does not exist, an unlocked item lands in a feature
+    expect(get(s, 'L.9')?.stage).toMatch(/^Development · /);
   });
 });

@@ -15,7 +15,18 @@ const add = (s: never, id: string, ts: number) =>
 describe('per-item Development QA', () => {
   it('every development item gets qa.<id>; pipeline items and locked ones do not', () => {
     let s: never = add(base(), 'D1', 3);
-    s = reduce(s, ev({ type: 'add', ts: 4, item: 'L.1', kind: 'extra', text: 'x', locked: true }));
+    s = reduce(
+      s,
+      ev({
+        type: 'add',
+        ts: 4,
+        item: 'L.1',
+        kind: 'extra',
+        text: 'x',
+        locked: true,
+        ownerWord: 'bud',
+      }),
+    );
     s = reduce(
       s,
       ev({ type: 'add', ts: 5, item: 'tests.9', kind: 'step', stage: 'Tests', text: 't' }),
