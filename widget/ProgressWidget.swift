@@ -1,6 +1,6 @@
 import Cocoa
 
-// devflow-widget-rev: 178
+// devflow-widget-rev: 179
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
 let widgetRev = 172
 func revOf(_ src: String) -> Int {
@@ -2099,7 +2099,8 @@ final class WidgetView: NSView {
         func openDetails() {
             if let s = selected, let sc = snap.cards.first(where: { $0.task == s.0 }), let it = sc.items.first(where: { $0.id == s.1 }) {
                 detailsShown = true
-                let tw = w - 2 * pad - 36
+                let dpx: CGFloat = pad + 38 // owner 30.11 (L.23): details start at the block indent, not left of it over the rail
+                let tw = w - pad - dpx - 36
                 let h1 = wrapped(it.text, 0, 0, tw, 13, 1, false, bold: true)
                 let h2 = wrapped(explain(it), 0, 0, tw, 12, 0.62, false, lh: 1.22)
                 let capH: CGFloat = 16
@@ -2112,7 +2113,7 @@ final class WidgetView: NSView {
                 let canReverify = it.status == "done" && !it.stale && (it.stage.hasPrefix("Development") || it.stage == "Design QA")
                 // action buttons of the opened item: one flow, several per row when they fit (owner 00:15); a dry run (doDraw false) gives the row count for the panel height
                 func detailButtons(_ doDraw: Bool, _ py: CGFloat) -> Int {
-                    let x0 = pad + 18
+                    let x0 = dpx + 18
                     var fx = x0, fy = py + 8
                     var used = false
                     @discardableResult func put(_ label: String, _ filled: Bool, _ tint: NSColor?, _ act: (() -> Void)? = nil) -> CGFloat {
@@ -2201,21 +2202,21 @@ final class WidgetView: NSView {
                 ch += CGFloat(detailButtons(false, 0)) * 40
                 ch += 16
                 if draw {
-                    surface(NSRect(x: pad, y: y, width: w - 2 * pad, height: ch), 16, 0.12, 0.05)
+                    surface(NSRect(x: dpx, y: y, width: w - pad - dpx, height: ch), 16, 0.12, 0.05)
                     colorOf(it).setFill()
-                    NSBezierPath(roundedRect: NSRect(x: pad + 18, y: y + 16 + 7, width: 10, height: 10), xRadius: 3, yRadius: 3).fill()
-                    text("\(it.id) \u{00B7} \(it.from == "owner" && it.status == "todo" ? "Queued from you" : statusLabel(it))", pad + 36, y + 16 + 4, 13, true, 1, true, c: tcolor(statusKey(it)))
+                    NSBezierPath(roundedRect: NSRect(x: dpx + 18, y: y + 16 + 7, width: 10, height: 10), xRadius: 3, yRadius: 3).fill()
+                    text("\(it.id) \u{00B7} \(it.from == "owner" && it.status == "todo" ? "Queued from you" : statusLabel(it))", dpx + 36, y + 16 + 4, 13, true, 1, true, c: tcolor(statusKey(it)))
                     chip("\u{2715}", 0, y + 16, h: 24, right: w - pad - 18, true) { self.selected = nil; self.onChange() }
-                    detailRect = NSRect(x: pad, y: y, width: w - 2 * pad, height: ch)
+                    detailRect = NSRect(x: dpx, y: y, width: w - pad - dpx, height: ch)
                     var py = y + 16 + 24 + 8
                     // what the task was first, then what was done (owner 29.11)
-                    _ = text("TASK", pad + 18, py, 9.5, true, 0.45, true)
+                    _ = text("TASK", dpx + 18, py, 9.5, true, 0.45, true)
                     py += capH
-                    _ = wrapped(it.text, pad + 18, py, tw, 13, 1, true, bold: true)
+                    _ = wrapped(it.text, dpx + 18, py, tw, 13, 1, true, bold: true)
                     py += h1 + 8
-                    _ = text(it.status == "done" ? "WHAT WAS DONE" : "STATE", pad + 18, py, 9.5, true, 0.45, true)
+                    _ = text(it.status == "done" ? "WHAT WAS DONE" : "STATE", dpx + 18, py, 9.5, true, 0.45, true)
                     py += capH
-                    _ = wrapped(explain(it), pad + 18, py, tw, 12, 0.62, true, lh: 1.22)
+                    _ = wrapped(explain(it), dpx + 18, py, tw, 12, 0.62, true, lh: 1.22)
                     py += h2
                     _ = detailButtons(true, py)
                 }
