@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 187
+// devflow-widget-rev: 188
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 187
+let widgetRev = 188
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -1835,7 +1835,8 @@ final class WidgetView: NSView {
                 var row = [t]
                 if i + 1 < tiles.count, tiles[i + 1].span == 1 { row.append(tiles[i + 1]) }
                 let h = row.map { bentoHeight($0) }.max() ?? 0
-                if draw { for (k, rt) in row.enumerated() { drawBentoTile(rt, NSRect(x: pad + CGFloat(k) * (tw + gap), y: y, width: tw, height: h)) } }
+                // a lone tile takes the whole row instead of leaving a hole
+                if draw { for (k, rt) in row.enumerated() { drawBentoTile(rt, NSRect(x: pad + CGFloat(k) * (tw + gap), y: y, width: row.count == 1 ? w - 2 * pad : tw, height: h)) } }
                 y += h + gap
                 i += row.count
             }
