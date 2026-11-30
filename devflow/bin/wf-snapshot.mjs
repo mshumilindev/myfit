@@ -361,8 +361,9 @@ export function summarize(
     // the owner's run (owner 29.11): his open requests plus those finished in the last hour, e.g. 2/4, and what is up next
     run: runOf(items),
     // every step in progress gets its own card with its live note
+    // an item waiting for the owner's approval is not "in progress": it shows only as the orange approval card (owner 30.11)
     doingCards: items
-      .filter((i) => i.status === 'doing')
+      .filter((i) => i.status === 'doing' && !i.needsApproval)
       .slice(0, 6)
       .map((i) => ({
         id: clip(i.id, 20),
