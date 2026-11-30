@@ -240,7 +240,31 @@ async function main() {
   const root = process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
   const dir = join(root, '.claude', 'state');
   if (isAlive(dir)) return;
+  // owner 30.11: a gap since the previous beat means the container (or this process) died; say so, and republish at once so the widget turns green
+  let gapMin = 0;
+  try {
+    const prev = JSON.parse(readFileSync(heartbeatFile(dir), 'utf8'));
+    if (!prev.finished && !prev.handover && Date.now() - Number(prev.ts) > 3 * 60000)
+      gapMin = Math.round((Date.now() - Number(prev.ts)) / 60000);
+  } catch {
+    /* first start */
+  }
   writeBeat(dir, { open: 0, stale: 0 });
+  if (gapMin > 0) {
+    logLine(
+      dir,
+      `RECOVERED after a ${gapMin} min gap (previous watchdog died, usually a container restart); republishing now`,
+    );
+    spawn(process.execPath, [join(HERE, 'wf-publish.mjs')], {
+      detached: true,
+      stdio: 'ignore',
+    }).unref();
+  }
+  for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP'])
+    process.on(sig, () => {
+      logLine(dir, `exit on ${sig} (killed from outside)`);
+      process.exit(0);
+    });
   // never die from one bad cycle (owner 29.11: the watchdog must work 24/7)
   process.on('uncaughtException', (e) => logLine(dir, `uncaught: ${e?.stack ?? e}`));
   process.on('unhandledRejection', (e) => logLine(dir, `unhandled: ${e}`));

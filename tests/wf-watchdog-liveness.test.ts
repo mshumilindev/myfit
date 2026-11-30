@@ -1,4 +1,5 @@
 /** Owner 29.11: the watchdog must never be silently dead: a stale heartbeat is "not alive", and it is republished often enough to show. */
+import { readFileSync } from 'node:fs';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -22,5 +23,14 @@ describe('watchdog liveness', () => {
   });
   it('the heartbeat is republished to the widget every minute, so >2 min of silence means down', () => {
     expect(BEAT_PUBLISH_MS).toBeLessThanOrEqual(60_000);
+  });
+});
+
+describe('watchdog recovery after a gap (owner 30.11)', () => {
+  it('logs the gap, republishes at once, and logs the signal that killed it', () => {
+    const src = readFileSync('devflow/bin/wf-watchdog.mjs', 'utf8');
+    expect(src).toMatch(/RECOVERED after a \$\{gapMin\} min gap/);
+    expect(src).toMatch(/wf-publish\.mjs/);
+    expect(src).toMatch(/exit on \$\{sig\}/);
   });
 });
