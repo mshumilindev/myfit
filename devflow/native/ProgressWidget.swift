@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 201
+// devflow-widget-rev: 202
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 201
+let widgetRev = 202
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -1755,10 +1755,13 @@ final class WidgetView: NSView {
         var note = ""
         var chip = ""
         var chipAction: (() -> Void)? = nil
+        var chip2 = ""
+        var chip2Action: (() -> Void)? = nil
+        var fullTitle = false   // wrap the whole title (open questions), no ellipsis
         var tap: (() -> Void)? = nil
     }
     func halfHeight(_ t: HalfTile, _ iw: CGFloat) -> CGFloat {
-        var h: CGFloat = 12 + CGFloat(capLines(t.cap, iw).count) * 14 + 6 + CGFloat(twoLines(t.title, 15, iw).count) * 18
+        var h: CGFloat = 12 + CGFloat(capLines(t.cap, iw).count) * 14 + 6 + (t.fullTitle ? wrapped(t.title, 0, 0, iw, 15, 1, false, bold: true) : CGFloat(twoLines(t.title, 15, iw).count) * 18)
         if !t.note.isEmpty { h += 4 + wrapped(t.note, 0, 0, iw, 11.5, 0.65, false) }
         if !t.chip.isEmpty { h += 8 + 28 }
         return h + 12
@@ -1770,13 +1773,15 @@ final class WidgetView: NSView {
         var y = r.minY + 12
         for cl in capLines(t.cap, iw) { caps(cl, ix, y, 11, 0.1, 1, true, c: t.color); y += 14 }
         y += 6
-        for l in twoLines(t.title, 15, iw) { text(l, ix, y, 15, true, 1, true); y += 18 }
+        if t.fullTitle { y += wrapped(t.title, ix, y, iw, 15, 1, true, bold: true) }
+        else { for l in twoLines(t.title, 15, iw) { text(l, ix, y, 15, true, 1, true); y += 18 } }
         if !t.note.isEmpty {
             y += 4
             y += wrapped(t.note, ix, y, iw, 11.5, 0.65, true)
         }
         if !t.chip.isEmpty {
-            _ = chip(t.chip, ix, y + 8, tint: t.color, filled: false, h: 28, true) { t.chipAction?() }
+            let c1 = chip(t.chip, ix, y + 8, tint: t.color, filled: false, h: 28, true) { t.chipAction?() }
+            if !t.chip2.isEmpty { _ = chip(t.chip2, ix + c1 + 8, y + 8, tint: t.color, filled: false, h: 28, true) { t.chip2Action?() } }
         }
         if let tp = t.tap { hits.append(Hit(rect: r, action: tp)) }
     }
@@ -1891,6 +1896,17 @@ final class WidgetView: NSView {
             y += h + gap
         }
 
+        // open questions: one full-width tile (the whole question wraps), Answer + Copy question (answer in the chat)
+        let openQs = c.questions.filter { $0.status == "open" }
+        if let q0 = openQs.first {
+            let qkey = "q:" + q0.id
+            let qprompt = c.task + " " + q0.id + ": " + q0.text + (q0.options.isEmpty ? "" : "\nOptions: " + q0.options.joined(separator: " / ")) + "\nMy answer: "
+            let qt = HalfTile(cap: "Open questions \u{00B7} \(openQs.count)", color: kindColor("ask"), title: q0.id + " " + q0.text, note: openQs.count > 1 ? "+\(openQs.count - 1) more waiting" : "", chip: "Answer\u{2026}", chipAction: { self.openAnswer(q0) }, chip2: copied == qkey ? sentMark() : "Copy question", chip2Action: { self.sendToClaude(qprompt, qkey) }, fullTitle: true)
+            let qh = halfHeight(qt, iw0)
+            if draw { drawHalf(qt, NSRect(x: pad, y: y, width: fullW, height: qh)) }
+            y += qh + gap
+        }
+
         // 3. half tiles: Approval, Paused, Queue, Later; pairs share a row, a lone tile takes the whole row
         var halves: [HalfTile] = []
         if !pzItems.isEmpty {
@@ -1898,10 +1914,6 @@ final class WidgetView: NSView {
             let pl: String = pzItems.map { "\($0.id) (\($0.text)): \($0.pausedReason.isEmpty ? "needs my answer" : $0.pausedReason)" }.joined(separator: "; ")
             let pprompt: String = "\(task): paused and waiting for my answer: \(pl). Ask me the question here in the chat as a form with options, wait for my answer, then run wf resume <id> and continue."
             halves.append(HalfTile(cap: "Paused \u{00B7} needs your answer \u{00B7} \(pzItems.count)", color: color("paused"), title: pzItems[0].id + " " + pzItems[0].text, note: pzItems.count == 1 && !pzItems[0].pausedReason.isEmpty ? pzItems[0].pausedReason : "Claude needs your answer to continue.", chip: copied == pkey ? sentMark() : "Copy question prompt", chipAction: { self.sendToClaude(pprompt, pkey) }))
-        }
-        let openQs = c.questions.filter { $0.status == "open" }
-        if let q0 = openQs.first {
-            halves.append(HalfTile(cap: "Open questions \u{00B7} \(openQs.count)", color: kindColor("ask"), title: q0.id + " " + q0.text, note: openQs.count > 1 ? "+\(openQs.count - 1) more waiting" : "Claude waits for your answer.", chip: "Answer\u{2026}", chipAction: { self.openAnswer(q0) }))
         }
         if let a = apItems.first {
             let aid = "ap:" + a.id
