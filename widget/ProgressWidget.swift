@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 193
+// devflow-widget-rev: 194
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 193
+let widgetRev = 194
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -1817,11 +1817,12 @@ final class WidgetView: NSView {
         if !c.doingList.isEmpty {
             let shown = Array(c.doingList.prefix(3))
             let more = c.doingList.count - shown.count
+            let showUpNext = !c.nextLabel.isEmpty && !c.doingList.contains { $0.0 == c.nextLabel }
             func rowH(_ d: (String, String, String)) -> CGFloat { 18 + (d.1.isEmpty ? 0 : 15) + 16 }
             var h: CGFloat = 12 + 14 + 6
             for (i, d) in shown.enumerated() { h += rowH(d) + (i > 0 ? 9 : 0) }
             if more > 0 { h += 4 + 15 }
-            if !c.nextLabel.isEmpty { h += 8 + 15 }
+            if showUpNext { h += 8 + 15 }
             h += 12
             if draw {
                 let kc = kindColor("doing")
@@ -1845,7 +1846,7 @@ final class WidgetView: NSView {
                     hits.append(Hit(rect: NSRect(x: pad, y: ry - 18 - (d.1.isEmpty ? 0 : 15) - 16, width: fullW, height: rowH(d))) { self.selected = (task, did); self.pendingScroll = true; self.setMode(false) })
                 }
                 if more > 0 { text("+\(more) more in progress", ix0, ry + 4, 11.5, false, 0.65, true); ry += 4 + 15 }
-                if !c.nextLabel.isEmpty { text(fit("Up next: " + c.nextLabel, 11.5, false, iw0), ix0, ry + 8, 11.5, false, 0.65, true) }
+                if showUpNext { text(fit("Up next: " + c.nextLabel, 11.5, false, iw0), ix0, ry + 8, 11.5, false, 0.65, true) }
             }
             y += h + gap
         } else if !c.nextLabel.isEmpty {
@@ -1913,7 +1914,7 @@ final class WidgetView: NSView {
             }
             y += bh + gap
         }
-        return renderPrompts(w, y + 8 - gap, c, draw)
+        return renderPrompts(w, y + 8 - gap, c, draw, plain: true)
     }
 
     /// Start-up milestones with a live spinner; a failed step turns red with what still works (design: LoadTasks, LoadError).
@@ -2784,7 +2785,7 @@ final class WidgetView: NSView {
         return renderPrompts(w, y, c, draw)
     }
 
-    func renderPrompts(_ w: CGFloat, _ y0: CGFloat, _ c: Card, _ draw: Bool) -> CGFloat {
+    func renderPrompts(_ w: CGFloat, _ y0: CGFloat, _ c: Card, _ draw: Bool, plain: Bool = false) -> CGFloat {
         let pad: CGFloat = 20
         var y = y0
         // Prompts to copy: a hairline list, one prompt per row.
@@ -2802,11 +2803,14 @@ final class WidgetView: NSView {
                 surface(r, 16, 0.10, 0.04)
                 let ac = accent()
                 let tile = NSRect(x: pad + 14, y: y + 12, width: 28, height: 28)
-                ac.withAlphaComponent(0.20).setFill()
-                NSBezierPath(roundedRect: tile, xRadius: 8, yRadius: 8).fill()
-                drawChipIcon(7, tile.midX, tile.midY, ac)
-                caps("PROMPTS TO COPY", pad + 54, y + 12 + 9, 10.5, 0.1, 1, true, c: ac)
-                text("\(shown.count)", pad + 54 + caps("PROMPTS TO COPY", 0, 0, 10.5, 0.1, 1, false) + 8, y + 12 + 8, 11.5, true, 0.55, true)
+                let lx: CGFloat = plain ? pad + 14 : pad + 54
+                if !plain {
+                    ac.withAlphaComponent(0.20).setFill()
+                    NSBezierPath(roundedRect: tile, xRadius: 8, yRadius: 8).fill()
+                    drawChipIcon(7, tile.midX, tile.midY, ac)
+                }
+                caps("PROMPTS TO COPY", lx, y + 12 + 9, plain ? 11 : 10.5, 0.1, plain ? 0.65 : 1, true, c: plain ? nil : ac)
+                text("\(shown.count)", lx + caps("PROMPTS TO COPY", 0, 0, plain ? 11 : 10.5, 0.1, 1, false) + 8, y + 12 + (plain ? 7 : 8), plain ? 15 : 11.5, true, plain ? 1 : 0.55, true)
                 let chv = NSBezierPath()
                 chv.lineWidth = 1.5; chv.lineCapStyle = .round; chv.lineJoinStyle = .round
                 let hx = w - pad - 20, hy = y + 26
