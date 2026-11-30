@@ -20,6 +20,7 @@ import {
   STALL_AFTER,
   toJournalEntry,
   validateEvent,
+  categoryMismatch,
 } from '../scripts/lib/wf-core.mjs';
 // @ts-expect-error — plain .mjs without type declarations
 import { run } from '../scripts/wf.mjs';
@@ -1211,5 +1212,42 @@ describe('a design closed without owner approval blocks its feature (R.158)', ()
       evidence: 'owner approved the board in chat',
     });
     expect(s.items.find((i: { id: string }) => i.id === 'd2').needsApproval).toBeUndefined();
+  });
+});
+
+describe('category must match the item text (owner 30.11)', () => {
+  it('categoryMismatch: a "Design:" text is only valid in Design; Later is exempt', () => {
+    expect(categoryMismatch('Design: widget modes', 'Development · Widget modes')).toEqual({
+      want: 'Design',
+      have: 'Development · Widget modes',
+    });
+    expect(categoryMismatch('Design: widget modes', 'Design')).toBeNull();
+    expect(categoryMismatch('Design: cluster view', 'Later')).toBeNull();
+    expect(categoryMismatch('Build the toggle', 'Development · X')).toBeNull();
+  });
+  it('add refuses a Design text filed in Development; restage refuses the same', () => {
+    expect(() =>
+      reduce(started(), {
+        type: 'add',
+        ts: T,
+        item: 'z',
+        kind: 'ac',
+        stage: 'Development · Feat',
+        text: 'Design: toggle',
+      }),
+    ).toThrow(/text says «Design»/);
+    let s = reduce(started(), {
+      type: 'add',
+      ts: T,
+      item: 'z',
+      kind: 'ac',
+      stage: 'Design',
+      text: 'Design: toggle',
+    });
+    expect(s.items.find((i) => i.id === 'z')?.stage).toBe('Design');
+    s = reduce(s, { type: 'restage', ts: T, item: 'z', stage: 'Design' });
+    expect(() =>
+      reduce(s, { type: 'restage', ts: T, item: 'z', stage: 'Development · Feat' }),
+    ).toThrow(/cannot be restaged/);
   });
 });

@@ -230,6 +230,28 @@ export function stageList(items) {
  * downstream/design work passes --stage), then the id prefix (ci.1, deploy-test.2 ...), then a keyword guess that only
  * exists for old items that were added before stages were explicit.
  */
+/**
+ * Category must match the work (owner 30.11, hard): an item whose text starts with a category label ("Design: …",
+ * "Spike: …", "Risk: …", "Plan: …", "Tests: …", "Legal: …") may only live in that category, never in a Development feature.
+ */
+const LABEL_STAGE = {
+  design: 'Design',
+  spike: 'Spike',
+  risk: 'Risk',
+  plan: 'Plan',
+  tests: 'Tests',
+  legal: 'Legal',
+};
+export function categoryMismatch(text, stage) {
+  const m = /^\s*(design|spike|risk|plan|tests|legal)\s*[:\u2014-]/i.exec(String(text ?? ''));
+  if (!m) return null;
+  const want = LABEL_STAGE[m[1].toLowerCase()];
+  const have = stageBaseOf(String(stage ?? ''));
+  // Later is a parking lane for locked items, not a work category
+  if (have === 'Later') return null;
+  return have === want ? null : { want, have: String(stage ?? '') || 'Development' };
+}
+
 export function guessStage(i) {
   if (i.stage) return String(i.stage);
   const byId = {
@@ -706,6 +728,16 @@ function reduceCore(state, event) {
         !/^dev-qa\.[123]$/.test(String(event.item))
       )
         throw new Error(`${event.item}: only QA items live in Development QA (owner 29.11)`);
+      if (!event.locked) {
+        const mm = categoryMismatch(
+          event.text,
+          guessStage({ id: event.item, text: event.text, stage: event.stage }),
+        );
+        if (mm)
+          throw new Error(
+            `${event.item}: the text says «${mm.want}» but the item is filed in «${mm.have}»; file it in the ${mm.want} category (--stage ${mm.want}), not in a Development feature (owner 30.11)`,
+          );
+      }
       // plain "Development" must not exist (owner 29.11, R.139/R.160): build work always lives under a feature
       if (
         !event.locked &&
@@ -1277,6 +1309,13 @@ function reduceCore(state, event) {
         throw new Error(
           `${item.id}: plain Development does not exist; use "Development · <feature>" (owner 29.11)`,
         );
+      {
+        const mm = categoryMismatch(item.text, event.stage);
+        if (mm)
+          throw new Error(
+            `${item.id}: the text says «${mm.want}», so it cannot be restaged to «${mm.have}» (owner 30.11)`,
+          );
+      }
       item.stage = String(event.stage ?? '').slice(0, 40);
       return next;
     }
