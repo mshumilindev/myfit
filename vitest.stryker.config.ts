@@ -25,6 +25,7 @@ export default defineConfig({
       'tests/wf-shipped-request.test.ts',
       'tests/wf-snapshot.test.ts',
       'tests/wf-stage-order.test.ts',
+      'tests/wf-state-queries.test.ts',
       'tests/wf-summary.test.ts',
       'tests/wf-triage.test.ts',
       'tests/wf-validate.test.ts',
