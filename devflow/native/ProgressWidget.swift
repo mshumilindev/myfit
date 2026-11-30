@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 184
+// devflow-widget-rev: 185
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 184
+let widgetRev = 185
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -705,6 +705,16 @@ final class WidgetView: NSView {
     var snap = Snapshot()
     var note = ""
     var tab = 0
+    /// Widget mode (owner-approved design L.20/L.22): Full (all blocks) or Bento (tiles). Persisted in ~/.devflow/mode, default Full.
+    var bentoMode: Bool = ((try? String(contentsOfFile: NSHomeDirectory() + "/.devflow/mode", encoding: .utf8)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines) == "bento"
+    func setMode(_ bento: Bool) {
+        guard bento != bentoMode else { return }
+        bentoMode = bento
+        try? FileManager.default.createDirectory(atPath: NSHomeDirectory() + "/.devflow", withIntermediateDirectories: true)
+        try? (bento ? "bento" : "full").write(toFile: NSHomeDirectory() + "/.devflow/mode", atomically: true, encoding: .utf8)
+        scrollY = 0; selected = nil
+        onChange()
+    }
     var moreOpen = false
     var cardIdx = 0
     var followed = ""
@@ -1637,6 +1647,204 @@ final class WidgetView: NSView {
         return y + 20
     }
 
+    // MARK: Full / Bento modes (owner-approved boards Modes01-09, Bento20)
+    /// Header row of the Tasks tab: task name with its percent on the left, the Full | Bento toggle on the right.
+    func renderModeRow(_ w: CGFloat, _ y0: CGFloat, _ c: Card, _ draw: Bool) -> CGFloat {
+        let pad: CGFloat = 20
+        let rowH: CGFloat = 30
+        if draw {
+            let nw = text(fit(c.task, 13, true, w * 0.35), pad, y0 + 7, 13, true, 1, true)
+            text("\(c.pct)% \u{00B7} \(c.done)/\(c.total)", pad + nw + 8, y0 + 8, 11, false, 0.6, true)
+            let fw = text("Full", 0, 0, 11, true, 1, false) + 24
+            let bw = text("Bento", 0, 0, 11, true, 1, false) + 24
+            let seg = NSRect(x: w - pad - fw - bw - 4, y: y0 + 1, width: fw + bw + 4, height: rowH - 2)
+            ov(0.35).setStroke()
+            let outline = NSBezierPath(roundedRect: seg.insetBy(dx: 0.5, dy: 0.5), xRadius: seg.height / 2, yRadius: seg.height / 2)
+            outline.lineWidth = 1
+            outline.stroke()
+            let fr = NSRect(x: seg.minX + 2, y: seg.minY + 2, width: fw, height: seg.height - 4)
+            let br = NSRect(x: fr.maxX, y: seg.minY + 2, width: bw, height: seg.height - 4)
+            let onR = bentoMode ? br : fr
+            accent().withAlphaComponent(0.45).setFill()
+            NSBezierPath(roundedRect: onR, xRadius: onR.height / 2, yRadius: onR.height / 2).fill()
+            text("Full", fr.minX + 12, fr.minY + 5, 11, true, bentoMode ? 0.6 : 1, true)
+            text("Bento", br.minX + 12, br.minY + 5, 11, true, bentoMode ? 1 : 0.6, true)
+            hits.append(Hit(rect: fr, action: { self.setMode(false) }))
+            hits.append(Hit(rect: br, action: { self.setMode(true) }))
+        }
+        return y0 + rowH + 12
+    }
+
+    /// One Bento tile. Tiles with nothing to show are simply not built (same rule as the Full cards).
+    struct BentoTile {
+        var span = 1
+        var cap = ""
+        var color: NSColor
+        var big = ""
+        var bigSize: CGFloat = 22
+        var title = ""
+        var note = ""
+        var frac: CGFloat? = nil
+        var chipLabel = ""
+        var chipAction: (() -> Void)? = nil
+        var tap: (() -> Void)? = nil
+    }
+
+    func bentoHeight(_ t: BentoTile) -> CGFloat {
+        var h: CGFloat = 12 + 14
+        if !t.big.isEmpty { h += t.bigSize + 8 }
+        if !t.title.isEmpty { h += 20 }
+        if !t.note.isEmpty { h += 17 }
+        if t.frac != nil { h += 14 }
+        if !t.chipLabel.isEmpty { h += 40 }
+        return h + 10
+    }
+
+    func drawBentoTile(_ t: BentoTile, _ r: NSRect) {
+        t.color.withAlphaComponent(darkTheme ? 0.16 : 0.12).setFill()
+        NSBezierPath(roundedRect: r, xRadius: 14, yRadius: 14).fill()
+        t.color.withAlphaComponent(0.5).setStroke()
+        let ip = NSBezierPath(roundedRect: r.insetBy(dx: 0.5, dy: 0.5), xRadius: 14, yRadius: 14)
+        ip.lineWidth = 1
+        ip.stroke()
+        let ix = r.minX + 12
+        let iw = r.width - 24
+        var y = r.minY + 12
+        caps(t.cap.uppercased(), ix, y, 10.5, 0.1, 1, true, c: t.color)
+        y += 14
+        if !t.big.isEmpty {
+            text(t.big, ix, y + 2, t.bigSize, true, 1, true)
+            y += t.bigSize + 8
+        }
+        if !t.title.isEmpty {
+            let f = fit(t.title, 13, true, iw)
+            if f != t.title { cutTips.append((NSRect(x: ix, y: y, width: iw, height: 18), t.title)) }
+            text(f, ix, y + 2, 13, true, 1, true)
+            y += 20
+        }
+        if !t.note.isEmpty {
+            let f = fit(t.note, 11.5, false, iw)
+            if f != t.note { cutTips.append((NSRect(x: ix, y: y, width: iw, height: 16), t.note)) }
+            text(f, ix, y, 11.5, false, 0.65, true)
+            y += 17
+        }
+        if let fr = t.frac {
+            let track = NSRect(x: ix, y: y + 4, width: iw, height: 4)
+            ov(0.14).setFill()
+            NSBezierPath(roundedRect: track, xRadius: 2, yRadius: 2).fill()
+            if fr > 0 {
+                t.color.setFill()
+                NSBezierPath(roundedRect: NSRect(x: track.minX, y: track.minY, width: max(4, track.width * min(1, fr)), height: 4), xRadius: 2, yRadius: 2).fill()
+            }
+            y += 14
+        }
+        if !t.chipLabel.isEmpty {
+            _ = chip(t.chipLabel, ix, y + 6, tint: t.color, filled: false, h: 28, true) { t.chipAction?() }
+        }
+        if let tp = t.tap { hits.append(Hit(rect: r, action: tp)) }
+    }
+
+    func renderBento(_ w: CGFloat, _ y0: CGFloat, _ c: Card, _ draw: Bool) -> CGFloat {
+        let pad: CGFloat = 20
+        let gap: CGFloat = 8
+        let tw = (w - 2 * pad - gap) / 2
+        func isDone(_ i: Item) -> Bool { (i.status == "done" && !i.stale && !i.reverify) || (i.status == "skipped" && i.na) }
+        func blockOf(_ g: String) -> Int {
+            if ["Spike", "Design", "Risk", "Plan"].contains(g) { return 0 }
+            if g.hasPrefix("Development") || g == "Design QA" || g == "Legal" { return 1 }
+            if g == "Tests" || g == "Quality gate" { return 2 }
+            if ["CI", "Deploy test", "Deploy prod"].contains(g) { return 3 }
+            return 4
+        }
+        let blockNames = ["Preparation", "Development", "Verification", "cpd", "Other"]
+        let blockCols: [NSColor] = [
+            NSColor(srgbRed: 0x9b / 255.0, green: 0x7b / 255.0, blue: 0xf0 / 255.0, alpha: 1),
+            NSColor(srgbRed: 0x4d / 255.0, green: 0x94 / 255.0, blue: 0xf2 / 255.0, alpha: 1),
+            NSColor(srgbRed: 0xe3 / 255.0, green: 0xab / 255.0, blue: 0x40 / 255.0, alpha: 1),
+            NSColor(srgbRed: 0x40 / 255.0, green: 0xbd / 255.0, blue: 0x78 / 255.0, alpha: 1),
+            NSColor(white: 0.6, alpha: 1),
+        ]
+        let task = c.task
+        var tiles: [BentoTile] = []
+        // approval first: work stops until the owner answers (Bento20)
+        for it in c.items.filter({ $0.approval }).prefix(2) {
+            let id = it.id
+            tiles.append(BentoTile(span: 2, cap: "Needs owner approval", color: color("approval"), title: id + " " + it.text, note: "Tap to open the approval in Full", frac: nil, tap: { self.selected = (task, id); self.pendingScroll = true; self.setMode(false) }))
+        }
+        let finished = c.total > 0 && c.done == c.total
+        tiles.append(BentoTile(span: 2, cap: finished ? "Finished \u{2713}" : "Progress", color: color("done"), big: "\(c.pct)%", bigSize: 34, note: "\(c.done) of \(c.total)", frac: CGFloat(c.pct) / 100))
+        // in progress: one tile per parallel step, or the next step with its Copy prompt
+        if c.doingList.isEmpty {
+            if !c.nextLabel.isEmpty {
+                let key = "next:" + c.task + ":0"
+                let prompt = c.nextPrompt
+                let kind = c.nextKind
+                tiles.append(BentoTile(span: 2, cap: "Next step", color: kindColor("next"), title: c.nextLabel, note: c.nextNote, chipLabel: kind == "cpd" ? (copied == key ? sentMark() : "Run cpd") : (copied == key ? sentMark() : "Copy prompt"), chipAction: { if kind == "cpd" { self.runCpd() } else { self.sendToClaude(prompt, key) } }))
+            }
+        } else {
+            let n = c.doingList.count
+            for (i, d) in c.doingList.enumerated() {
+                let pct = i < c.doingPct.count ? c.doingPct[i] : -1
+                let head = "In progress" + (c.runTotal > 1 ? " \u{00B7} \(c.runDone)/\(c.runTotal)" : "")
+                tiles.append(BentoTile(span: n == 1 ? 2 : 1, cap: head, color: kindColor("doing"), title: d.0, note: d.1.isEmpty ? (pct >= 0 ? "\(pct)%" : "no progress reported") : d.1, frac: pct >= 0 ? CGFloat(pct) / 100 : 0, tap: { self.selected = (task, d.0); self.pendingScroll = true; self.setMode(false) }))
+            }
+        }
+        let paused = c.items.filter { $0.paused }
+        if !paused.isEmpty {
+            let id = paused[0].id
+            tiles.append(BentoTile(span: 2, cap: "Paused \u{00B7} needs your answer", color: color("paused"), title: id + " " + paused[0].text, note: "Copy the question prompt in Full", tap: { self.selected = (task, id); self.pendingScroll = true; self.setMode(false) }))
+        }
+        let rv = c.items.filter { $0.reverify }
+        if !rv.isEmpty { tiles.append(BentoTile(span: 1, cap: "Re-verifying", color: rvColor(), big: "\(rv.count)", note: rv.prefix(3).map { $0.id }.joined(separator: " \u{00B7} "))) }
+        let qn = queueCount(c)
+        if qn > 0 { tiles.append(BentoTile(span: 1, cap: "Queue", color: color("todo"), big: "\(qn)", note: "tap to add", tap: { self.setMode(false); self.openComposer() })) }
+        let later = c.items.filter { $0.stage == "Later" }
+        if !later.isEmpty { tiles.append(BentoTile(span: 1, cap: "Later", color: color("skipped"), big: "\(later.filter { isDone($0) }.count)/\(later.count)", note: "tap to open in Full", tap: { self.setMode(false) })) }
+        // categories: one tile per block, then one per group seen in Full
+        let order = ["Spike", "Design", "Risk", "Plan", "Development", "Design QA", "Development QA", "Tests", "Quality gate", "CI", "Deploy test", "Deploy prod", "Legal"]
+        var groups: [String] = []
+        for it in c.items { let g = it.stage.isEmpty ? "Development" : it.stage; if g != "Later" && !groups.contains(g) { groups.append(g) } }
+        func rank(_ g: String) -> Int { order.firstIndex(of: g) ?? (blockOf(g) == 1 ? 4 : 99) }
+        let seen = groups
+        groups.sort { a, b in
+            let ra = rank(a), rb = rank(b)
+            if ra != rb { return ra < rb }
+            return (seen.firstIndex(of: a) ?? 0) < (seen.firstIndex(of: b) ?? 0)
+        }
+        for b in 0..<5 {
+            let gs = groups.filter { blockOf($0) == b }
+            if gs.isEmpty { continue }
+            let bi = c.items.filter { $0.stage != "Later" && blockOf($0.stage.isEmpty ? "Development" : $0.stage) == b }
+            let bd = bi.filter { isDone($0) }.count
+            tiles.append(BentoTile(span: 2, cap: blockNames[b], color: blockCols[b], big: "\(bi.isEmpty ? 0 : bd * 100 / bi.count)%", bigSize: 22, note: "\(bd) of \(bi.count)", frac: bi.isEmpty ? 0 : CGFloat(bd) / CGFloat(bi.count), tap: { self.setMode(false) }))
+            for g in gs {
+                let its = c.items.filter { ($0.stage.isEmpty ? "Development" : $0.stage) == g }
+                let gd = its.filter { isDone($0) }.count
+                tiles.append(BentoTile(span: 1, cap: g.replacingOccurrences(of: "Development \u{00B7} ", with: ""), color: blockCols[b], big: "\(gd)/\(its.count)", frac: its.isEmpty ? 0 : CGFloat(gd) / CGFloat(its.count), tap: { self.setMode(false) }))
+            }
+        }
+        // lay out: span-2 tiles take a row, span-1 tiles pair up; a row is as tall as its tallest tile
+        var y = y0
+        var i = 0
+        while i < tiles.count {
+            let t = tiles[i]
+            if t.span == 2 {
+                let h = bentoHeight(t)
+                if draw { drawBentoTile(t, NSRect(x: pad, y: y, width: w - 2 * pad, height: h)) }
+                y += h + gap
+                i += 1
+            } else {
+                var row = [t]
+                if i + 1 < tiles.count, tiles[i + 1].span == 1 { row.append(tiles[i + 1]) }
+                let h = row.map { bentoHeight($0) }.max() ?? 0
+                if draw { for (k, rt) in row.enumerated() { drawBentoTile(rt, NSRect(x: pad + CGFloat(k) * (tw + gap), y: y, width: tw, height: h)) } }
+                y += h + gap
+                i += row.count
+            }
+        }
+        return y + 8
+    }
+
     /// Start-up milestones with a live spinner; a failed step turns red with what still works (design: LoadTasks, LoadError).
     func renderLoading(_ w: CGFloat, _ y0: CGFloat, _ draw: Bool) -> CGFloat {
         let pad: CGFloat = 20
@@ -1724,6 +1932,9 @@ final class WidgetView: NSView {
             }
             y += 28 + 16
         }
+
+        y = renderModeRow(w, y, c, draw)
+        if bentoMode { return renderBento(w, y, c, draw) }
 
         // Main card: big percent, count, status badge, progress bar, task, branch and the short description.
         let ix = pad + 20
