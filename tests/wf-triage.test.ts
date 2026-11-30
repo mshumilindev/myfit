@@ -88,3 +88,28 @@ describe('pending approval stops everything (owner 30.11)', () => {
     expect(decideStop({ state: noPending, mtimeMs: Date.now() }).block).toBe(true);
   });
 });
+
+describe('IDLE-WORK nag (owner 30.11)', () => {
+  const MIN = 60_000;
+  const state = (extra: object = {}) => ({
+    task: { id: 'T' },
+    items: [{ id: 'a', status: 'doing', ...extra }],
+  });
+  it('repeats every 2 minutes while open work is untouched, and stays quiet on paused or approval waits', async () => {
+    const { signal } = await import('../devflow/bin/wf-watch.mjs');
+    const s = state();
+    let r = signal(null, 0, { state: s, alive: true });
+    r = signal(r.next, 1 * MIN, { state: s, alive: true });
+    expect(r.line).toBeNull();
+    r = signal(r.next, 2 * MIN, { state: s, alive: true });
+    expect(r.line).toMatch(/IDLE-WORK a/);
+    r = signal(r.next, 3 * MIN, { state: s, alive: true });
+    expect(r.line === null || !/IDLE-WORK/.test(r.line)).toBe(true);
+    r = signal(r.next, 4 * MIN, { state: s, alive: true });
+    expect(r.line).toMatch(/IDLE-WORK a/);
+    const p = state({ paused: { reason: 'q', at: 0 } });
+    let q = signal(null, 0, { state: p, alive: true });
+    q = signal(q.next, 5 * MIN, { state: p, alive: true });
+    expect(q.line === null || !/IDLE-WORK/.test(q.line)).toBe(true);
+  });
+});

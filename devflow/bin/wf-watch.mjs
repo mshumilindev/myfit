@@ -40,9 +40,28 @@ export function signal(prev, now, { state, alive, stallMs = 10 * MINUTE }) {
     return { line, next };
   }
   if (un.length > 0) next.said = { ...next.said, unatAt: prev.said.unatAt };
+  // IDLE-WORK (owner 30.11): open work with nobody touching it is nagged EVERY 2 minutes until wf changes; the chat is
+  // woken by this line, so a turn that ended with an item in progress cannot stay idle. Paused and approval waits are not idle.
+  const items = state?.items ?? [];
+  const running = items.filter((i) => i.status === 'doing');
+  const waitingOnOwner = ap.length > 0 || (running.length > 0 && running.every((i) => i.paused));
+  if (
+    open > 0 &&
+    !waitingOnOwner &&
+    un.length === 0 &&
+    prev.fp === fp &&
+    now - next.since >= 2 * MINUTE &&
+    now - (prev.said.idleAt ?? 0) >= 2 * MINUTE
+  ) {
+    const who = running.map((i) => i.id).join(', ') || 'the next item';
+    line = `IDLE-WORK ${who}: no wf activity for ${Math.round((now - next.since) / MINUTE)} min with ${open} open; continue now (wf note / wf done), do not end the turn`;
+    next.said = { ...prev.said, idleAt: now };
+    return { line, next };
+  }
+  if (prev.said.idleAt) next.said = { ...next.said, idleAt: prev.said.idleAt };
   if (prev.fp !== fp) {
     line = `CHANGED: ${open} open, ${doing ? 'something doing' : 'nothing doing'}`;
-    next.said = { unatAt: next.said.unatAt, apAt: next.said.apAt };
+    next.said = { unatAt: next.said.unatAt, apAt: next.said.apAt }; // idleAt resets with the change
   } else if (open > 0 && !alive && !next.said.dead) {
     line = 'WATCHDOG-DEAD: open work but the daemon heartbeat is gone';
     next.said = { ...next.said, dead: true };
