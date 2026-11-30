@@ -6,7 +6,7 @@ import { designGate } from '../core/wf-design-gate.mjs';
 
 try {
   const root = resolve(process.env.CLAUDE_PROJECT_DIR ?? process.cwd());
-  const file = join(process.env.WF_STATE_DIR ?? join(root, '.claude/state'), 'wf.json');
+  const file = join(process.env.WF_STATE_DIR ?? join(root, '.claude', 'state'), 'wf.json');
   if (!existsSync(file)) process.exit(0);
   const payload = JSON.parse(readFileSync(0, 'utf8') || '{}');
   const state = JSON.parse(readFileSync(file, 'utf8'));
