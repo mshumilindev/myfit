@@ -131,10 +131,7 @@ const ROOT = resolve(process.env.CLAUDE_PROJECT_DIR ?? process.cwd());
 /** E5-backed proof that an outdated CI/deploy step was re-run by a real cpd: the word is fresh and a run id is cited. */
 function cpdRunProof(evidence) {
   if (typeof evidence !== 'string' || !/\brun\s+\d{6,}\b/i.test(evidence)) return false;
-  const at = cpdAt(
-    join(process.env.WF_STATE_DIR ?? join(ROOT, '.claude/state'), 'cpd-ok.json'),
-    process.env.WF_TRANSCRIPT_ROOT || undefined,
-  );
+  const at = cpdAt(join(defaultDir(), 'cpd-ok.json'), process.env.WF_TRANSCRIPT_ROOT || undefined);
   return Boolean(at) && Date.now() - at < CPD_TTL_MS;
 }
 const defaultDir = () => process.env.WF_STATE_DIR ?? join(ROOT, '.claude/state');
