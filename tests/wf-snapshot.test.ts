@@ -261,3 +261,34 @@ describe('project identity in the snapshot', () => {
     expect(snap.project.logoLight).toMatch(/^logo\/.+\.png$/);
   }, 60000);
 });
+
+describe('paused item in the snapshot (R.182)', () => {
+  it('keeps the paused flag and reason on the item and its in-progress card', async () => {
+    const { mkdtempSync, mkdirSync, writeFileSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const root = mkdtempSync(join(tmpdir(), 'pz-'));
+    mkdirSync(join(root, '.claude', 'state'), { recursive: true });
+    const wf = {
+      task: 'T-1',
+      items: [
+        {
+          id: 'a',
+          kind: 'ac',
+          text: 'pick one',
+          status: 'doing',
+          paused: { reason: 'option A or B', at: now },
+        },
+        { id: 'b', kind: 'ac', text: 'next', status: 'todo' },
+      ],
+      applied: 0,
+    };
+    writeFileSync(join(root, '.claude', 'state', 'wf.json'), JSON.stringify(wf));
+    const snap = buildSnapshot({ root, now, label: 'test' });
+    const t = snap.tasks[0];
+    const a = t.blocks.find((i: { id: string }) => i.id === 'a');
+    expect(a.paused).toBe(true);
+    expect(a.pausedReason).toBe('option A or B');
+    expect(t.doingCards[0].paused).toBe(true);
+  });
+});

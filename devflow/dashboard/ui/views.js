@@ -365,17 +365,19 @@ export function squareGrid(t) {
   const cls = (i) =>
     i.approval
       ? 'approval'
-      : i.reverify
-        ? 'reverify'
-        : i.rechecking
-          ? 'rechecking'
-          : i.lockedNow
-            ? 'locked'
-            : i.status === 'done' && i.stale
-              ? 'todo'
-              : i.status === 'skipped' && i.na
-                ? 'na'
-                : i.status;
+      : i.paused
+        ? 'paused'
+        : i.reverify
+          ? 'reverify'
+          : i.rechecking
+            ? 'rechecking'
+            : i.lockedNow
+              ? 'locked'
+              : i.status === 'done' && i.stale
+                ? 'todo'
+                : i.status === 'skipped' && i.na
+                  ? 'na'
+                  : i.status;
   return h(
     'div',
     { class: 'sq-grid' },
@@ -411,7 +413,7 @@ export function squareGrid(t) {
           class: `sq s-${cls(i)}${i.amends ? ' amends' : ''}`,
           tabindex: '0',
           title: [
-            `${i.id} \u00b7 ${i.rechecking ? 'recheck running' : i.approval ? "needs the owner's approval: the whole feature waits" : i.reverify ? 're-verifying' : i.stale ? 're-run needed' : i.lockedNow ? 'locked (bud): starts when all other work is closed' : i.status}`,
+            `${i.id} \u00b7 ${i.rechecking ? 'recheck running' : i.approval ? "needs the owner's approval: the whole feature waits" : i.paused ? `paused: ${i.pausedReason || "needs the owner's answer"}` : i.reverify ? 're-verifying' : i.stale ? 're-run needed' : i.lockedNow ? 'locked (bud): starts when all other work is closed' : i.status}`,
             i.lane ? `Category: ${i.lane}` : '',
             i.text,
             i.note,
@@ -434,6 +436,7 @@ export function squareGrid(t) {
         rechecking: 1,
         reverify: 1,
         approval: 1,
+        paused: 1,
         doing: 2,
         todo: 3,
         locked: 4,
@@ -497,6 +500,7 @@ export function squareGrid(t) {
               ...[
                 ['done', done],
                 ['reverify', its.filter((i) => cls(i) === 'reverify').length],
+                ['paused', its.filter((i) => cls(i) === 'paused').length],
                 ['doing', its.filter((i) => cls(i) === 'doing').length],
               ]
                 .filter(([, n]) => n > 0)

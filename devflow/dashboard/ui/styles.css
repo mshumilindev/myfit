@@ -1713,6 +1713,20 @@ body {
 .sq.s-reverify {
   background: #dc5cc7;
 }
+.sq.s-paused {
+  background: #b8d94b;
+  position: relative;
+}
+.sq.s-paused::after {
+  content: '';
+  position: absolute;
+  inset: 3px 3px;
+  background: linear-gradient(90deg, #10200a 0 35%, transparent 35% 65%, #10200a 65% 100%);
+  border-radius: 1px;
+}
+.sq-fill.s-paused {
+  background: #b8d94b;
+}
 .sq.s-approval {
   background: #ff7f1a;
   position: relative;
