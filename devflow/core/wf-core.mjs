@@ -440,6 +440,7 @@ function seedApprovedChain(next, item) {
       stage: `Development · ${name}`,
       feature: name,
       designOf: item.id,
+      ...(item.canvas ? { canvas: item.canvas } : {}),
     };
     next.items.push(dev);
   }
@@ -943,6 +944,14 @@ function reduceCore(state, event) {
         .slice(0, 300);
       if (!link) throw new Error('canvas needs a link or board ids');
       item.canvas = link;
+      // owner 30.11: every build/QA square of a design carries the same canvas link, so UI work is always compared with the boards
+      for (const o of next.items)
+        if (
+          o.designOf === item.id ||
+          o.qaOf === item.id ||
+          (o.qaOf && next.items.find((x) => x.id === o.qaOf)?.designOf === item.id)
+        )
+          o.canvas = link;
       return next;
     }
     case 'unstart': {
