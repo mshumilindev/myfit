@@ -1,6 +1,6 @@
 import Cocoa
 
-// devflow-widget-rev: 176
+// devflow-widget-rev: 177
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
 let widgetRev = 172
 func revOf(_ src: String) -> Int {
@@ -2314,7 +2314,7 @@ final class WidgetView: NSView {
                     if it.reverify {
                         pulsingRV.append(r)
                         colorOf(it).setFill()
-                    } else if it.status == "doing" {
+                    } else if it.status == "doing" && !it.approval {
                         pulsing.append(r)
                         color("doing").setFill()
                     } else if it.status == "skipped" && it.na {
