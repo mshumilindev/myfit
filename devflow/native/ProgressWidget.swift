@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 196
+// devflow-widget-rev: 197
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 196
+let widgetRev = 197
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -652,7 +652,12 @@ func branchColor(_ b: Branch) -> NSColor {
 }
 func branchAge(_ b: Branch) -> String {
     let f = ISO8601DateFormatter()
-    guard let d = f.date(from: b.date) else { return "" }
+    var parsed = f.date(from: b.date)
+    if parsed == nil {
+        let df = DateFormatter(); df.locale = Locale(identifier: "en_US_POSIX"); df.dateFormat = "yyyy-MM-dd"
+        parsed = df.date(from: String(b.date.prefix(10)))
+    }
+    guard let d = parsed else { return "" }
     let mins = max(0, Int(Date().timeIntervalSince(d) / 60))
     if mins < 60 { return "\(max(1, mins)) min ago" }
     if mins < 1440 { return "\(mins / 60) h ago" }
@@ -3007,11 +3012,11 @@ final class WidgetView: NSView {
         var metaColor: NSColor = color("doing")
         var barColor: NSColor = color("doing")
         if mode == "cpd" {
-            meta = "\(b.ahead) commit\(b.ahead == 1 ? "" : "s") \u{00B7} \(branchAge(b))"
+            meta = "\(b.ahead) commit\(b.ahead == 1 ? "" : "s")" + (branchAge(b).isEmpty ? "" : " \u{00B7} \(branchAge(b))")
             metaColor = tcolor("skipped")
             barColor = color("skipped")
         } else {
-            meta = "\(b.ahead) ahead \u{00B7} \(branchAge(b))"
+            meta = "\(b.ahead) ahead" + (branchAge(b).isEmpty ? "" : " \u{00B7} \(branchAge(b))")
             let d = branchDays(b)
             if d < 0 || d > 14 { metaColor = tcolor("rerun"); barColor = NSColor(srgbRed: 0.42, green: 0.447, blue: 0.502, alpha: 1) }
             else if d > 3 { metaColor = tcolor("skipped"); barColor = color("skipped") }
