@@ -28,7 +28,7 @@ export function evidenceRule(item, event) {
   return null;
 }
 
-const STATE = /(\.claude\/state\/|wf\.json|wf-events\.jsonl|\.devflow\/mirror)/;
+const STATE = /(\.claude\/state\b|wf\.json|wf-events\.jsonl|\.devflow\/mirror)/;
 export const CPD_TTL_MS = 4 * 3_600_000;
 
 /** E4: the wf state is event-sourced; nothing but the wf CLI may write it. E5: push/deploy only after the owner's `cpd`. */
@@ -73,21 +73,31 @@ export function ownerFirst(state, event) {
 }
 
 const stripQuoted = (c) => c.replace(/"(?:[^"\\]|\\.)*"|'[^']*'/g, '""');
-const GIT_PUSH = /(^|[;&|(]\s*|\s)git(\s+-[cC]\s+\S+|\s+--[\w-]+(=\S+)?)*\s+push\b/;
+const GIT_PUSH = /(^|[^\w-])git(\s+-[cC]\s+\S+|\s+--[\w-]+(=\S+)?)*\s+push\b/;
 const OTHER_PUSH =
-  /(\bfirebase\s+deploy\b|\bgh\s+api\b[^|;&]*(dispatches|git\/refs)|\bgh\s+release\s+create\b)/;
-/** E5 for a Bash command: true when it pushes or deploys outside the wf-state branch. */
+  /(\bfirebase(-tools)?\s+deploy\b|\bgh\s+workflow\s+run\b|\bgh\s+release\b|\bgh\s+api\b[^|;&]*(dispatches|git\/refs|releases|-X\s*(POST|PUT|PATCH|DELETE))|\bgit\s+tag\b)/;
+const WRAPPER = /\b(sh|bash|zsh|dash|eval|xargs|env|python3?|node)\b/;
+const SINGLE = /^[^;&|\n`$<>()]*$/;
+/** E5 for a Bash command: true when it pushes or deploys outside the wf-state branch. Conservative: unknown shapes are gated. */
 export function isGatedPush(command) {
-  const c = stripQuoted(String(command ?? ''));
-  if (OTHER_PUSH.test(c)) return true;
-  if (!GIT_PUSH.test(c)) return false;
-  const refs =
-    c
-      .split(/\bpush\b/)[1]
-      ?.split(/[;&|]/)[0]
-      ?.trim()
-      .split(/\s+/)
-      .filter((a) => a && !a.startsWith('-')) ?? [];
+  const raw = String(command ?? '');
+  const c = stripQuoted(raw);
+  const mentions = (re) => re.test(c) || (WRAPPER.test(c) && re.test(raw));
+  if (mentions(OTHER_PUSH)) return true;
+  if (!mentions(GIT_PUSH)) return false;
+  // the only allowed push: one plain `git push <remote> <ref>…` where every ref is wf-state, no flags that widen it
+  if (!SINGLE.test(c) || WRAPPER.test(c.replace(/^\s*git\b/, ''))) return true;
+  const after = c.split(/\bpush\b/)[1] ?? '';
+  const words = after.trim().split(/\s+/).filter(Boolean);
+  if (
+    words.some(
+      (w) =>
+        /^--?(all|mirror|tags|follow-tags|delete|d|prune|force|f|force-with-lease)/.test(w) ||
+        w.startsWith('+'),
+    )
+  )
+    return true;
+  const refs = words.filter((w) => !w.startsWith('-'));
   const targets = refs.slice(1).map((r) =>
     r
       .split(':')
@@ -97,27 +107,36 @@ export function isGatedPush(command) {
   return !(targets.length > 0 && targets.every((t) => t === 'wf-state'));
 }
 
-/** E4 for a Bash command: a shell write whose target is a wf state file (reads and `wf` calls are fine). */
+/** E4 for a Bash command: anything that is not a plain reader/wf call but touches a wf state file is a write. */
+const READERS =
+  /^(cat|head|tail|less|more|grep|rg|ls|wc|jq|diff|stat|file|sha\w*sum|md5sum|find|test|\[|echo|printf)\b/;
 export function stateWrite(command) {
-  const c = stripQuoted(String(command ?? ''));
-  return c
-    .split(/[;&|]+/)
-    .map((seg) => seg.trim())
-    .some((seg) => {
-      if (/^(node\s+\S*wf\.mjs|wf)\s/.test(seg) || !STATE.test(seg)) return false;
-      if (
-        /(\bsed\s+-i|\bperl\s+-i|\btee\b|>>?\s*\S*(wf\.json|wf-events|\.claude\/state))/.test(seg)
-      )
-        return true;
-      // mv/cp/rm only when a state path is the TARGET (last argument), rm any state path
-      const m = seg.match(/^(mv|cp|rm)\b(.*)$/);
-      if (!m) return /(writeFile|\.write\(|open\([^)]*['"][wa]['"])/.test(seg);
-      const args = m[2]
-        .trim()
+  const raw = String(command ?? '');
+  if (!STATE.test(raw)) return false;
+  const c = stripQuoted(raw);
+  if (/^\s*(node\s+\S*wf\.mjs|wf)\s/.test(c) && !/[;&|\n]/.test(c)) return false;
+  // any redirect whose target is a state path or a variable
+  if (/>>?\|?\s*(["']?\$|\S*(wf\.json|wf-events|\.claude\/state|\.devflow\/mirror))/.test(raw))
+    return true;
+  const segs = raw
+    .split(/[;&|\n]+/)
+    .map((x) => x.trim())
+    .filter(Boolean);
+  return segs.some((seg) => {
+    if (!STATE.test(seg)) return false;
+    if (/^(node\s+\S*wf\.mjs|wf)\s/.test(seg)) return false;
+    if (/^cp\b/.test(seg)) {
+      const args = seg
         .split(/\s+/)
+        .slice(1)
         .filter((a) => !a.startsWith('-'));
-      return m[1] === 'rm'
-        ? args.some((a) => STATE.test(a))
-        : STATE.test(args[args.length - 1] ?? '');
-    });
+      return STATE.test(args[args.length - 1] ?? '');
+    }
+    if (/^sed\b/.test(seg)) return /\s-\w*i/.test(seg);
+    if (/^(node|python3?)\b/.test(seg))
+      return /(write|unlink|rename|rmSync|copyFile|truncate|remove|open\([^)]*['"][wax+])/i.test(
+        seg,
+      );
+    return !READERS.test(seg);
+  });
 }

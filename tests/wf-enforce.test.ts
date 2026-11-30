@@ -199,3 +199,28 @@ describe('E4/E5 shell parsing (verifier fixes)', () => {
     ).toBeTruthy();
   });
 });
+
+describe('E4/E5 bypass regressions (independent verifier 30.11)', () => {
+  it('gates widened, chained and wrapped pushes', async () => {
+    const { isGatedPush } = await import('../devflow/core/wf-enforce.mjs');
+    for (const c of [
+      'git push origin wf-state --all',
+      'git push origin wf-state && git push origin main',
+      'sh -c "git push origin main"',
+      '/usr/bin/git push',
+      'gh workflow run d.yml',
+      'git tag v1',
+    ])
+      expect(isGatedPush(c), c).toBe(true);
+  });
+  it('blocks scripted and indirect writes to wf state', async () => {
+    const { stateWrite } = await import('../devflow/core/wf-enforce.mjs');
+    for (const c of [
+      "python3 -c \"open('.claude/state/wf.json','w')\"",
+      'f=.claude/state/wf.json; echo x > $f',
+      'git checkout HEAD -- .claude/state/wf.json',
+      'rm -rf .claude/state',
+    ])
+      expect(stateWrite(c), c).toBe(true);
+  });
+});

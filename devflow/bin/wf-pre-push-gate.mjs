@@ -20,7 +20,10 @@ const targets = refspecs.slice(1).map((r) =>
     .pop()
     .replace(/^refs\/heads\//, ''),
 );
-const stateOnly = targets.length > 0 && targets.every((t) => t === 'wf-state');
+const widening = args.some(
+  (a) => /^--?(all|mirror|tags|follow-tags|delete|prune|force|f)\b/.test(a) || a.startsWith('+'),
+);
+const stateOnly = !widening && targets.length > 0 && targets.every((t) => t === 'wf-state');
 if (process.argv.includes('--state-only')) process.exit(stateOnly ? 0 : 1);
 if (stateOnly) process.exit(0);
 if (!process.env.CLAUDECODE && !process.env.CLAUDE_CODE_ENTRYPOINT) process.exit(0);
