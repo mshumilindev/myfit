@@ -425,6 +425,31 @@ const qaItemOf = (i) =>
         qaOf: i.id,
         ...(i.status === 'done' ? { armed: true } : {}),
       };
+/** owner 30.11 (mechanical, not a rule for the chat): an approved design ALWAYS has its feature's Development, then Design QA, then Development QA. */
+function seedApprovedChain(next, item) {
+  if (!(stageBaseOf(guessStage(item)) === 'Design' && !item.optional && !isQaItem(item))) return;
+  let dev = next.items.find((i) => i.designOf === item.id);
+  if (!dev) {
+    const name =
+      String(item.feature || String(item.text ?? '').replace(/^\s*Design:?\s*/i, ''))
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 26) || item.id;
+    dev = {
+      id: `${item.id}.dev`,
+      text: `Build the approved design ${item.id}: ${item.text ?? ''}`.slice(0, 140),
+      kind: 'step',
+      status: 'todo',
+      stage: `Development · ${name}`,
+      feature: name,
+      designOf: item.id,
+    };
+    next.items.push(dev);
+  }
+  next.qaPerItem = true;
+  if (!next.items.some((i) => i.qaOf === item.id)) next.items.push(qaItemOf(item));
+  if (!next.items.some((i) => i.qaOf === dev.id)) next.items.push(qaItemOf(dev));
+}
 /** Development work (and its live QA) still open: no new design may start while any exists (owner 29.11, categorical). */
 export const developmentOpen = (state) =>
   state.items.filter(
@@ -866,6 +891,7 @@ function reduceCore(state, event) {
     case 'qapolicy': {
       // turn per-item QA on for a running task and backfill it for open items and recently finished ones
       next.qaPerItem = true;
+      for (const d of [...next.items]) if (d.approved) seedApprovedChain(next, d);
       const since = Number(event.since ?? 0);
       for (const d of [...next.items]) {
         if (!(devEligible(d) || designEligible(d)) || next.items.some((i) => i.qaOf === d.id))
@@ -988,6 +1014,7 @@ function reduceCore(state, event) {
         throw new Error(`${item.id}: approval needs the owner's own words (--owner "<quote>")`);
       delete item.needsApproval;
       item.approved = { at: event.ts, word: event.ownerWord.trim().slice(0, 160) };
+      seedApprovedChain(next, item);
       return next;
     }
     case 'pause': {
