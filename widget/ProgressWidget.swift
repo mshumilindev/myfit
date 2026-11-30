@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 185
+// devflow-widget-rev: 186
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 185
+let widgetRev = 186
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -3344,6 +3344,7 @@ final class WidgetView: NSView {
             case "tab": tab = Int(arg) ?? 0; moreOpen = false; scrollY = 0; hover = nil; hoverHit = .zero; log.append("tab \(tab)")
             case "scroll": scrollY = arg == "bottom" ? maxScroll : min(maxScroll, CGFloat(Double(arg) ?? 0)); log.append("scroll \(Int(scrollY))")
             case "loadpreview": loadPreview = arg == "off" ? -1 : (Int(arg) ?? 0); onChange(); log.append("loadpreview \(loadPreview)")
+            case "mode": setMode(arg == "bento"); display(); log.append("mode \(bentoMode ? "bento" : "full")")
             case "unhover": hover = nil; hoverHit = .zero; hoverRect = .zero; log.append("unhover")
             case "hover", "click":
                 if let sq = squares.first(where: { $0.1.id == arg }) {
