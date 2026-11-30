@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 210
+// devflow-widget-rev: 211
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 210
+let widgetRev = 211
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -1812,8 +1812,8 @@ final class WidgetView: NSView {
             if finished { badge = "Finished \u{2713}"; key = "done" }
             else if !apItems.isEmpty { badge = "Approval needed"; key = "approval" }
             else if !pzItems.isEmpty { badge = "Paused"; key = "paused" }
-            else if blocked > 0 { badge = "Waiting on \(blocked) blocked"; key = "skipped" }
-            else if !c.doingList.isEmpty { badge = "In progress"; key = "doing" }
+            else if !c.doingList.isEmpty { badge = blocked > 0 ? "In progress \u{00B7} \(blocked) blocked" : "In progress"; key = "doing" }
+            else if blocked > 0 { badge = "\(blocked) blocked"; key = "blocked" }
             let barCol: NSColor = (key == "approval" || key == "paused" || key == "doing") ? color(key) : color("done")
             let top = y + 12
             let bigW = text("\(c.pct)", ix0, top - 4, 34, true, 1, true)
@@ -2101,7 +2101,8 @@ final class WidgetView: NSView {
             var badge = ""
             var badgeKey = "skipped"
             if finished { badge = "Finished \u{2713}"; badgeKey = "done" }
-            else if blocked > 0 { badge = "Waiting on \(blocked) blocked" }
+            else if !c.doingList.isEmpty && (blocked > 0 || c.eta.isEmpty) { badge = blocked > 0 ? "In progress \u{00B7} \(blocked) blocked" : "In progress"; badgeKey = "doing" }
+            else if blocked > 0 { badge = "\(blocked) blocked"; badgeKey = "blocked" }
             else if !c.eta.isEmpty { badge = c.eta; badgeKey = "doing" }
             if !badge.isEmpty {
                 let bw = text(badge, 0, 0, 12, true, 1, false) + 20
