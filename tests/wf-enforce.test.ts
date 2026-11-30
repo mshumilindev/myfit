@@ -5,6 +5,7 @@ import {
   englishOnly,
   evidenceRule,
   singleDoing,
+  ownerFirst,
   toolRule,
   CPD_TTL_MS,
 } from '../devflow/core/wf-enforce.mjs';
@@ -134,5 +135,23 @@ describe('E4 seal and E5 transcript work without Claude hooks', () => {
     expect(isCpdCommand('do the next step and skip anything blocked on cpd and name it')).toBe(
       false,
     );
+  });
+});
+
+describe('E7 owner request first', () => {
+  const st: any = {
+    items: [
+      { id: 'R.9', status: 'todo' },
+      { id: 'x.1', status: 'todo' },
+      { id: 'qa.R.8', qaOf: 'R.8', status: 'todo' },
+    ],
+  };
+  it('blocks other work while an owner request is To do', () => {
+    expect(ownerFirst(st, { type: 'doing', item: 'x.1' })).toMatch(/E7/);
+    expect(ownerFirst(st, { type: 'doing', item: 'R.9' })).toBeNull();
+    expect(ownerFirst(st, { type: 'doing', item: 'qa.R.8' })).toBeNull();
+    expect(
+      ownerFirst({ items: [{ id: 'x.1', status: 'todo' }] } as any, { type: 'doing', item: 'x.1' }),
+    ).toBeNull();
   });
 });

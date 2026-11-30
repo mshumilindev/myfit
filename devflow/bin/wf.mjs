@@ -26,7 +26,7 @@
  * WF_STATE_DIR overrides the directory (tests). Exit codes: 0 ok, 2 rejected input, 1 unexpected error.
  */
 import { createHash } from 'node:crypto';
-import { englishOnly, evidenceRule, singleDoing } from '../core/wf-enforce.mjs';
+import { englishOnly, evidenceRule, ownerFirst, singleDoing } from '../core/wf-enforce.mjs';
 import {
   appendFileSync,
   closeSync,
@@ -485,7 +485,7 @@ function apply(dir, event, args) {
   }
   // owner 30.11: rules are enforced here, in the script, not by the chat remembering them (wf-enforce.mjs)
   {
-    const w = singleDoing(state, event);
+    const w = singleDoing(state, event) ?? (args.flags.force ? null : ownerFirst(state, event));
     if (w) throw new Error(w);
   }
   if (!args.flags.force) {

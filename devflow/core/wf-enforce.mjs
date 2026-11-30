@@ -61,3 +61,17 @@ export function singleDoing(state, event) {
     ? `E6 one-doing: ${other.id} is already in progress; finish it (wf done/block/skip) or wf unstart ${other.id} first`
     : null;
 }
+
+/** E7: an open owner request (R.n) comes before any other work: start it, close it with proof, or block/skip it with a reason. */
+export function ownerFirst(state, event) {
+  if (event?.type !== 'doing') return null;
+  if (/^R\.\d+$/.test(String(event.item)) || event.live) return null;
+  const mine = state.items.find((i) => i.id === event.item);
+  if (mine?.qaOf && /^R\.\d+$/.test(String(mine.qaOf))) return null;
+  const open = state.items.find(
+    (i) => /^R\.\d+$/.test(i.id) && i.status === 'todo' && !i.locked && !i.optional,
+  );
+  return open
+    ? `E7 owner-first: owner request ${open.id} is still To do; do it (wf doing ${open.id}), close it with proof (wf done ${open.id} --evidence "commit <sha>"), or wf skip/block it with a reason before starting ${event.item}`
+    : null;
+}
