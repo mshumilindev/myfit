@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 209
+// devflow-widget-rev: 210
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 209
+let widgetRev = 210
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -1846,7 +1846,8 @@ final class WidgetView: NSView {
         if !c.doingList.isEmpty {
             let shown = Array(c.doingList.prefix(3))
             let more = c.doingList.count - shown.count
-            let showUpNext = !c.nextLabel.isEmpty && !c.doingList.contains { $0.0 == c.nextLabel }
+            let upNext = c.runUp.isEmpty ? (c.doingList.contains { $0.0 == c.nextLabel } ? "" : c.nextLabel) : c.runUp
+            let showUpNext = !upNext.isEmpty
             func rowH(_ d: (String, String, String)) -> CGFloat { 18 + (d.1.isEmpty ? 0 : 15) + 16 }
             var h: CGFloat = 12 + 14 + 6
             for (i, d) in shown.enumerated() { h += rowH(d) + (i > 0 ? 9 : 0) }
@@ -1876,7 +1877,7 @@ final class WidgetView: NSView {
                     hits.append(Hit(rect: NSRect(x: pad, y: ry - 18 - (d.1.isEmpty ? 0 : 15) - 16, width: fullW, height: rowH(d))) { self.selected = (task, did); self.pendingScroll = true; self.setMode(false) })
                 }
                 if more > 0 { text("+\(more) more in progress", ix0, ry + 4, 11.5, false, 0.65, true); ry += 4 + 15 }
-                if showUpNext { text(fit("Up next: " + c.nextLabel, 11.5, false, iw0), ix0, ry + 8, 11.5, false, 0.65, true) }
+                if showUpNext { text(fit("Up next: " + upNext, 11.5, false, iw0), ix0, ry + 8, 11.5, false, 0.65, true) }
             }
             y += h + gap
         } else if !c.nextLabel.isEmpty {
@@ -1917,7 +1918,7 @@ final class WidgetView: NSView {
         }
         halves.append(HalfTile(cap: "Queue" + runHead.replacingOccurrences(of: " \u{00B7} ", with: " \u{00B7} run "), color: nil, title: "+ Add to the queue\u{2026}", note: "Development \u{00B7} Queue", tap: { self.setMode(false); self.openComposer() }))
         let laterN = c.items.filter { $0.stage == "Later" && $0.locked }.count
-        if laterN > 0 { halves.append(HalfTile(cap: "Later", color: nil, title: "\(laterN)", note: "locked until all else is 100%", tap: { self.setMode(false) })) }
+        if laterN > 0 { halves.append(HalfTile(cap: "Later", color: nil, title: "\(laterN)", note: "locked until everything else is 100% done", tap: { self.setMode(false) })) }
         let tw = (fullW - gap) / 2
         var hi = 0
         while hi < halves.count {
