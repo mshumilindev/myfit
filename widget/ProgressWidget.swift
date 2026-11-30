@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 192
+// devflow-widget-rev: 193
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 192
+let widgetRev = 193
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -1706,6 +1706,23 @@ final class WidgetView: NSView {
         return [first, fit(words[i...].joined(separator: " "), size, true, iw)]
     }
 
+    /// uppercase caption wrapped to at most two lines (boards: «Paused · needs your answer · 1» wraps)
+    func capLines(_ s: String, _ iw: CGFloat) -> [String] {
+        let u = s.uppercased()
+        if caps(u, 0, 0, 11, 0.1, 1, false) <= iw { return [u] }
+        let words = u.split(separator: " ").map(String.init)
+        var first = ""
+        var i = 0
+        while i < words.count {
+            let cand = first.isEmpty ? words[i] : first + " " + words[i]
+            if caps(cand, 0, 0, 11, 0.1, 1, false) > iw { break }
+            first = cand
+            i += 1
+        }
+        if first.isEmpty || i >= words.count { return [fit(u, 11, true, iw)] }
+        return [first, words[i...].joined(separator: " ")]
+    }
+
     struct HalfTile {
         var cap: String
         var color: NSColor?
@@ -1716,8 +1733,8 @@ final class WidgetView: NSView {
         var tap: (() -> Void)? = nil
     }
     func halfHeight(_ t: HalfTile, _ iw: CGFloat) -> CGFloat {
-        var h: CGFloat = 12 + 14 + 6 + CGFloat(twoLines(t.title, 15, iw).count) * 18
-        if !t.note.isEmpty { h += 4 + 15 }
+        var h: CGFloat = 12 + CGFloat(capLines(t.cap, iw).count) * 14 + 6 + CGFloat(twoLines(t.title, 15, iw).count) * 18
+        if !t.note.isEmpty { h += 4 + wrapped(t.note, 0, 0, iw, 11.5, 0.65, false) }
         if !t.chip.isEmpty { h += 8 + 28 }
         return h + 12
     }
@@ -1726,13 +1743,12 @@ final class WidgetView: NSView {
         let ix = r.minX + 12
         let iw = r.width - 24
         var y = r.minY + 12
-        caps(fit(t.cap.uppercased(), 11, true, iw), ix, y, 11, 0.1, 1, true, c: t.color)
-        y += 14 + 6
+        for cl in capLines(t.cap, iw) { caps(cl, ix, y, 11, 0.1, 1, true, c: t.color); y += 14 }
+        y += 6
         for l in twoLines(t.title, 15, iw) { text(l, ix, y, 15, true, 1, true); y += 18 }
         if !t.note.isEmpty {
             y += 4
-            text(fit(t.note, 11.5, false, iw), ix, y, 11.5, false, 0.65, true)
-            y += 15
+            y += wrapped(t.note, ix, y, iw, 11.5, 0.65, true)
         }
         if !t.chip.isEmpty {
             _ = chip(t.chip, ix, y + 8, tint: t.color, filled: false, h: 28, true) { t.chipAction?() }
@@ -1763,8 +1779,7 @@ final class WidgetView: NSView {
         let finished = c.total > 0 && c.done == c.total
 
         // 1. main tile: percent + counts, state pill, 6 px bar, task id + watchdog heartbeat, one-line description
-        let sub = !c.blurb.isEmpty ? c.blurb : [c.branch, c.title].filter { !$0.isEmpty }.joined(separator: " \u{00B7} ")
-        let mh: CGFloat = 12 + 34 + 10 + 6 + 10 + 17 + (sub.isEmpty ? 0 : 3 + 16) + 12
+        let mh: CGFloat = 12 + 34 + 10 + 6 + 10 + 17 + 12
         if draw {
             bentoSurface(NSRect(x: pad, y: y, width: fullW, height: mh), nil)
             var badge = "To do"
@@ -1794,7 +1809,6 @@ final class WidgetView: NSView {
                 let label = down ? "\u{25CF} watchdog down \(Int(wdAge)) min" : "\u{25CF} watchdog ok \u{00B7} \(Int(wdAge)) min"
                 text(label, 0, ty + 1.5, 11.5, true, 1, true, right: pad + fullW - 12, c: tcolor(down ? "blocked" : "done"))
             }
-            if !sub.isEmpty { text(fit(sub, 11.5, false, iw0), ix0, ty + 20, 11.5, false, 0.6, true) }
         }
         y += mh + gap
 
@@ -1848,20 +1862,20 @@ final class WidgetView: NSView {
 
         // 3. half tiles: Approval, Paused, Queue, Later; pairs share a row, a lone tile takes the whole row
         var halves: [HalfTile] = []
-        if let a = apItems.first {
-            let aid = "ap:" + a.id
-            let ap: String = "\(task): I APPROVE \(a.id) (\(a.text)) exactly as it is described\(a.canvas.isEmpty ? "" : " on its design/canvas link: " + a.canvas)\(a.evidence.isEmpty ? "" : " (proof: " + String(a.evidence.prefix(200)) + ")"). This message is my approval: record it now with wf approve \(a.id) --owner \"approved by owner via the widget prompt: \(a.id)\", then continue the work of this feature without asking again. If I should have changed something, I will say so in a separate message."
-            halves.append(HalfTile(cap: "Needs your approval \u{00B7} \(apItems.count)", color: color("approval"), title: a.id + " " + a.text, note: apItems.count > 1 ? "+\(apItems.count - 1) more waiting" : "", chip: copied == aid ? sentMark() : "Copy approval prompt", chipAction: { self.sendToClaude(ap, aid) }))
-        }
         if !pzItems.isEmpty {
             let pkey = "pz:" + task
             let pl: String = pzItems.map { "\($0.id) (\($0.text)): \($0.pausedReason.isEmpty ? "needs my answer" : $0.pausedReason)" }.joined(separator: "; ")
             let pprompt: String = "\(task): paused and waiting for my answer: \(pl). Ask me the question here in the chat as a form with options, wait for my answer, then run wf resume <id> and continue."
-            halves.append(HalfTile(cap: "Paused \u{00B7} needs your answer \u{00B7} \(pzItems.count)", color: color("paused"), title: pzItems[0].id + " " + pzItems[0].text, chip: copied == pkey ? sentMark() : "Copy question prompt", chipAction: { self.sendToClaude(pprompt, pkey) }))
+            halves.append(HalfTile(cap: "Paused \u{00B7} needs your answer \u{00B7} \(pzItems.count)", color: color("paused"), title: pzItems[0].id + " " + pzItems[0].text, note: pzItems.count == 1 && !pzItems[0].pausedReason.isEmpty ? pzItems[0].pausedReason : "Claude needs your answer to continue.", chip: copied == pkey ? sentMark() : "Copy question prompt", chipAction: { self.sendToClaude(pprompt, pkey) }))
+        }
+        if let a = apItems.first {
+            let aid = "ap:" + a.id
+            let ap: String = "\(task): I APPROVE \(a.id) (\(a.text)) exactly as it is described\(a.canvas.isEmpty ? "" : " on its design/canvas link: " + a.canvas)\(a.evidence.isEmpty ? "" : " (proof: " + String(a.evidence.prefix(200)) + ")"). This message is my approval: record it now with wf approve \(a.id) --owner \"approved by owner via the widget prompt: \(a.id)\", then continue the work of this feature without asking again. If I should have changed something, I will say so in a separate message."
+            halves.append(HalfTile(cap: "Needs your approval \u{00B7} \(apItems.count)", color: color("approval"), title: a.id + " " + a.text, note: apItems.count > 1 ? "+\(apItems.count - 1) more waiting" : "All work waits until you approve.", chip: copied == aid ? sentMark() : "Copy approval prompt", chipAction: { self.sendToClaude(ap, aid) }))
         }
         halves.append(HalfTile(cap: "Queue" + runHead.replacingOccurrences(of: " \u{00B7} ", with: " \u{00B7} run "), color: nil, title: "+ Add to the queue\u{2026}", note: "Development \u{00B7} Queue", tap: { self.setMode(false); self.openComposer() }))
         let laterN = c.items.filter { $0.stage == "Later" }.count
-        if laterN > 0 { halves.append(HalfTile(cap: "Later", color: nil, title: "\(laterN)", note: "locked until everything else is 100% done", tap: { self.setMode(false) })) }
+        if laterN > 0 { halves.append(HalfTile(cap: "Later", color: nil, title: "\(laterN)", note: "locked until all else is 100%", tap: { self.setMode(false) })) }
         let tw = (fullW - gap) / 2
         var hi = 0
         while hi < halves.count {
