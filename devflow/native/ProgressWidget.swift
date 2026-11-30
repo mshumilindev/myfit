@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 200
+// devflow-widget-rev: 201
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 200
+let widgetRev = 201
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -1898,6 +1898,10 @@ final class WidgetView: NSView {
             let pl: String = pzItems.map { "\($0.id) (\($0.text)): \($0.pausedReason.isEmpty ? "needs my answer" : $0.pausedReason)" }.joined(separator: "; ")
             let pprompt: String = "\(task): paused and waiting for my answer: \(pl). Ask me the question here in the chat as a form with options, wait for my answer, then run wf resume <id> and continue."
             halves.append(HalfTile(cap: "Paused \u{00B7} needs your answer \u{00B7} \(pzItems.count)", color: color("paused"), title: pzItems[0].id + " " + pzItems[0].text, note: pzItems.count == 1 && !pzItems[0].pausedReason.isEmpty ? pzItems[0].pausedReason : "Claude needs your answer to continue.", chip: copied == pkey ? sentMark() : "Copy question prompt", chipAction: { self.sendToClaude(pprompt, pkey) }))
+        }
+        let openQs = c.questions.filter { $0.status == "open" }
+        if let q0 = openQs.first {
+            halves.append(HalfTile(cap: "Open questions \u{00B7} \(openQs.count)", color: kindColor("ask"), title: q0.id + " " + q0.text, note: openQs.count > 1 ? "+\(openQs.count - 1) more waiting" : "Claude waits for your answer.", chip: "Answer\u{2026}", chipAction: { self.openAnswer(q0) }))
         }
         if let a = apItems.first {
             let aid = "ap:" + a.id
