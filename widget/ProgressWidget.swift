@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 199
+// devflow-widget-rev: 200
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 199
+let widgetRev = 200
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -818,7 +818,7 @@ final class WidgetView: NSView {
         case "Copy cpd", "Run cpd": return (4, color("done"))
         case "Cancel item", "Dismiss": return (5, color("blocked"))
         case "Not needed": return (6, color("na"))
-        case "Copy prompt", "Copy", "Copy queue prompt", "Copy finish prompt", "Copy reopen prompt": return (7, nil)
+        case "Copy prompt", "Copy question", "Copy", "Copy queue prompt", "Copy finish prompt", "Copy reopen prompt": return (7, nil)
         case "Add to queue", "Send answer", "Answer\u{2026}": return (8, nil)
         case "Edit text": return (9, nil)
         case "Move up": return (10, nil)
@@ -1467,7 +1467,7 @@ final class WidgetView: NSView {
                         let qid = q.id
                         let task = c.task
                         let val = o
-                        chip(val, ox, oy, true) { self.queueSend("answer", task: task, text: val, stage: "", item: qid) }
+                        chip(val, ox, oy, tint: kindColor("ask"), true) { self.queueSend("answer", task: task, text: val, stage: "", item: qid) }
                         ox += cw + 8
                     }
                 }
@@ -1484,7 +1484,7 @@ final class WidgetView: NSView {
                     bx += aw + 8
                     let ckey = "q:" + q.id
                     let prompt = c.task + " " + q.id + ": " + q.text + (q.options.isEmpty ? "" : "\nOptions: " + q.options.joined(separator: " / ")) + "\nMy answer: "
-                    let cw = chip(copied == ckey ? sentMark() : "Copy prompt", bx, ay, true) { self.sendToClaude(prompt, ckey) }
+                    let cw = chip(copied == ckey ? sentMark() : "Copy question", bx, ay, true) { self.sendToClaude(prompt, ckey) }
                     bx += cw + 8
                     let qid = q.id
                     chip("Dismiss", bx, ay, true) { self.queueSend("dismiss", task: task, text: "", stage: "", item: qid) }
