@@ -28,5 +28,6 @@ describe('widget QA command builder (R.222)', () => {
     const src = readFileSync('devflow/native/ProgressWidget.swift', 'utf8');
     expect(src).toContain('case "expand":');
     expect(src).toContain('case "sweep":');
+    expect(src).toContain('shots/shot.png');
   });
 });

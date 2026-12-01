@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 219
+// devflow-widget-rev: 220
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 219
+let widgetRev = 220
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -3606,7 +3606,15 @@ final class WidgetView: NSView {
                 shotOpen = false; scrollY = 0; hover = nil; hoverHit = .zero; selected = nil; loadPreview = -1
                 onChange()
                 log.append("off: collapsed view restored")
-            case "shot": log.append("shot")
+            case "shot":
+                // picture taken at this moment (before a later "off" collapses the panel): ~/.devflow/shots/shot.png
+                try? FileManager.default.createDirectory(atPath: NSHomeDirectory() + "/.devflow/shots", withIntermediateDirectories: true)
+                display()
+                if let rep = bitmapImageRepForCachingDisplay(in: bounds) {
+                    cacheDisplay(in: bounds, to: rep)
+                    if let d = rep.representation(using: .png, properties: [:]) { try? d.write(to: URL(fileURLWithPath: NSHomeDirectory() + "/.devflow/shots/shot.png")) }
+                }
+                log.append("shot")
             default: log.append("unknown \(c)")
             }
             needsDisplay = true
