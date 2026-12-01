@@ -57,3 +57,12 @@ describe('scroll band cache and auto-collapse after QA (R.244, R.245)', () => {
     expect(swift).toMatch(/case "keep": autoOffAt = nil/);
   });
 });
+
+describe('perf probe (R.246)', () => {
+  it('scroll frames, place() and refreshes are timed into perf.txt on the Mac', () => {
+    expect(swift).toMatch(/final class Perf \{/);
+    expect(swift).toMatch(/Perf\.blit\.append\(Perf\.ms\(perfT0\)\)/);
+    expect(swift).toMatch(/Perf\.place\.append\(Perf\.ms\(perfT0\)\)/);
+    expect(swift).toMatch(/shots\/perf\.txt/);
+  });
+});
