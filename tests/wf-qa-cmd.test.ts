@@ -43,3 +43,12 @@ describe('Up next sits under the progress bar (R.224)', () => {
     expect(src).not.toContain('if tu > 0 { ty += 4;');
   });
 });
+
+describe('the plan is a visible step list in the widget (R.226)', () => {
+  it('parses run.plan and draws numbered steps under the queue', () => {
+    const src = readFileSync('devflow/native/ProgressWidget.swift', 'utf8');
+    expect(src).toContain('planTotal');
+    expect(src).toContain('step\\(c.planTotal == 1 ? "" : "s"), in order');
+    expect(src).toContain('"\\(k + 1). \\(st.0)  \\(st.1)"');
+  });
+});
