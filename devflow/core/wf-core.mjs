@@ -1466,6 +1466,17 @@ function reduceCore(state, event) {
   }
 }
 
+/** owner 02.12: "no UI" evidence = says there is no screen, names a test/log/commit and carries the verifier's PASS */
+export function hasNoUiProof(ev) {
+  const t = String(ev ?? '');
+  return (
+    /no[- ]ui\b/i.test(t) &&
+    /\btests?\b|vitest|\blog\b|commit [0-9a-f]{7}/i.test(t) &&
+    /verif/i.test(t) &&
+    /PASS/.test(t)
+  );
+}
+
 /**
  * Development QA is proven on the LIVE app, never on tests alone (owner, 29.11): the proof must name screenshots,
  * and the closing step must carry the independent verifier's PASS.
@@ -1478,6 +1489,8 @@ function assertDevQaEvidence(item, event, state) {
       `${item.id}: QA cycle ${last.n} FAILED (${last.defects}); fix, run the live check again and record wf qa-cycle ${item.id} --verdict PASS before closing`,
     );
   const ev = String(event.evidence ?? '');
+  // owner 02.12 (R.243): a step that has no screen cannot be proven by screenshots; it is proven by tests/logs/commit and the independent verifier's PASS, and the evidence says so
+  if (hasNoUiProof(ev)) return;
   if (!/screens?|screenshot|\.png|shots?/i.test(ev))
     throw new Error(
       `${item.id}: Development QA is proven on the live app: name the screenshots in --evidence`,

@@ -2,7 +2,7 @@
  * Mechanical enforcement of owner rules (owner 30.11): rules live HERE, in scripts, not in CLAUDE.md prose.
  * Pure functions; the hooks and the wf CLI call them. Each rule has an id so a block names the rule it enforces.
  */
-import { stageBaseOf, guessStage } from './wf-core.mjs';
+import { stageBaseOf, guessStage, hasNoUiProof } from './wf-core.mjs';
 
 const CYRILLIC = /[Ѐ-ӿ]/;
 
@@ -36,6 +36,7 @@ export function evidenceRule(item, event) {
     uiWork &&
     uiStage &&
     !item.na &&
+    !hasNoUiProof(ev) &&
     !(/board|canvas|\.dc\.html/i.test(ev) && /pixel/i.test(ev) && /pass/i.test(ev))
   )
     return 'E8 canvas-pixel: UI work is closed only with evidence that names the canvas board(s) it was built from, the pixel-perfect comparison against them and the verdict PASS (loop fix -> compare until PASS)';
