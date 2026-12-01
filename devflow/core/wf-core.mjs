@@ -508,7 +508,7 @@ export function qaHoldingLine(state) {
       (q.status === 'todo' ||
         q.status === 'doing' ||
         (q.status === 'blocked' &&
-          !(q.needs === 'cpd' && /\b(cpd|deploy(ed|ment)?)\b/i.test(q.reason ?? '')))) &&
+          !(q.needs === 'cpd' && /\b(cpd|push(ed)?|deploy(ed|ment)?)\b/i.test(q.reason ?? '')))) &&
       (q.armed === true || holdsLine(state.items.find((d) => d.id === q.qaOf))),
   );
 }

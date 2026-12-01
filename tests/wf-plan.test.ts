@@ -2,6 +2,8 @@ import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error plain .mjs
 import { canDoNow, planOf, qaUnfinished } from '../devflow/bin/wf-snapshot.mjs';
+// @ts-expect-error plain .mjs
+import { qaHoldingLine } from '../devflow/core/wf-core.mjs';
 
 const it_ = (id: string, status: string, extra: Record<string, unknown> = {}) => ({
   id,
@@ -101,6 +103,33 @@ describe('QA holds Tests and the Quality gate (owner 01.12)', () => {
     ];
     expect(qaUnfinished(items)).toBe(false);
     expect(planOf(items).steps.map((s: { id: string }) => s.id)).toEqual(['tests.1']);
+  });
+  it('the real reducer lets work start while QA waits on a pushed build, even without the word cpd in the reason (R.238)', () => {
+    const base = {
+      qaPerItem: true,
+      items: [
+        { id: 'R.1', status: 'done', text: 'x', stage: 'Development', from: 'owner' },
+        {
+          id: 'qa.R.1',
+          status: 'blocked',
+          needs: 'cpd',
+          reason: 'E8 needs a pixel PASS on the pushed widget build',
+          text: 'qa',
+          stage: 'Development QA',
+          qaOf: 'R.1',
+          armed: true,
+        },
+        { id: 'R.2', status: 'todo', text: 'y', stage: 'Development', from: 'owner' },
+      ],
+    };
+    expect(qaHoldingLine(base as never).map((q: { id: string }) => q.id)).toEqual([]);
+    const blockedNoWait = {
+      ...base,
+      items: base.items.map((i) => (i.id === 'qa.R.1' ? { ...i, reason: 'flaky' } : i)),
+    };
+    expect(qaHoldingLine(blockedNoWait as never).map((q: { id: string }) => q.id)).toEqual([
+      'qa.R.1',
+    ]);
   });
   it('asks the real reducer: an approval waiting for the owner stops every step, a refused order keeps it out (R.235)', () => {
     const waitingApproval = [it_('g', 'todo', { needsApproval: true }), it_('c', 'todo')];
