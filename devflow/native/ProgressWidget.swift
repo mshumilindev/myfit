@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 250
+// devflow-widget-rev: 251
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 250
+let widgetRev = 251
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -2043,7 +2043,7 @@ final class WidgetView: NSView {
             let key = "next:" + c.task + ":0"
             let prompt = c.nextPrompt
             let kind = c.nextKind
-            let ht = HalfTile(cap: head, color: kc, title: c.nextLabel, chip: kind == "cpd" ? (copied == key ? sentMark() : "Run full cpd") : (copied == key ? sentMark() : "Copy prompt"), chipAction: { if kind == "cpd" { self.runCpd() } else { self.sendToClaude(prompt, key) } })
+            let ht = HalfTile(cap: head, color: kc, title: c.nextLabel, chip: kind == "cpd" ? (copied == key ? sentMark() : "Copy full cpd") : (copied == key ? sentMark() : "Copy prompt"), chipAction: { if kind == "cpd" { self.runCpd() } else { self.sendToClaude(prompt, key) } })
             let h = halfHeight(ht, iw0)
             if draw { drawHalf(ht, NSRect(x: pad, y: y, width: fullW, height: h)) }
             y += h + gap
