@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 249
+// devflow-widget-rev: 250
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 249
+let widgetRev = 250
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -859,7 +859,7 @@ final class WidgetView: NSView {
         case "Copy design link": return (1, color("doing"))
         case "Copy approval prompt": return (2, color("approval"))
         case "Copy prompt to re-verify", "Re-run", "Re-checking\u{2026}": return (3, rvColor())
-        case "Copy cpd", "Run cpd": return (4, color("done"))
+        case "Copy cpd": return (4, color("done"))
         case "Cancel item", "Dismiss": return (5, color("blocked"))
         case "Not needed": return (6, color("na"))
         case "Copy prompt", "Copy question", "Copy", "Copy queue prompt", "Copy finish prompt", "Copy reopen prompt": return (7, nil)
@@ -1145,14 +1145,14 @@ final class WidgetView: NSView {
     /// Mini card with the next step of the task a branch belongs to: NEXT, its title and the button that copies the prompt (or the cpd word). Returns the height used.
     func nextRow(for b: Branch, _ x: CGFloat, _ cw: CGFloat, _ y: CGFloat, _ draw: Bool) -> CGFloat {
         let found = snap.cards.first(where: { !$0.nextLabel.isEmpty && b.name.lowercased().contains($0.task.lowercased()) })
-        // Board Cpd: every branch waiting for cpd carries the NEXT row "Say cpd: push, CI, deploy" with the Run cpd button.
+        // Board Cpd: every branch waiting for cpd carries the NEXT row "Say cpd: push, CI, deploy" with the Copy cpd button.
         guard found != nil || b.kind == "cpd" else { return 0 }
         let key = "next:" + b.name
         let nextText = found?.nextLabel ?? "Say cpd: push, CI, deploy"
         let kind = found?.nextKind ?? "cpd"
         let prompt = found?.nextPrompt ?? ""
         var label = "Copy prompt"
-        if kind == "cpd" { label = "Run cpd" } else if copied == key { label = sentMark() }
+        if kind == "cpd" { label = "Copy cpd" } else if copied == key { label = sentMark() }
         let bw = chipWidth(label, "", 12)
         let tw = cw - 24 - bw - 12
         let th = wrapped(nextText, 0, 0, tw, 12.5, 1, false, bold: true)
@@ -1193,7 +1193,7 @@ final class WidgetView: NSView {
         onRefresh()
     }
 
-    // "Run cpd": the word cannot be typed for you, so it is copied and the Claude app is brought forward: paste (\u{2318}V) and send.
+    // "Copy cpd": the word cannot be typed for you, so it is copied and the Claude app is brought forward: paste (\u{2318}V) and send.
     func runCpd() {
         sendToClaude("cpd", "cpd")
     }
@@ -2355,7 +2355,7 @@ final class WidgetView: NSView {
         for (cidx, nc) in singleCards.enumerated() {
             let nkey = "next:" + c.task + ":\(cidx)"
             var nlabel = "Copy prompt"
-            if nc.0 == "cpd" { nlabel = copied == nkey ? sentMark() : "Run cpd" } else if copied == nkey { nlabel = sentMark() }
+            if nc.0 == "cpd" { nlabel = copied == nkey ? sentMark() : "Copy cpd" } else if copied == nkey { nlabel = sentMark() }
             let nkind = nc.0
             let nprompt = nc.3
             // something is already in progress: no button, the card only says what is being done
@@ -3450,7 +3450,7 @@ final class WidgetView: NSView {
                 text("ready for cpd", 0, cy + 1, 11.5, true, 1, true, right: w - pad - 16, c: tcolor("skipped"))
                 cy += 16 + 8
                 if subjH > 0 { _ = wrapped(b.subject, cx, cy, cw, 12, 0.6, true, lh: 1.18); cy += subjH + 8 }
-                chip("Run cpd", cx, cy, draw) { self.runCpd() }
+                chip("Copy cpd", cx, cy, draw) { self.runCpd() }
             }
             y += h + 14
         }
@@ -3458,7 +3458,7 @@ final class WidgetView: NSView {
         else {
             // cpd explainer with the one filled button; the count is the number of steps that only cpd unblocks.
             let txt = cpdBlocked > 0 ? "= commit + push + deploy. One word from you unblocks the \(cpdBlocked) step\(cpdBlocked == 1 ? "" : "s") above." : "= commit + push + deploy. One word from you pushes and deploys."
-            let bw = chipWidth("Run cpd", "", 12)
+            let bw = chipWidth("Copy cpd", "", 12)
             let tw = w - 2 * pad - 32 - bw - 12
             let parts: [(String, Bool, CGFloat)] = [("cpd", true, 1), (" " + txt, false, 0.7)]
             let th = richLine(parts, 0, 0, tw, 12, false)
@@ -3467,7 +3467,7 @@ final class WidgetView: NSView {
                 ov(0.06).setFill()
                 NSBezierPath(roundedRect: NSRect(x: pad, y: y, width: w - 2 * pad, height: h), xRadius: 14, yRadius: 14).fill()
                 _ = richLine(parts, pad + 16, y + 14 + (max(th, 32) - th) / 2, tw, 12, true)
-                chip("Run cpd", 0, y + (h - 32) / 2, filled: true, h: 32, right: w - pad - 16, true) { self.runCpd() }
+                chip("Copy cpd", 0, y + (h - 32) / 2, filled: true, h: 32, right: w - pad - 16, true) { self.runCpd() }
             }
             y += h + 16
         }
