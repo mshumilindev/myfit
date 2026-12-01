@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 241
+// devflow-widget-rev: 242
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 241
+let widgetRev = 242
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -2893,7 +2893,10 @@ final class WidgetView: NSView {
             for it in (g == "Later" ? its.sorted { $0.lane < $1.lane } : its) {
                 if bx + sq > w - pad - rIn + 0.5 { bx = pad + ind; y += sq + gx }
                 let r = NSRect(x: bx, y: y, width: sq, height: sq)
-                if draw {
+                // only squares inside the visible band are painted (owner 01.12, R.242: every scroll tick repainted all ~750 squares); off-screen ones are still registered for lookups
+                let vis = r.maxY >= scrollY - 60 && r.minY <= scrollY + bounds.height + 60
+                if draw && !vis { squares.append((r.insetBy(dx: -1.5, dy: -1.5), it)) }
+                if draw && vis {
                     if it.reverify {
                         pulsingRV.append(r)
                         colorOf(it).setFill()
