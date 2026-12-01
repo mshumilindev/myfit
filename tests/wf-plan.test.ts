@@ -82,17 +82,25 @@ describe('the plan lists only what the chat can finish alone (R.230)', () => {
 });
 
 describe('QA holds Tests and the Quality gate (owner 01.12)', () => {
-  it('any unfinished QA step, even a blocked one, keeps both stages out of the plan', () => {
+  it('a QA step still to do keeps both stages out of the plan; a blocked one does not', () => {
     const items = [
-      it_('qa.R.1', 'blocked', { stage: 'Development QA' }),
+      it_('qa.R.1', 'todo', { stage: 'Development QA' }),
       it_('tests.1', 'todo', { stage: 'Tests' }),
       it_('gate.1', 'todo', { stage: 'Quality gate' }),
       it_('u', 'todo'),
     ];
     expect(qaUnfinished(items)).toBe(true);
-    expect(planOf(items).steps.map((s: { id: string }) => s.id)).toEqual(['u']);
+    expect(planOf(items).steps.map((s: { id: string }) => s.id)).toEqual(['u', 'qa.R.1']);
     const done = items.map((i) => (i.id === 'qa.R.1' ? { ...i, status: 'done' } : i));
     expect(qaUnfinished(done)).toBe(false);
     expect(planOf(done).steps.map((s: { id: string }) => s.id)).toEqual(['u', 'tests.1', 'gate.1']);
+  });
+  it('a QA step blocked on cpd does not hold them: nothing else can be done, so they come next', () => {
+    const items = [
+      it_('qa.R.1', 'blocked', { stage: 'Development QA' }),
+      it_('tests.1', 'todo', { stage: 'Tests' }),
+    ];
+    expect(qaUnfinished(items)).toBe(false);
+    expect(planOf(items).steps.map((s: { id: string }) => s.id)).toEqual(['tests.1']);
   });
 });

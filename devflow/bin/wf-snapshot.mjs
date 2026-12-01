@@ -89,12 +89,12 @@ const PROBE_EVIDENCE =
   'interaction role table risk register regression plan baseline live screenshot verifier PASS';
 const needsOwnerProof = (i) => evidenceRule(i, { type: 'done', evidence: PROBE_EVIDENCE }) !== null;
 
-/** Owner 01.12: Tests and the Quality gate wait until every QA step is done; a QA step blocked on cpd or the owner still holds them. */
+/** Owner 01.12: Tests and the Quality gate wait until every QA step is done; only a QA step still to do holds them; once nothing else can be done (the rest waits for cpd or the owner) they show in Next. */
 export function qaUnfinished(items) {
   return items.some(
     (i) =>
       /^(qa|dq)\./.test(String(i.id)) &&
-      ['todo', 'doing', 'blocked'].includes(i.status) &&
+      ['todo', 'doing'].includes(i.status) &&
       !i.locked &&
       !i.optional,
   );
