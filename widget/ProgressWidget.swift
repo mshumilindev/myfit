@@ -1,6 +1,6 @@
 import Cocoa
 
-// devflow-widget-rev: 239
+// devflow-widget-rev: 240
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
 let widgetRev = 238
 func revOf(_ src: String) -> Int {
@@ -2087,7 +2087,7 @@ final class WidgetView: NSView {
                     text("\(e.1)", 0, cy, 17, true, 1, true, right: cx + cw - pcW - 1)
                     flatBar(NSRect(x: cx, y: cy + 24, width: cw, height: 4), CGFloat(e.1) / 100, color("done"))
                     let bb = e.0
-                    hits.append(Hit(rect: NSRect(x: cx, y: cy - 2, width: cw, height: 34)) { self.shutOverride["b\(bb)"] = false; self.setMode(false) })
+                    hits.append(Hit(rect: NSRect(x: cx, y: cy - 2, width: cw, height: 34)) { self.shutOverride["b\(c.task)\(bb)"] = false; self.setMode(false) })
                 }
             }
             y += bh + gap
@@ -2820,7 +2820,8 @@ final class WidgetView: NSView {
             if bk >= 0 {
                 let bi2 = blockItems(bk)
                 let bfull2 = !bi2.isEmpty && !bi2.contains { !(($0.status == "done" && !$0.stale && !$0.reverify) || ($0.status == "skipped" && $0.na)) }
-                if self.isShut("b\(c.task)\(bk)", full: bfull2) { continue }
+                let holdsSel: Bool = { if let s = selected, s.0 == c.task { return bi2.contains { $0.id == s.1 } }; return false }()
+                if self.isShut("b\(c.task)\(bk)", full: bfull2) && !holdsSel { continue }
             }
             if g == "Later" { y += 16 }  // air above the Later panel
             let ind: CGFloat = g == "Later" ? 14 : 38
