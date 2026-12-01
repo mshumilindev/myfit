@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 216
+// devflow-widget-rev: 217
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 216
+let widgetRev = 217
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -1408,8 +1408,8 @@ final class WidgetView: NSView {
                 NSBezierPath(roundedRect: NSRect(x: pad + 20, y: ry + 15, width: 10, height: 10), xRadius: 3, yRadius: 3).fill()
                 cutText(o.text, pad + 38, ry + 6, 12.5, true, 1, tw)
                 let sub = outboxError.isEmpty ? "Sending\u{2026}" : outboxError
-                cutText(sub, pad + 38, ry + 22, 10.5, false, 0.7, tw, c: tcolor(wdOpen ? "blocked" : "skipped"))
-                text("pending", 0, ry + 13, 10, true, 1, true, right: w - pad - 16, c: tcolor(wdOpen ? "blocked" : "skipped"))
+                cutText(sub, pad + 38, ry + 22, 10.5, false, 0.7, tw, c: tcolor("skipped"))
+                text("pending", 0, ry + 13, 10, true, 1, true, right: w - pad - 16, c: tcolor("skipped"))
                 ry += 40
             }
         }
@@ -1476,7 +1476,7 @@ final class WidgetView: NSView {
                 let ay = y + h - 14 - 28
                 if !first {
                 } else if sent {
-                    text(outboxError.isEmpty ? "Sent \u{00B7} waiting for the chat\u{2026}" : outboxError, pad + 20, ay + 7, 11.5, false, 0.7, true, c: tcolor(wdOpen ? "blocked" : "skipped"))
+                    text(outboxError.isEmpty ? "Sent \u{00B7} waiting for the chat\u{2026}" : outboxError, pad + 20, ay + 7, 11.5, false, 0.7, true, c: tcolor("skipped"))
                 } else {
                     var bx = pad + 20
                     let ckey = "q:" + q.id
@@ -3243,7 +3243,7 @@ final class WidgetView: NSView {
                 accentBar(NSRect(x: pad, y: y, width: w - 2 * pad, height: h), color("skipped"))
                 var cy = y + 14
                 cutText(b.name, cx, cy, 13, true, 1, cw - 100)
-                text("ready for cpd", 0, cy + 1, 11.5, true, 1, true, right: w - pad - 16, c: tcolor(wdOpen ? "blocked" : "skipped"))
+                text("ready for cpd", 0, cy + 1, 11.5, true, 1, true, right: w - pad - 16, c: tcolor("skipped"))
                 cy += 16 + 8
                 if subjH > 0 { _ = wrapped(b.subject, cx, cy, cw, 12, 0.6, true, lh: 1.18); cy += subjH + 8 }
                 chip("Run cpd", cx, cy, draw) { self.runCpd() }
