@@ -1,7 +1,12 @@
 import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error plain .mjs
 import { canDoNow, planOf, qaUnfinished } from '../devflow/bin/wf-snapshot.mjs';
+// @ts-expect-error plain .mjs
+import { run } from '../devflow/bin/wf.mjs';
 // @ts-expect-error plain .mjs
 import { qaHoldingLine } from '../devflow/core/wf-core.mjs';
 
@@ -47,8 +52,17 @@ describe('plan behind the In progress card (R.223)', () => {
 
 describe('the run counter follows the plan (R.227)', () => {
   it('total = finished in the last hour + in progress + planned steps', { timeout: 60000 }, () => {
-    const out = execFileSync(process.execPath, ['devflow/bin/wf-snapshot.mjs'], {
+    // hermetic: a throwaway project with its own wf state (CI has no .claude/state of its own)
+    const root = mkdtempSync(join(tmpdir(), 'wf-plan-'));
+    const dir = join(root, '.claude', 'state');
+    mkdirSync(dir, { recursive: true });
+    run(['start', 'T-9', 'plan counter', '--no-branch'], { dir });
+    run(['add', 'D1', '--text', 'first'], { dir });
+    run(['add', 'D2', '--text', 'second'], { dir });
+    run(['doing', 'D1'], { dir });
+    const out = execFileSync(process.execPath, [resolve('devflow/bin/wf-snapshot.mjs')], {
       encoding: 'utf8',
+      env: { ...process.env, CLAUDE_PROJECT_DIR: root },
     });
     const task = JSON.parse(out).tasks[0];
     const doing = task.doing;
