@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 248
+// devflow-widget-rev: 249
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 248
+let widgetRev = 249
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -4025,6 +4025,10 @@ final class App: NSObject {
             self.pulseTick += 1
             let calm = self.view.snap.cards.contains { $0.items.contains { $0.rechecking } }
             if calm && self.pulseTick % 4 != 0 { return }
+            // measured on the Mac (R.246): one full layout of the open Full view takes ~108 ms, so 10 pulse repaints a second kept the main thread busy and scroll events queued behind them; the open view pulses at 2 fps and rests for a second after any scroll
+            let fullOpen = !self.view.collapsed && self.panel.isVisible
+            if fullOpen && self.pulseTick % 5 != 0 { return }
+            if fullOpen && Date().timeIntervalSince(self.view.lastScrollAt) < 1.0 { return }
             // the loading plaque grows and shrinks with its milestones: re-place the panel every tick while it shows (and once when it ends), otherwise it stays at a stale, cropped size
             let loadingNow = self.view.loadingNow
             if loadingNow || self.wasLoading { self.place() }
