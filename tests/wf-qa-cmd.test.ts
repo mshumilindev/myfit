@@ -54,3 +54,11 @@ describe('Answered questions block (R.228)', () => {
     expect(src).not.toContain('.suffix(3)\n        if open.isEmpty && settled.isEmpty');
   });
 });
+
+describe('QA leaves no trace (R.231)', () => {
+  it('"off" closes the Answered block again; it is closed by default', () => {
+    const src = readFileSync('devflow/native/ProgressWidget.swift', 'utf8');
+    expect(src).toContain('var answeredOpen = false');
+    expect(src).toMatch(/loadPreview = -1; answeredOpen = false/);
+  });
+});
