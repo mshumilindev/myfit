@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 245
+// devflow-widget-rev: 246
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 245
+let widgetRev = 246
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -405,6 +405,29 @@ func runTool(_ path: String, _ args: [String]) -> Int32 {
     let first = t.split(separator: "\n").first(where: { $0.contains("error") }).map(String.init) ?? String(t.prefix(160))
     lastToolError = first.replacingOccurrences(of: widgetDir + "/", with: "")
     return p.terminationStatus
+}
+
+/// Perf probe (owner 01.12, R.246): real timings of scroll frames and refreshes, written to ~/.devflow/shots/perf.txt every few seconds while anything was measured.
+final class Perf {
+    static var blit: [Double] = [], full: [Double] = [], place: [Double] = [], snaps = 0, refreshes = 0
+    static var lastWrite = Date.distantPast
+    static func ms(_ t0: Double) -> Double { (CFAbsoluteTimeGetCurrent() - t0) * 1000 }
+    static func line(_ n: String, _ a: [Double]) -> String {
+        if a.isEmpty { return "\(n) -" }
+        return "\(n) n=\(a.count) avg=\(String(format: "%.1f", a.reduce(0, +) / Double(a.count)))ms max=\(String(format: "%.1f", a.max() ?? 0))ms"
+    }
+    static func flush() {
+        if Date().timeIntervalSince(lastWrite) < 5 { return }
+        if blit.isEmpty && full.isEmpty && place.isEmpty && snaps == 0 && refreshes == 0 { return }
+        lastWrite = Date()
+        let body = "\(Int(Date().timeIntervalSince1970)) " + [line("blit", blit), line("full", full), line("place", place), "snapChanges=\(snaps) refreshes=\(refreshes)"].joined(separator: " | ") + "\n"
+        blit = []; full = []; place = []; snaps = 0; refreshes = 0
+        try? FileManager.default.createDirectory(atPath: NSHomeDirectory() + "/.devflow/shots", withIntermediateDirectories: true)
+        let path = NSHomeDirectory() + "/.devflow/shots/perf.txt"
+        let old = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
+        let keep = old.split(separator: "\n").suffix(30).joined(separator: "\n")
+        try? ((keep.isEmpty ? "" : keep + "\n") + body).write(toFile: path, atomically: true, encoding: .utf8)
+    }
 }
 
 func checkForUpdate() {
@@ -3651,12 +3674,15 @@ final class WidgetView: NSView {
         animRects = []
         detailRect = .zero
         frameText = []
+        let perfT0 = CFAbsoluteTimeGetCurrent()
         if scrollOnly && !composer && !collapsed, let img = bandImage() {
             // scroll tick: blit the cached band; hits, squares and tooltips keep the geometry of the render that built it
             img.draw(in: NSRect(x: 0, y: bandTop, width: bounds.width, height: bandH), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+            Perf.blit.append(Perf.ms(perfT0))
         } else {
             band = nil
             contentHeight = render(bounds.width, true)
+            Perf.full.append(Perf.ms(perfT0))
         }
         scrollOnly = false
         if shotOpen { writeOverlapReport() }
@@ -4017,7 +4043,9 @@ final class App: NSObject {
         guard let s = NSScreen.main else { return }
         let f = s.visibleFrame
         let curW: CGFloat = view.collapsed ? view.collapsedWidth() : width
+        let perfT0 = CFAbsoluteTimeGetCurrent()
         let total = view.render(curW, false)
+        Perf.place.append(Perf.ms(perfT0))
         view.contentHeight = total
         let h = min(view.composer ? max(total, 340) : total, f.height - 40)
         view.scrollY = min(view.scrollY, max(0, total - h))
@@ -4071,6 +4099,8 @@ final class App: NSObject {
     func refresh() {
         if refreshing { return }
         refreshing = true
+        Perf.refreshes += 1
+        Perf.flush()
         let fast = !launched
         launched = true
         DispatchQueue.global().async {
@@ -4093,6 +4123,7 @@ final class App: NSObject {
                 if unsent { flushOutbox { self.view.onChange() } }
                 if snapUnchanged { self.refreshing = false; return }
                 self.view.snap = s
+                Perf.snaps += 1
                 self.view.note = s.cards.isEmpty ? "No data (git fetch failed?)" : ""
                 self.refreshing = false
                 self.place()
