@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error plain .mjs
-import { planOf } from '../devflow/bin/wf-snapshot.mjs';
+import { planOf, qaUnfinished } from '../devflow/bin/wf-snapshot.mjs';
 
 const it_ = (id: string, status: string, extra: Record<string, unknown> = {}) => ({
   id,
@@ -78,5 +78,21 @@ describe('the plan lists only what the chat can finish alone (R.230)', () => {
   it('without a stuck UI step the tests join the plan', () => {
     const items = [{ id: 'tests.1', status: 'todo', text: 'Run the tests', stage: 'Tests' }];
     expect(planOf(items).total).toBe(1);
+  });
+});
+
+describe('QA holds Tests and the Quality gate (owner 01.12)', () => {
+  it('any unfinished QA step, even a blocked one, keeps both stages out of the plan', () => {
+    const items = [
+      it_('qa.R.1', 'blocked', { stage: 'Development QA' }),
+      it_('tests.1', 'todo', { stage: 'Tests' }),
+      it_('gate.1', 'todo', { stage: 'Quality gate' }),
+      it_('u', 'todo'),
+    ];
+    expect(qaUnfinished(items)).toBe(true);
+    expect(planOf(items).steps.map((s: { id: string }) => s.id)).toEqual(['u']);
+    const done = items.map((i) => (i.id === 'qa.R.1' ? { ...i, status: 'done' } : i));
+    expect(qaUnfinished(done)).toBe(false);
+    expect(planOf(done).steps.map((s: { id: string }) => s.id)).toEqual(['u', 'tests.1', 'gate.1']);
   });
 });

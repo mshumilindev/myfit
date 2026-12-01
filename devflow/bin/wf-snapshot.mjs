@@ -89,20 +89,26 @@ const PROBE_EVIDENCE =
   'interaction role table risk register regression plan baseline live screenshot verifier PASS';
 const needsOwnerProof = (i) => evidenceRule(i, { type: 'done', evidence: PROBE_EVIDENCE }) !== null;
 
+/** Owner 01.12: Tests and the Quality gate wait until every QA step is done; a QA step blocked on cpd or the owner still holds them. */
+export function qaUnfinished(items) {
+  return items.some(
+    (i) =>
+      /^(qa|dq)\./.test(String(i.id)) &&
+      ['todo', 'doing', 'blocked'].includes(i.status) &&
+      !i.locked &&
+      !i.optional,
+  );
+}
+const HELD_STAGES = ['Tests', 'Quality gate'];
+
 export function planOf(items, stale = new Set()) {
   const seen = new Set();
   const steps = [];
-  // an open QA step the chat cannot finish alone (UI work needs the owner's canvas boards) also holds the line for the tests and gates
-  const heldByQa = items.some(
-    (i) =>
-      /^(qa|dq)\./.test(String(i.id)) &&
-      (i.status === 'todo' || i.status === 'doing') &&
-      needsOwnerProof(i),
-  );
+  const heldByQa = qaUnfinished(items);
   const stages = stageList(items.map((i) => ({ ...i, stage: stageOf(i) })));
   for (const st of stages) {
     if (NEEDS_CPD.has(stageBaseOf(st))) continue;
-    if (heldByQa && ['Tests', 'Quality gate'].includes(stageBaseOf(st))) continue;
+    if (heldByQa && HELD_STAGES.includes(stageBaseOf(st))) continue;
     for (const i of items) {
       if (
         stageOf(i) !== st ||
@@ -436,12 +442,18 @@ export function summarize(
     nowSince: since,
     locked: waiting.size,
     queued: items.filter((i) => i.from === 'owner' && i.status === 'todo').length,
-    next: nextStepOf(
-      task,
-      items.filter((i) => !waiting.has(i.id)),
-      stale,
-      pickNext(task, allItems),
-    ),
+    next: (() => {
+      const held = qaUnfinished(items);
+      const pick = pickNext(task, allItems);
+      return nextStepOf(
+        task,
+        items.filter(
+          (i) => !waiting.has(i.id) && !(held && HELD_STAGES.includes(stageBaseOf(stageOf(i)))),
+        ),
+        stale,
+        pick && held && HELD_STAGES.includes(stageBaseOf(stageOf(pick))) ? null : pick,
+      );
+    })(),
     // the owner's run (owner 29.11): his open requests plus those finished in the last hour, e.g. 2/4, and what is up next
     run: (() => {
       const r = runOf(items);
