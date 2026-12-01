@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 225
+// devflow-widget-rev: 226
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 225
+let widgetRev = 226
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -1426,7 +1426,8 @@ final class WidgetView: NSView {
     func questionsBlock(_ c: Card, _ w: CGFloat, _ y0: CGFloat, _ draw: Bool) -> CGFloat {
         let pad: CGFloat = 20
         let open = c.questions.filter { $0.status == "open" }
-        let settled = c.questions.filter { $0.status != "open" }.reversed()
+        // owner 01.12 (R.232): a dismissed question is gone from the list, only real answers stay
+        let settled = c.questions.filter { $0.status == "answered" }.reversed()
         if open.isEmpty && settled.isEmpty { return 0 }
         var y = y0
         if !open.isEmpty {

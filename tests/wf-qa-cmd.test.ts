@@ -62,3 +62,13 @@ describe('QA leaves no trace (R.231)', () => {
     expect(src).toMatch(/loadPreview = -1; answeredOpen = false/);
   });
 });
+
+describe('dismissed questions are not listed (R.232)', () => {
+  it('only answered questions reach the Answered block', () => {
+    const src = readFileSync('devflow/native/ProgressWidget.swift', 'utf8');
+    expect(src).toContain(
+      'let settled = c.questions.filter { $0.status == "answered" }.reversed()',
+    );
+    expect(src).not.toContain('let settled = c.questions.filter { $0.status != "open" }');
+  });
+});
