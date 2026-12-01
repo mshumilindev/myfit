@@ -438,7 +438,18 @@ export function summarize(
           .slice(0, 3)
           .map((x) => x.id)
           .join(', ')}${plan.total > 3 ? ' \u2026' : ''}`;
-      return { ...r, plan };
+      // owner 01.12 (R.227): the counter next to IN PROGRESS counts this run: what was finished in the last hour, what is in
+      // progress now and every step still in the plan, so it is never a stale "5/6" while 17 steps wait
+      const now = Date.now();
+      const doneRecent = items.filter(
+        (i) =>
+          i.status === 'done' &&
+          !i.locked &&
+          typeof i.doneAt === 'number' &&
+          now - i.doneAt < 3600_000,
+      ).length;
+      const doingNow = items.filter((i) => i.status === 'doing').length;
+      return { ...r, done: doneRecent, total: doneRecent + doingNow + plan.total, plan };
     })(),
     // every step in progress gets its own card with its live note
     // an item waiting for the owner's approval is not "in progress": it shows only as the orange approval card (owner 30.11)

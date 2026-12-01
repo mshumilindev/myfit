@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error plain .mjs
 import { planOf } from '../devflow/bin/wf-snapshot.mjs';
@@ -40,5 +41,16 @@ describe('plan behind the In progress card (R.223)', () => {
     const p = planOf(items);
     expect(p.total).toBe(9);
     expect(p.steps).toHaveLength(6);
+  });
+});
+
+describe('the run counter follows the plan (R.227)', () => {
+  it('total = finished in the last hour + in progress + planned steps', { timeout: 60000 }, () => {
+    const out = execFileSync(process.execPath, ['devflow/bin/wf-snapshot.mjs'], {
+      encoding: 'utf8',
+    });
+    const task = JSON.parse(out).tasks[0];
+    const doing = task.doing;
+    expect(task.run.total).toBe(task.run.done + doing + task.run.plan.total);
   });
 });
