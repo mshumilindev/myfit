@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 224
+// devflow-widget-rev: 225
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 224
+let widgetRev = 225
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -3644,7 +3644,7 @@ final class WidgetView: NSView {
             case "off":
                 // QA is over: drop the flag so the panel goes back to its normal collapsed view
                 try? FileManager.default.removeItem(atPath: NSHomeDirectory() + "/.devflow/shot-on")
-                shotOpen = false; scrollY = 0; hover = nil; hoverHit = .zero; selected = nil; loadPreview = -1
+                shotOpen = false; scrollY = 0; hover = nil; hoverHit = .zero; selected = nil; loadPreview = -1; answeredOpen = false
                 onChange()
                 log.append("off: collapsed view restored")
             case "shot":
