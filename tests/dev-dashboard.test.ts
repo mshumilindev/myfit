@@ -703,3 +703,20 @@ describe('self-check (SPO-639 N.6)', () => {
     expect(c.every((x: { fix: string }) => x.fix.length > 0 && x.fix.length <= 80)).toBe(true);
   });
 });
+
+describe('the CI banner belongs to this branch (R.249)', () => {
+  it('only a push or PR run of the branch HEAD counts; scheduled, manual and older runs never show', async () => {
+    // @ts-expect-error plain .mjs
+    const { ciRunForHead } = await import('../devflow/bin/wf-snapshot.mjs');
+    const runs = [
+      { id: 1, head_sha: 'aaa', event: 'schedule', conclusion: 'failure' },
+      { id: 2, head_sha: 'bbb', event: 'push', conclusion: 'failure' },
+      { id: 3, head_sha: 'aaa', event: 'push', conclusion: 'success' },
+    ];
+    expect(ciRunForHead(runs, 'aaa')?.id).toBe(3);
+    expect(ciRunForHead(runs, 'bbb')?.id).toBe(2);
+    expect(ciRunForHead(runs, 'ccc')).toBeNull();
+    expect(ciRunForHead([runs[0]], 'aaa')).toBeNull();
+    expect(ciRunForHead(runs, '')).toBeNull();
+  });
+});

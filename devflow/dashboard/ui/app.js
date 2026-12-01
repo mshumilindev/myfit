@@ -262,7 +262,7 @@ const markOf = (snap, feed) => ({
 /** Compares two polls and raises a toast for each new event (never on the first poll). */
 function notifyChanges(before, after) {
   if (!before) return;
-  if (after.ci && !before.ci) toast('CI failed on main', 'bad');
+  if (after.ci && !before.ci) toast('CI failed on this branch', 'bad');
   if (after.stalled && !before.stalled) toast('No progress for a while: work is stalled', 'warn');
   for (const [key, i] of after.items) {
     const was = before.items.get(key)?.status;

@@ -762,6 +762,16 @@ export function withRemoteBranches(root, local) {
   return out;
 }
 
+/** The newest CI run that belongs to this branch: a push or pull_request run of exactly its HEAD commit (scheduled and manual runs never count). */
+export function ciRunForHead(runs, headSha) {
+  if (!headSha) return null;
+  return (
+    (runs ?? []).find(
+      (r) => r.head_sha === headSha && (r.event === 'push' || r.event === 'pull_request'),
+    ) ?? null
+  );
+}
+
 /** Pipeline stages from GitHub Actions (best effort; empty when gh is unavailable). */
 export function pipelineOf(root) {
   const stages = [];
@@ -789,12 +799,17 @@ export function pipelineOf(root) {
     r
       ? `${r.head_sha.slice(0, 7)} \u00b7 ${r.updated_at.slice(0, 16).replace('T', ' ')}`
       : 'no runs';
-  const ci = gh([`repos/${repo}/actions/workflows/ci.yml/runs?per_page=1&branch=main`])
-    ?.workflow_runs?.[0];
+  // owner 02.12 (R.249): the CI stage belongs to THIS branch: only a push/PR run of the branch's own HEAD counts, never a scheduled or older run on main
+  const headSha = git(root, ['rev-parse', 'HEAD']);
+  const ci = ciRunForHead(
+    gh([`repos/${repo}/actions/workflows/ci.yml/runs?per_page=20&branch=main`])?.workflow_runs ??
+      [],
+    headSha,
+  );
   stages.push({
-    stage: 'CI (main)',
+    stage: 'CI',
     state: state(ci),
-    detail: detail(ci),
+    detail: ci ? detail(ci) : `no run for ${String(headSha).slice(0, 7)} yet`,
     url: ci?.html_url ?? '',
   });
   const runs =
