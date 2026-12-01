@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 244
+// devflow-widget-rev: 245
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 244
+let widgetRev = 245
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -3614,7 +3614,6 @@ final class WidgetView: NSView {
         let ch = render(bounds.width, true)
         cullTop = nil; cullH = nil
         img.unlockFocus()
-        img.isFlipped = true
         contentHeight = ch
         band = img; bandTop = top; bandH = bh; bandW = bounds.width
         if scrollY < bandTop || scrollY + h > bandTop + bandH + 0.5 { band = nil; return nil }
