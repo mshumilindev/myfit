@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 230
+// devflow-widget-rev: 231
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 230
+let widgetRev = 231
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -1596,6 +1596,10 @@ final class WidgetView: NSView {
         case "reverify", "recheck":
             g.appendArc(withCenter: m, radius: 5, startAngle: 40, endAngle: 330, clockwise: false)
             g.move(to: NSPoint(x: m.x + 4, y: m.y - 5.5)); g.line(to: NSPoint(x: m.x + 4.5, y: m.y - 2)); g.line(to: NSPoint(x: m.x + 1, y: m.y - 2.6))
+        case "cpd":
+            g.move(to: NSPoint(x: m.x, y: m.y - 5)); g.line(to: NSPoint(x: m.x, y: m.y + 4))
+            g.move(to: NSPoint(x: m.x - 3.5, y: m.y + 0.5)); g.line(to: NSPoint(x: m.x, y: m.y + 4.5)); g.line(to: NSPoint(x: m.x + 3.5, y: m.y + 0.5))
+            g.move(to: NSPoint(x: m.x - 5, y: m.y - 5.5)); g.line(to: NSPoint(x: m.x + 5, y: m.y - 5.5))
         case "done":
             g.move(to: NSPoint(x: m.x - 5, y: m.y)); g.line(to: NSPoint(x: m.x - 1.5, y: m.y + 3.5)); g.line(to: NSPoint(x: m.x + 5, y: m.y - 3.5))
         default:
