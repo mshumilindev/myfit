@@ -1,6 +1,6 @@
 import Cocoa
 
-// devflow-widget-rev: 238
+// devflow-widget-rev: 239
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
 let widgetRev = 238
 func revOf(_ src: String) -> Int {
@@ -755,7 +755,14 @@ final class WidgetView: NSView {
     var hits: [Hit] = []
     var squares: [(NSRect, Item)] = []
     var hover: Item? = nil
-    var collapsedBlocks: Set<Int> = []
+    // collapse state (owner 01.12, R.241): a fully closed category or block is shut by itself and opens by itself when it gets an open step again; a click overrides until the completeness changes
+    var shutOverride: [String: Bool] = [:]
+    var lastFullState: [String: Bool] = [:]
+    func isShut(_ key: String, full: Bool) -> Bool {
+        if lastFullState[key] != full { lastFullState[key] = full; shutOverride[key] = nil }
+        return shutOverride[key] ?? full
+    }
+    func toggleShut(_ key: String, full: Bool) { shutOverride[key] = !(shutOverride[key] ?? full) }
     var answeredOpen = false   // the Answered questions block (R.228): closed shows the counts, open lists every question with its answer
     var frameText: [(NSRect, String)] = []  // layout guard: every text rect of the frame while a self-shot is on
     /// Text cut with an ellipsis registers its full form here while drawing; hovering it shows the whole text (owner 29.11).
@@ -2080,7 +2087,7 @@ final class WidgetView: NSView {
                     text("\(e.1)", 0, cy, 17, true, 1, true, right: cx + cw - pcW - 1)
                     flatBar(NSRect(x: cx, y: cy + 24, width: cw, height: 4), CGFloat(e.1) / 100, color("done"))
                     let bb = e.0
-                    hits.append(Hit(rect: NSRect(x: cx, y: cy - 2, width: cw, height: 34)) { self.collapsedBlocks.remove(bb); self.setMode(false) })
+                    hits.append(Hit(rect: NSRect(x: cx, y: cy - 2, width: cw, height: 34)) { self.shutOverride["b\(bb)"] = false; self.setMode(false) })
                 }
             }
             y += bh + gap
@@ -2794,7 +2801,8 @@ final class WidgetView: NSView {
                     _ = text("\u{00B7} \(bpct)%", pad + 38 + nw + 5, y + 3, 11, false, 0.55, true)
                     railTopY = y + 18 + 4
                     railColor = bst
-                    let isShut = collapsedBlocks.contains(bk)
+                    let bfull = !bi.isEmpty && bdone == bi.count
+                    let isShut = self.isShut("b\(c.task)\(bk)", full: bfull)
                     let chv = NSBezierPath()
                     chv.lineWidth = 1.5; chv.lineCapStyle = .round; chv.lineJoinStyle = .round
                     let hx = w - pad - 8, hy = y + 9
@@ -2803,13 +2811,17 @@ final class WidgetView: NSView {
                     chv.stroke()
                     let bkk = bk
                     hits.append(Hit(rect: NSRect(x: pad, y: y - 4, width: w - 2 * pad, height: 26)) {
-                        if self.collapsedBlocks.contains(bkk) { self.collapsedBlocks.remove(bkk) } else { self.collapsedBlocks.insert(bkk) }
+                        self.toggleShut("b\(c.task)\(bkk)", full: bfull)
                         self.onChange()
                     })
                 }
                 y += 18 + 8
             }
-            if bk >= 0 && collapsedBlocks.contains(bk) { continue }
+            if bk >= 0 {
+                let bi2 = blockItems(bk)
+                let bfull2 = !bi2.isEmpty && !bi2.contains { !(($0.status == "done" && !$0.stale && !$0.reverify) || ($0.status == "skipped" && $0.na)) }
+                if self.isShut("b\(c.task)\(bk)", full: bfull2) { continue }
+            }
             if g == "Later" { y += 16 }  // air above the Later panel
             let ind: CGFloat = g == "Later" ? 14 : 38
             let rIn: CGFloat = g == "Later" ? 14 : 0  // the Later panel sits on the page margins, its content is inset inside it
@@ -2818,7 +2830,24 @@ final class WidgetView: NSView {
             // Later never shows progress (owner 30.11): only how many items wait there, and it unlocks after 100% of everything else
             if g == "Later" { text("\(its.count)", 0, y, 11.5, true, 0.55, draw, right: w - pad - rIn) }
             else { text("\(gd)/\(its.count)", 0, y, 11.5, true, full ? 1 : 0.55, draw, right: w - pad - rIn, c: full ? tcolor("done") : nil) }
+            // category collapse (owner 01.12): a closed category shows only its header; a click on the header flips it
+            var catShut = false
+            if g != "Later" && !its.isEmpty {
+                let ck = "c\(c.task)\(g)"
+                catShut = isShut(ck, full: full)
+                if let s = selected, s.0 == c.task, its.contains(where: { $0.id == s.1 }) { catShut = false }
+                if draw {
+                    let chv = NSBezierPath()
+                    chv.lineWidth = 1.3; chv.lineCapStyle = .round; chv.lineJoinStyle = .round
+                    let hx = pad + ind - 10, hy = y + 6
+                    if catShut { chv.move(to: NSPoint(x: hx - 2, y: hy - 3.5)); chv.line(to: NSPoint(x: hx + 1.5, y: hy)); chv.line(to: NSPoint(x: hx - 2, y: hy + 3.5)) } else { chv.move(to: NSPoint(x: hx - 3.5, y: hy - 1.5)); chv.line(to: NSPoint(x: hx, y: hy + 2)); chv.line(to: NSPoint(x: hx + 3.5, y: hy - 1.5)) }
+                    ov(0.5).setStroke()
+                    chv.stroke()
+                    hits.append(Hit(rect: NSRect(x: pad + ind - 20, y: y - 4, width: w - 2 * pad - ind + 20, height: 22)) { self.toggleShut(ck, full: full); self.onChange() })
+                }
+            }
             y += 20
+            if catShut { y += 6; continue }
             if its.isEmpty { text("not planned yet", pad + ind, y - 2, 10, false, 0.4, draw); y += sq + 14; continue }
             if g != "Later" {
                 // category progress bar (owner 29.11): done share in green, then in progress (blue) and re-verifying (teal) as segments
