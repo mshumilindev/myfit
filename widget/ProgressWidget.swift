@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 246
+// devflow-widget-rev: 247
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 246
+let widgetRev = 247
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -3759,6 +3759,20 @@ final class WidgetView: NSView {
                 scrollY = min(maxScroll, max(0, scrollY + CGFloat(Double(arg) ?? 0)))
                 scrollOnly = true; display(); scrollOnly = true
                 log.append("wheel \(Int(scrollY))")
+            case "perf":
+                // QA: 40 scroll ticks through the band cache, then 40 through the full layout; the timings come back in the command log (owner 01.12, R.246)
+                var bl: [Double] = [], fl: [Double] = []
+                scrollY = 0
+                for _ in 0..<40 {
+                    scrollY = min(maxScroll, scrollY + 60); scrollOnly = true
+                    let t0 = CFAbsoluteTimeGetCurrent(); display(); bl.append(Perf.ms(t0))
+                }
+                for _ in 0..<40 {
+                    scrollY = max(0, scrollY - 60); scrollOnly = false; band = nil
+                    let t0 = CFAbsoluteTimeGetCurrent(); display(); fl.append(Perf.ms(t0))
+                }
+                scrollOnly = false
+                log.append("perf " + Perf.line("band-ticks", bl) + " " + Perf.line("full-ticks", fl) + " contentHeight=\(Int(contentHeight))")
             case "keep": autoOffAt = nil; log.append("keep")
             case "scroll": scrollY = arg == "bottom" ? maxScroll : min(maxScroll, CGFloat(Double(arg) ?? 0)); log.append("scroll \(Int(scrollY))")
             case "loadpreview": loadPreview = arg == "off" ? -1 : (Int(arg) ?? 0); onChange(); log.append("loadpreview \(loadPreview)")
