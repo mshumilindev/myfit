@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 217
+// devflow-widget-rev: 218
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 217
+let widgetRev = 218
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -2282,6 +2282,28 @@ final class WidgetView: NSView {
                 }
             }
             y += nh + 16
+            // owner 01.12 (R.221): the Full view hands over every open step of the stage in one prompt too (the Bento view already did)
+            if cidx == 0 && nc.0 != "doing" && !c.nextPromptAll.isEmpty {
+                let akey = "gates:" + c.task
+                let allPrompt = c.nextPromptAll
+                let aw = w - 2 * pad - 32
+                let aTitle: String = fit(c.nextLabelAll, 14, true, aw)
+                let ath = wrapped(aTitle, 0, 0, aw, 14, 1, false, bold: true)
+                let anh: CGFloat = 14 + 28 + 10 + ath + 44 + 14
+                if draw {
+                    let ar = NSRect(x: pad, y: y, width: w - 2 * pad, height: anh)
+                    kc.withAlphaComponent(darkTheme ? 0.14 : 0.10).setFill()
+                    NSBezierPath(roundedRect: ar, xRadius: 16, yRadius: 16).fill()
+                    kc.withAlphaComponent(0.45).setStroke()
+                    let aip = NSBezierPath(roundedRect: ar.insetBy(dx: 0.5, dy: 0.5), xRadius: 16, yRadius: 16)
+                    aip.lineWidth = 1
+                    aip.stroke()
+                    caps((nc.0 == "cpd" ? "CPD \u{00B7} STEP BY STEP" : (c.nextStage + " \u{00B7} ALL AT ONCE").uppercased()), ix, y + 14 + 8, 10.5, 0.1, 1, true, c: kc)
+                    _ = wrapped(aTitle, ix, y + 14 + 28 + 10, aw, 14, 1, true, bold: true)
+                    chip(copied == akey ? sentMark() : "Copy prompt (all)", ix, y + 14 + 28 + 10 + ath + 10, tint: kc, filled: true, h: 32, true) { self.sendToClaude(allPrompt, akey) }
+                }
+                y += anh + 16
+            }
         }
 
         // Re-verifying card (owner 29.11): like In progress, with its own colour; lists the steps being proven again

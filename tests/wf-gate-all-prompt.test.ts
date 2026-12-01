@@ -41,3 +41,15 @@ describe('Quality gate: one prompt for all open gate steps', () => {
     expect(n.promptAll).toContain('ci.1, ci.2');
   });
 });
+
+describe('widget: the all-at-once tile is drawn in both the Full and the Bento view (R.221)', () => {
+  it('renderBento and renderTasks both read nextPromptAll', async () => {
+    const { readFileSync } = await import('node:fs');
+    const src = readFileSync('devflow/native/ProgressWidget.swift', 'utf8');
+    const bento = src.slice(src.indexOf('func renderBento('), src.indexOf('func renderTasks('));
+    const full = src.slice(src.indexOf('func renderTasks('));
+    expect(bento).toContain('c.nextPromptAll');
+    expect(full).toContain('c.nextPromptAll');
+    expect(full).toContain('Copy prompt (all)');
+  });
+});
