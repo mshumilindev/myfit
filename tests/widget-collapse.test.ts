@@ -66,3 +66,10 @@ describe('perf probe (R.246)', () => {
     expect(swift).toMatch(/shots\/perf\.txt/);
   });
 });
+
+describe('perf command (R.246)', () => {
+  it('the QA channel can time 40 band ticks against 40 full ticks and report them in the log', () => {
+    expect(swift).toMatch(/case "perf":/);
+    expect(swift).toMatch(/Perf\.line\("band-ticks", bl\)/);
+  });
+});
