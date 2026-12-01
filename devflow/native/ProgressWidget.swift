@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 223
+// devflow-widget-rev: 224
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 223
+let widgetRev = 224
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -755,6 +755,7 @@ final class WidgetView: NSView {
     var squares: [(NSRect, Item)] = []
     var hover: Item? = nil
     var collapsedBlocks: Set<Int> = []
+    var answeredOpen = false   // the Answered questions block (R.228): closed shows the counts, open lists every question with its answer
     var frameText: [(NSRect, String)] = []  // layout guard: every text rect of the frame while a self-shot is on
     /// Text cut with an ellipsis registers its full form here while drawing; hovering it shows the whole text (owner 29.11).
     var cutTips: [(NSRect, String)] = []
@@ -1425,7 +1426,7 @@ final class WidgetView: NSView {
     func questionsBlock(_ c: Card, _ w: CGFloat, _ y0: CGFloat, _ draw: Bool) -> CGFloat {
         let pad: CGFloat = 20
         let open = c.questions.filter { $0.status == "open" }
-        let settled = c.questions.filter { $0.status != "open" }.suffix(3)
+        let settled = c.questions.filter { $0.status != "open" }.reversed()
         if open.isEmpty && settled.isEmpty { return 0 }
         var y = y0
         if !open.isEmpty {
@@ -1488,8 +1489,42 @@ final class WidgetView: NSView {
             y += h + 10
         }
         if !settled.isEmpty {
-            let line = "\u{25B8} ANSWERED \u{00B7} \(settled.count)  " + settled.map { $0.id + ($0.status == "answered" ? " \u{2192} " + $0.answer : " (dismissed)") }.joined(separator: " \u{00B7} ")
-            y += wrapped(line, pad, y, w - 2 * pad, 11.5, 0.5, draw) + 6
+            // owner 01.12 (R.228): a closed block with the counts; opened it lists every question with its answer, newest first
+            let nAns = settled.filter { $0.status == "answered" }.count
+            let nDis = settled.count - nAns
+            let hr = NSRect(x: pad, y: y, width: w - 2 * pad, height: 40)
+            if draw {
+                surface(hr, 14, 0.08, 0.04)
+                _ = caps((answeredOpen ? "\u{25BE} " : "\u{25B8} ") + "ANSWERED \u{00B7} \(settled.count)", pad + 16, y + 14, 11, 0.08, 1, true, c: kindColor("ask"))
+                let sub = (nAns > 0 ? "\(nAns) answered" : "") + (nAns > 0 && nDis > 0 ? " \u{00B7} " : "") + (nDis > 0 ? "\(nDis) dismissed" : "")
+                text(sub, 0, y + 12, 11.5, false, 0.55, true, right: w - pad - 16)
+                hits.append(Hit(rect: hr) { self.answeredOpen.toggle(); self.onChange() })
+            }
+            y += 40 + 8
+            if answeredOpen {
+                let aw = w - 2 * pad - 32
+                for q in settled {
+                    let qstage = c.items.first { $0.id == q.item }?.stage ?? ""
+                    let said = q.status == "answered" ? q.answer : "Dismissed, no answer needed"
+                    let qh = wrapped(q.text, 0, 0, aw, 12.5, 0.9, false, bold: true)
+                    let ah = wrapped(said, 0, 0, aw, 12, 0.75, false)
+                    let rh: CGFloat = 12 + 14 + 4 + qh + 6 + ah + 12
+                    if draw {
+                        let rr = NSRect(x: pad, y: y, width: w - 2 * pad, height: rh)
+                        surface(rr, 14, 0.06, 0.03)
+                        let meta = q.id + (qstage.isEmpty ? "" : " \u{00B7} " + qstage.uppercased())
+                        _ = caps(meta, pad + 16, y + 12, 10, 0.1, 1, true, c: kindColor("ask"))
+                        if q.askedAt > 0 {
+                            let d = Date(timeIntervalSince1970: q.askedAt > 1e11 ? q.askedAt / 1000 : q.askedAt)
+                            let f = DateFormatter(); f.dateFormat = "HH:mm"
+                            text("asked " + f.string(from: d), 0, y + 12, 10.5, false, 0.5, true, right: w - pad - 16)
+                        }
+                        _ = wrapped(q.text, pad + 16, y + 30, aw, 12.5, 0.9, true, bold: true)
+                        _ = wrapped(said, pad + 16, y + 30 + qh + 6, aw, 12, 0.75, true, c: q.status == "answered" ? tcolor("done") : nil)
+                    }
+                    y += rh + 8
+                }
+            }
         }
         return y - y0 + 10
     }
@@ -3539,6 +3574,7 @@ final class WidgetView: NSView {
             case "scroll": scrollY = arg == "bottom" ? maxScroll : min(maxScroll, CGFloat(Double(arg) ?? 0)); log.append("scroll \(Int(scrollY))")
             case "loadpreview": loadPreview = arg == "off" ? -1 : (Int(arg) ?? 0); onChange(); log.append("loadpreview \(loadPreview)")
             case "mode": setMode(arg == "bento"); display(); log.append("mode \(bentoMode ? "bento" : "full")")
+            case "answered": answeredOpen = arg != "off"; onChange(); log.append("answered \(answeredOpen ? "open" : "closed")")
             case "unhover": hover = nil; hoverHit = .zero; hoverRect = .zero; log.append("unhover")
             case "hover", "click":
                 if let sq = squares.first(where: { $0.1.id == arg }) {

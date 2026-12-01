@@ -43,3 +43,14 @@ describe('Up next sits under the progress bar (R.224)', () => {
     expect(src).not.toContain('if tu > 0 { ty += 4;');
   });
 });
+
+describe('Answered questions block (R.228)', () => {
+  it('toggles open, lists every question with its answer and has a QA command', () => {
+    const src = readFileSync('devflow/native/ProgressWidget.swift', 'utf8');
+    expect(src).toContain('var answeredOpen = false');
+    expect(src).toContain('self.answeredOpen.toggle()');
+    expect(src).toContain('Dismissed, no answer needed');
+    expect(src).toContain('case "answered":');
+    expect(src).not.toContain('.suffix(3)\n        if open.isEmpty && settled.isEmpty');
+  });
+});
