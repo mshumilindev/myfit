@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 228
+// devflow-widget-rev: 229
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 228
+let widgetRev = 229
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -1560,9 +1560,13 @@ final class WidgetView: NSView {
         if c.items.contains(where: { $0.reverify }) { return ("reverify", "Re-verifying", rvColor()) }
         if c.items.contains(where: { $0.rechecking }) { return ("recheck", "Re-checking", tcolor("rerun")) }
         if c.items.contains(where: { $0.status == "doing" }) { return ("doing", "In progress", tcolor("doing")) }
-        if c.items.contains(where: { $0.status == "blocked" }) { return ("blocked", "Blocked", tcolor("blocked")) }
-        if c.pct >= 100 { return ("done", "Done", tcolor("done")) }
-        return ("next", "Next step", kindColor("next"))
+        // nothing running: what wf itself says is next (a long-blocked cpd step does not make the whole task "blocked")
+        switch c.nextKind {
+        case "owner": return ("blocked", "Blocked", tcolor("blocked"))
+        case "cpd": return ("cpd", "Waiting for cpd", tcolor("skipped"))
+        case "complete": return ("done", "Done", tcolor("done"))
+        default: return ("next", "Next step", kindColor("next"))
+        }
     }
 
     /// The pill's state glyph, outlined in the state color inside a rounded tile (same drawing language as the cards).
