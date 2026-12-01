@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 215
+// devflow-widget-rev: 216
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 215
+let widgetRev = 216
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -1889,7 +1889,7 @@ final class WidgetView: NSView {
             let key = "next:" + c.task + ":0"
             let prompt = c.nextPrompt
             let kind = c.nextKind
-            let ht = HalfTile(cap: head, color: kc, title: c.nextLabel, chip: kind == "cpd" ? (copied == key ? sentMark() : "Run cpd") : (copied == key ? sentMark() : "Copy prompt"), chipAction: { if kind == "cpd" { self.runCpd() } else { self.sendToClaude(prompt, key) } })
+            let ht = HalfTile(cap: head, color: kc, title: c.nextLabel, chip: kind == "cpd" ? (copied == key ? sentMark() : "Run full cpd") : (copied == key ? sentMark() : "Copy prompt"), chipAction: { if kind == "cpd" { self.runCpd() } else { self.sendToClaude(prompt, key) } })
             let h = halfHeight(ht, iw0)
             if draw { drawHalf(ht, NSRect(x: pad, y: y, width: fullW, height: h)) }
             y += h + gap
@@ -1897,7 +1897,7 @@ final class WidgetView: NSView {
             if !c.nextPromptAll.isEmpty {
                 let akey = "gates:" + c.task
                 let allPrompt = c.nextPromptAll
-                let at = HalfTile(cap: "Quality gate \u{00B7} all at once", color: kc, title: c.nextLabelAll, chip: copied == akey ? sentMark() : "Copy prompt (all)", chipAction: { self.sendToClaude(allPrompt, akey) })
+                let at = HalfTile(cap: (kind == "cpd" ? "cpd \u{00B7} step by step" : c.nextStage + " \u{00B7} all at once"), color: kc, title: c.nextLabelAll, chip: copied == akey ? sentMark() : "Copy prompt (all)", chipAction: { self.sendToClaude(allPrompt, akey) })
                 let ah = halfHeight(at, iw0)
                 if draw { drawHalf(at, NSRect(x: pad, y: y, width: fullW, height: ah)) }
                 y += ah + gap

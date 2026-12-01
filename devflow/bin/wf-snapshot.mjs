@@ -228,6 +228,22 @@ function pickNext(task, allItems) {
 const gateOpen = (i, stale) =>
   i.status === 'todo' || (i.status === 'done' && (stale.has(i.id) || i.reverify === true));
 
+/** Owner 01.12: a stage with several open steps (Quality gate, Tests, ...) also offers one prompt that does them all in order. */
+function allAtOnce(task, st, items, stale) {
+  const base = stageBaseOf(st);
+  if (NEEDS_CPD.has(base)) return {};
+  const open = items.filter(
+    (i) => stageBaseOf(stageOf(i)) === base && gateOpen(i, stale) && !i.optional,
+  );
+  if (open.length < 2) return {};
+  return {
+    promptAll: `${wfp('stage', task)}${task}: run ALL open ${base} steps now, one after another without stopping: ${open.map((g) => g.id).join(', ')}. Do each, prove it with wf done <id> --evidence "<command|file|link>", then continue with the next open step. Do not stop or ask for confirmation; skip anything blocked on cpd and name it at the end.`,
+    labelAll: `Run all ${open.length} ${base} steps`,
+  };
+}
+
+const base0 = (st) => stageBaseOf(st);
+
 export function nextStepOf(task, allItems, stale, pick = null) {
   // owner 30.11 (live screenshot): an item that waits for the owner (paused question or approval) has its own card and is
   // never "what is being done right now" nor the next step: the in-progress card must not show it a second time
@@ -250,17 +266,9 @@ export function nextStepOf(task, allItems, stale, pick = null) {
   // the card shows exactly what wf itself would start (technical debt first, new designs last): the same pick as `wf status`
   if (pick && !NEEDS_CPD.has(stageBaseOf(stageOf(pick)))) {
     const st = stageOf(pick);
-    // owner 01.12: at the Quality gate a second button hands over every open gate step at once
-    const gates =
-      stageBaseOf(st) === 'Quality gate'
-        ? items.filter((i) => stageBaseOf(stageOf(i)) === 'Quality gate' && gateOpen(i, stale))
-        : [];
-    const promptAll =
-      gates.length > 1
-        ? `${wfp('gates', task)}${task}: run ALL open Quality gate steps now, one after another without stopping: ${gates.map((g) => g.id).join(', ')}. Run each check, prove it with wf done <id> --evidence "<command|file|link>", then continue with the next open step. Do not stop or ask for confirmation; skip anything blocked on cpd and name it at the end.`
-        : '';
+    const { promptAll, labelAll } = allAtOnce(task, st, items, stale);
     return {
-      ...(promptAll ? { promptAll, labelAll: `Run all ${gates.length} gate steps` } : {}),
+      ...(promptAll ? { promptAll, labelAll } : {}),
       kind: 'work',
       stage: clip(st, 40),
       id: clip(pick.id, 20),
@@ -288,11 +296,21 @@ export function nextStepOf(task, allItems, stale, pick = null) {
         id: clip(first.id, 20),
         label: clip(`${st}: say cpd (push + deploy), ${first.text ?? ''}`, 200),
         prompt: 'cpd',
+        // after a cpd the steps are proven one by one, in order (owner 01.12)
+        promptAll: `${wfp('cpdsteps', task)}${task}: prove the push and deploy steps in order, each with its run id: ${its
+          .filter((i) => i.status !== 'skipped')
+          .map((i) => i.id)
+          .join(
+            ', ',
+          )}. Use wf done <id> --evidence "run <run id> ..." for each, one after another, and name anything still red.`,
+        labelAll: `Prove ${base0(st)} steps in order`,
       };
     }
     if (cand.length) {
       const it = cand[0];
+      const all = allAtOnce(task, st, items, stale);
       return {
+        ...(all.promptAll ? all : {}),
         kind: 'work',
         stage: clip(st, 40),
         id: clip(it.id, 20),
