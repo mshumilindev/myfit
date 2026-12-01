@@ -1129,7 +1129,7 @@ final class WidgetView: NSView {
             let ip = NSBezierPath(roundedRect: r.insetBy(dx: 0.5, dy: 0.5), xRadius: 12, yRadius: 12)
             ip.lineWidth = 1
             ip.stroke()
-            caps("NEXT", x + 12, y + 10, 10, 0.1, 1, true, c: nextCap())
+            caps(kind == "cpd" ? "REQUIRES ACTION" : "NEXT", x + 12, y + 10, 10, 0.1, 1, true, c: nextCap())
             _ = wrapped(nextText, x + 12, y + 24, tw, 12.5, 1, true, bold: true)
             chip(label, 0, y + (h - 28) / 2, filled: true, right: x + cw - 12, true) {
                 if kind == "cpd" { self.runCpd() } else { self.sendToClaude(prompt, key) }
