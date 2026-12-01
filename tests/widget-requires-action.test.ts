@@ -38,4 +38,23 @@ describe('a step that cannot be done without an owner prompt is "Requires action
     expect(views).toMatch(/n\.kind === 'cpd' \? 'Requires action' : 'Next step'/);
     expect(swift).toMatch(/caps\(kind == "cpd" \? "REQUIRES ACTION" : "NEXT"/);
   });
+
+  it('outdated steps that only a pushed CI run can re-prove ("Needs cpd") are Requires action, not Next step with Copy prompt (R.239)', () => {
+    const gate = (id: string, reason?: string) =>
+      item(id, 'done', 'Quality gate', reason ? { reason } : {});
+    const items = [
+      gate('gate.5', 'HEAD abc is not pushed: no CI ran for it. Needs cpd'),
+      gate('gate.7', 'HEAD abc is not pushed: no CI ran for it. Needs cpd'),
+    ];
+    const stale = new Set(['gate.5', 'gate.7']);
+    const next = nextStepOf('T-1', items, stale, null);
+    expect(next.kind).toBe('cpd');
+    expect(next.id).toBe('gate.5');
+    expect(next.prompt).toBe('cpd');
+    // an outdated step that a local run can re-prove stays plain work
+    const local = [gate('gate.1'), gate('gate.5', 'Needs cpd')];
+    expect(nextStepOf('T-1', local, new Set(['gate.1']), null).kind).toBe('work');
+    // a mix: the local one is done first, the cpd-only ones do not hide it
+    expect(nextStepOf('T-1', local, new Set(['gate.1', 'gate.5']), null).kind).toBe('work');
+  });
 });

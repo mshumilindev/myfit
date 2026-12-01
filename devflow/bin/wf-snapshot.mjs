@@ -280,6 +280,12 @@ export function staleIds(items, events) {
 }
 
 const NEEDS_CPD = new Set(['CI', 'Deploy test', 'Deploy prod']);
+/**
+ * A done step that went outdated and whose note says only a pushed CI/deploy run can prove it again ("Needs cpd"): wf never starts it,
+ * so the card must not offer it as work with a Copy prompt button (owner 01.12, R.239): it requires the owner's cpd word.
+ */
+export const needsCpdProof = (i) =>
+  i?.status === 'done' && /\bneeds cpd\b/i.test(String(i.reason ?? ''));
 
 /**
  * The one next step of a task, in stage order, plus the prompt that makes Claude do it.
@@ -337,7 +343,7 @@ export function nextStepOf(task, allItems, stale, pick = null) {
     };
   }
   // the card shows exactly what wf itself would start (technical debt first, new designs last): the same pick as `wf status`
-  if (pick && !NEEDS_CPD.has(stageBaseOf(stageOf(pick)))) {
+  if (pick && !NEEDS_CPD.has(stageBaseOf(stageOf(pick))) && !needsCpdProof(pick)) {
     const st = stageOf(pick);
     const { promptAll, labelAll } = allAtOnce(task, st, items, stale);
     return {
@@ -361,7 +367,9 @@ export function nextStepOf(task, allItems, stale, pick = null) {
       ...its.filter((i) => i.status !== 'doing' && open(i)),
     ];
     const cpdBlocked = its.some((i) => i.status === 'blocked' && i.needs === 'cpd');
-    if (NEEDS_CPD.has(stageBaseOf(st)) && (cand.length || cpdBlocked)) {
+    // a stage whose every open step can only be re-proven by a cpd run is a cpd step too (R.239)
+    const cpdOnly = cand.length > 0 && cand.every(needsCpdProof);
+    if ((NEEDS_CPD.has(stageBaseOf(st)) && (cand.length || cpdBlocked)) || cpdOnly) {
       const first = cand[0] ?? its.find((i) => i.status === 'blocked');
       return {
         kind: 'cpd',
