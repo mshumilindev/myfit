@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 242
+// devflow-widget-rev: 243
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 242
+let widgetRev = 243
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -2895,7 +2895,14 @@ final class WidgetView: NSView {
                 let r = NSRect(x: bx, y: y, width: sq, height: sq)
                 // only squares inside the visible band are painted (owner 01.12, R.242: every scroll tick repainted all ~750 squares); off-screen ones are still registered for lookups
                 let vis = r.maxY >= scrollY - 60 && r.minY <= scrollY + bounds.height + 60
-                if draw && !vis { squares.append((r.insetBy(dx: -1.5, dy: -1.5), it)) }
+                if draw && !vis {
+                    squares.append((r.insetBy(dx: -1.5, dy: -1.5), it))
+                    // the click target exists too (cmd-channel clicks scroll to an off-screen square, then look it up in hits)
+                    hits.append(Hit(rect: r.insetBy(dx: -1.5, dy: -1.5)) {
+                        if let cur = self.selected, cur.0 == c.task, cur.1 == it.id { self.selected = nil } else { self.selected = (c.task, it.id); self.pendingScroll = true }
+                        self.onChange()
+                    })
+                }
                 if draw && vis {
                     if it.reverify {
                         pulsingRV.append(r)
