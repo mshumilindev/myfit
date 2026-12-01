@@ -5,6 +5,7 @@
  * Always English; paths come from devflow.config.json.
  */
 import { LOCAL_PROOF } from '../core/wf-gates.mjs';
+import { evidenceRule } from '../core/wf-enforce.mjs';
 import { wfp } from '../core/wf-intake.mjs';
 import { existsSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -83,12 +84,25 @@ export function runOf(items, now = Date.now()) {
  * re-scanned all the time and cannot hold a duplicate: every step the chat can do alone (open, not locked, not waiting
  * for cpd or for the owner), plus steps that must be proven again, in the order the work flows.
  */
+// Everything the chat can supply itself, so any other refusal of `wf done` means the step needs the owner (R.230)
+const PROBE_EVIDENCE =
+  'interaction role table risk register regression plan baseline live screenshot verifier PASS';
+const needsOwnerProof = (i) => evidenceRule(i, { type: 'done', evidence: PROBE_EVIDENCE }) !== null;
+
 export function planOf(items, stale = new Set()) {
   const seen = new Set();
   const steps = [];
+  // an open QA step the chat cannot finish alone (UI work needs the owner's canvas boards) also holds the line for the tests and gates
+  const heldByQa = items.some(
+    (i) =>
+      /^(qa|dq)\./.test(String(i.id)) &&
+      (i.status === 'todo' || i.status === 'doing') &&
+      needsOwnerProof(i),
+  );
   const stages = stageList(items.map((i) => ({ ...i, stage: stageOf(i) })));
   for (const st of stages) {
     if (NEEDS_CPD.has(stageBaseOf(st))) continue;
+    if (heldByQa && ['Tests', 'Quality gate'].includes(stageBaseOf(st))) continue;
     for (const i of items) {
       if (
         stageOf(i) !== st ||
@@ -102,7 +116,7 @@ export function planOf(items, stale = new Set()) {
       // a step that has to be proven again only counts when a local command can do it; the rest waits for the pushed commit (cpd)
       const again =
         i.status === 'done' && (stale.has(i.id) || i.reverify === true) && LOCAL_PROOF.has(i.id);
-      if (!(i.status === 'todo' || again)) continue;
+      if (!(i.status === 'todo' || again) || needsOwnerProof(i)) continue;
       seen.add(i.id);
       steps.push({ id: clip(i.id, 20), stage: clip(st, 40), text: clip(i.text ?? '', 80) });
     }

@@ -535,6 +535,11 @@ function apply(dir, event, args) {
   return { code: 0, out: renderStatus(next) };
 }
 
+/** Text of the single Later item a `bud` request becomes: the title plus how to split it once Later unlocks (owner 01.12, R.229). */
+export function budText(title) {
+  return `${title} | when unlocked, split it in this order: Spike (only if unclear: findings, Interaction with existing, role table), Design (canvas boards, Screens inventory), Risk (register, regression plan), Plan, Build (one item per feature), Development QA (live screenshots), Tests, Quality gate. Do not pre-split earlier.`;
+}
+
 export function run(argv, { dir = defaultDir(), now = Date.now() } = {}) {
   const [cmd, ...restArgs] = argv;
   if (cmd === 'wake') {
@@ -621,37 +626,27 @@ export function run(argv, { dir = defaultDir(), now = Date.now() } = {}) {
     };
   }
   if (cmd === 'bud') {
-    // wf bud <id> "<title>": one new feature parked in Later with every step it will need, each tagged with its real
-    // category; when it unlocks the items move to those categories and their Design QA / Development QA follow by themselves
+    // wf bud <id> "<title>": ONE locked item in Later per new request (owner 01.12, R.229). Its text carries the recipe for
+    // splitting it when Later unlocks: nothing is pre-split, so an unclear request is not cut into the wrong steps.
     const [id, ...words] = restArgs.filter((a) => !a.startsWith('--'));
     const title = words.join(' ').trim();
     if (!id || !title) return { code: 2, out: 'wf: bud needs <id> "<title>"' };
-    const lanes = [
-      ['design', 'Design', `Design: ${title}`],
-      ['risk', 'Risk', `Risk assessment: ${title}`],
-      ['plan', 'Plan', `Plan: ${title}`],
-      ['dev', `Development · ${title}`.slice(0, 40), `Build: ${title}`],
-    ];
-    for (const [suffix, lane, text] of lanes) {
-      const last = run(
-        [
-          'add',
-          `${id}.${suffix}`,
-          '--kind',
-          'extra',
-          '--text',
-          text,
-          '--locked',
-          '--owner',
-          'bud',
-          '--lane',
-          lane,
-        ],
-        { dir, now },
-      );
-      if (last.code !== 0) return last;
-    }
-    return { code: 0, out: `wf bud ${id}: ${lanes.length} steps parked in Later` };
+    return run(
+      [
+        'add',
+        id,
+        '--kind',
+        'extra',
+        '--text',
+        budText(title),
+        '--locked',
+        '--owner',
+        'bud',
+        '--lane',
+        'Later',
+      ],
+      { dir, now },
+    );
   }
   if (cmd === 'inbox') {
     const state = load(join(dir, 'wf.json'));

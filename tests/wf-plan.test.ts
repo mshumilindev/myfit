@@ -54,3 +54,29 @@ describe('the run counter follows the plan (R.227)', () => {
     expect(task.run.total).toBe(task.run.done + doing + task.run.plan.total);
   });
 });
+
+describe('the plan lists only what the chat can finish alone (R.230)', () => {
+  it('UI steps that need the owner canvas boards stay out, and hold the tests and gates', () => {
+    const items = [
+      {
+        id: 'qa.R.9',
+        status: 'todo',
+        text: 'Live QA of R.9: widget tile',
+        stage: 'Development QA',
+      },
+      {
+        id: 'qa.R.10',
+        status: 'todo',
+        text: 'Live QA of R.10: card counter',
+        stage: 'Development QA',
+      },
+      { id: 'tests.1', status: 'todo', text: 'Run the tests', stage: 'Tests' },
+    ];
+    const p = planOf(items);
+    expect(p.steps.map((s: { id: string }) => s.id)).toEqual(['qa.R.10']);
+  });
+  it('without a stuck UI step the tests join the plan', () => {
+    const items = [{ id: 'tests.1', status: 'todo', text: 'Run the tests', stage: 'Tests' }];
+    expect(planOf(items).total).toBe(1);
+  });
+});
