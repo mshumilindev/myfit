@@ -31,3 +31,13 @@ describe('review fixes (R.241 verifier)', () => {
     expect(swift).toMatch(/&& !holdsSel \{ continue \}/);
   });
 });
+
+describe('scroll stays light (R.242)', () => {
+  it('squares outside the visible band are not painted, but stay registered for lookups', () => {
+    expect(swift).toMatch(
+      /let vis = r\.maxY >= scrollY - 60 && r\.minY <= scrollY \+ bounds\.height \+ 60/,
+    );
+    expect(swift).toMatch(/if draw && !vis \{ squares\.append/);
+    expect(swift).toMatch(/if draw && vis \{\n\s+if it\.reverify \{/);
+  });
+});
