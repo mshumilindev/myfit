@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 218
+// devflow-widget-rev: 219
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 218
+let widgetRev = 219
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -3574,6 +3574,32 @@ final class WidgetView: NSView {
                 let rest = line.components(separatedBy: ";").drop(while: { !$0.contains("quit") }).dropFirst().joined(separator: ";")
                 try? rest.write(toFile: NSHomeDirectory() + "/.devflow/boot-cmd", atomically: true, encoding: .utf8)
                 exit(0)
+            case "expand":
+                // QA: open the panel from the collapsed strip without needing the shot-on flag first (the flag is also written, so it stays open for later commands)
+                try? FileManager.default.createDirectory(atPath: NSHomeDirectory() + "/.devflow", withIntermediateDirectories: true)
+                try? "".write(toFile: NSHomeDirectory() + "/.devflow/shot-on", atomically: true, encoding: .utf8)
+                shotOpen = true; onChange(); display()
+                log.append("expand")
+            case "sweep":
+                // QA: one picture per mode x tab into ~/.devflow/shots/sweep/<mode>-t<N>.png, then the previous mode and tab come back
+                let dir = NSHomeDirectory() + "/.devflow/shots/sweep"
+                try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+                let keepMode = bentoMode, keepTab = tab, keepScroll = scrollY
+                var n = 0
+                for bento in [false, true] {
+                    setMode(bento)
+                    for t in 0...6 {
+                        tab = t; moreOpen = false; scrollY = 0; hover = nil; hoverHit = .zero
+                        display()
+                        if let rep = bitmapImageRepForCachingDisplay(in: bounds) {
+                            cacheDisplay(in: bounds, to: rep)
+                            if let d = rep.representation(using: .png, properties: [:]) { try? d.write(to: URL(fileURLWithPath: dir + "/\(bento ? "bento" : "full")-t\(t).png")); n += 1 }
+                        }
+                    }
+                }
+                setMode(keepMode); tab = keepTab; scrollY = keepScroll
+                display()
+                log.append("sweep \(n) pictures")
             case "off":
                 // QA is over: drop the flag so the panel goes back to its normal collapsed view
                 try? FileManager.default.removeItem(atPath: NSHomeDirectory() + "/.devflow/shot-on")
