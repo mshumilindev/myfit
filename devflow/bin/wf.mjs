@@ -556,7 +556,13 @@ export function run(argv, { dir = defaultDir(), now = Date.now() } = {}) {
     const open = openWork(ws);
     return {
       code: 0,
-      out: open > 0 ? `ok ${progressOf(ws).pct}% \u00b7 ${open} open` : 'idle \u00b7 no reply',
+      // owner 02.12 (R.248): once only owner-gated steps are left (blocked, needs cpd) the chain ends; it is re-created only after the owner's next development message
+      out:
+        open > 0
+          ? `ok ${progressOf(ws).pct}% \u00b7 ${open} open`
+          : progressOf(ws).pct < 100
+            ? 'stop chain \u00b7 only owner-gated steps left; re-arm after the next development message'
+            : 'idle \u00b7 no reply',
     };
   }
   if (cmd === 'report') {

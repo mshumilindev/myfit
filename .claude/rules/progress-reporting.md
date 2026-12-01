@@ -227,3 +227,7 @@
 1. The `send_later` chain carries exactly `wf wake` (`WATCHDOG_MESSAGE` in `devflow/bin/wf-watchdog.mjs`), never prose.
 2. `wf wake` prints one short English line: `ok NN% · N open` or `idle · no reply`. The reply to a no-op reminder is that line at most, in English, or nothing; no recap, no Ukrainian, no restated plans.
 3. Scripts send nothing to the server when there is nothing to report; only real state changes (progress %, a finished step, a blocker) are worth a message.
+
+## Ланцюжок `send_later` кінчається разом із роботою (правило власника 02.12, R.248)
+
+Коли лишились лише кроки, що чекають власника (`blocked`, «Requires action», потрібен `cpd`), `wf wake` відповідає `stop chain · …`: ланцюжок не перезаводиться. Новий ланцюжок створюється лише після наступного повідомлення власника про розробку. Реалізовано в `wf wake` і тестом `tests/wf-triage.test.ts`.

@@ -159,5 +159,8 @@ describe('watchdog replies are tiny English (owner 30.11, R.212)', () => {
     run(['start', 'T-9', 't', '--no-branch'], { dir });
     run(['add', 'D1', '--text', 'first'], { dir });
     expect(run(['wake'], { dir }).out).toMatch(/^ok \d+% · \d+ open$/);
+    // owner 02.12 (R.248): only owner-gated work left -> the chain stops instead of ticking forever
+    run(['block', 'D1', '--needs', 'access', '--reason', 'waiting for the owner'], { dir });
+    expect(run(['wake'], { dir }).out).toMatch(/^stop chain · only owner-gated steps left/);
   });
 });
