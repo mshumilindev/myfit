@@ -37,7 +37,8 @@ describe('scroll stays light (R.242)', () => {
     expect(swift).toMatch(
       /let vis = r\.maxY >= scrollY - 60 && r\.minY <= scrollY \+ bounds\.height \+ 60/,
     );
-    expect(swift).toMatch(/if draw && !vis \{ squares\.append/);
+    expect(swift).toMatch(/if draw && !vis \{\n\s+squares\.append/);
+    expect(swift).toMatch(/if draw && !vis \{\n\s+squares\.append[^\n]*\n[^\n]*\n\s+hits\.append/);
     expect(swift).toMatch(/if draw && vis \{\n\s+if it\.reverify \{/);
   });
 });
