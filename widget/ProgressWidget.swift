@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 229
+// devflow-widget-rev: 230
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 229
+let widgetRev = 230
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -3555,7 +3555,15 @@ final class WidgetView: NSView {
             if let g = NSGradient(starting: gc, ending: gc.withAlphaComponent(0)) { g.draw(fromCenter: NSPoint(x: cxg, y: 30), radius: 0, toCenter: NSPoint(x: cxg, y: 30), radius: 190, options: []) }
             NSGraphicsContext.restoreGraphicsState()
         }
-        accent().withAlphaComponent(0.9).setStroke()
+        // owner 01.12 (R.236): the mini pill is tinted by the current state, fill and border, as the cards are
+        var edge = accent().withAlphaComponent(0.9)
+        if collapsed, let c = cur {
+            let sc = miniState(c).2
+            sc.withAlphaComponent(darkTheme ? 0.16 : 0.12).setFill()
+            path.fill()
+            edge = sc.withAlphaComponent(0.85)
+        }
+        edge.setStroke()
         path.lineWidth = 1.5
         path.stroke()
         NSGraphicsContext.current?.cgContext.translateBy(x: 0, y: -scrollY)
