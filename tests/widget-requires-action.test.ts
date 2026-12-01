@@ -57,4 +57,14 @@ describe('a step that cannot be done without an owner prompt is "Requires action
     // a mix: the local one is done first, the cpd-only ones do not hide it
     expect(nextStepOf('T-1', local, new Set(['gate.1', 'gate.5']), null).kind).toBe('work');
   });
+
+  it('a mixed stage offers its ordinary step first, even when the cpd-only step comes earlier in the list', () => {
+    const items = [
+      item('gate.5', 'done', 'Quality gate', { reason: 'Needs cpd' }),
+      item('gate.6', 'done', 'Quality gate'),
+    ];
+    const next = nextStepOf('T-1', items, new Set(['gate.5', 'gate.6']), null);
+    expect(next.kind).toBe('work');
+    expect(next.id).toBe('gate.6');
+  });
 });

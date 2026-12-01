@@ -362,9 +362,11 @@ export function nextStepOf(task, allItems, stale, pick = null) {
   const stages = stageList(items.map((i) => ({ ...i, stage: stageOf(i) })));
   for (const st of stages) {
     const its = items.filter((i) => stageOf(i) === st);
+    // steps only a cpd run can re-prove go last: an ordinary open step of the stage is offered first (R.239)
     const cand = [
       ...its.filter((i) => i.status === 'doing'),
-      ...its.filter((i) => i.status !== 'doing' && open(i)),
+      ...its.filter((i) => i.status !== 'doing' && open(i) && !needsCpdProof(i)),
+      ...its.filter((i) => i.status !== 'doing' && open(i) && needsCpdProof(i)),
     ];
     const cpdBlocked = its.some((i) => i.status === 'blocked' && i.needs === 'cpd');
     // a stage whose every open step can only be re-proven by a cpd run is a cpd step too (R.239)
