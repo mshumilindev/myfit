@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 240
+// devflow-widget-rev: 241
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 240
+let widgetRev = 241
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -2087,7 +2087,7 @@ final class WidgetView: NSView {
                     text("\(e.1)", 0, cy, 17, true, 1, true, right: cx + cw - pcW - 1)
                     flatBar(NSRect(x: cx, y: cy + 24, width: cw, height: 4), CGFloat(e.1) / 100, color("done"))
                     let bb = e.0
-                    hits.append(Hit(rect: NSRect(x: cx, y: cy - 2, width: cw, height: 34)) { self.shutOverride["b\(c.task)\(bb)"] = false; self.setMode(false) })
+                    hits.append(Hit(rect: NSRect(x: cx, y: cy - 2, width: cw, height: 34)) { let bkey = "b\(c.task)\(bb)"; self.lastFullState[bkey] = true; self.shutOverride[bkey] = false; self.setMode(false) })
                 }
             }
             y += bh + gap
