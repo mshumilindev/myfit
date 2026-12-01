@@ -35,7 +35,7 @@ describe('hygiene report', () => {
 });
 
 describe('queue order and ideas', () => {
-  it('orders ac before step before extra, stable inside a kind', () => {
+  it('keeps the order the steps were added in, whatever their kind (R.225)', () => {
     const items = [
       { id: 'e1', kind: 'extra' },
       { id: 's1', kind: 'step' },
@@ -43,7 +43,7 @@ describe('queue order and ideas', () => {
       { id: 's2', kind: 'step' },
       { id: 'a2', kind: 'ac' },
     ];
-    expect(orderTodo(items).map((i) => i.id)).toEqual(['a1', 'a2', 's1', 's2', 'e1']);
+    expect(orderTodo(items).map((i) => i.id)).toEqual(['e1', 's1', 'a1', 's2', 'a2']);
   });
   it('formats an idea as a single dated line', () => {
     expect(formatIdea('  нова\n ідея ', new Date('2026-11-27T10:00:00Z'))).toBe(

@@ -1674,15 +1674,12 @@ export function toJournalEntry(event) {
   );
 }
 
-/** git-status-like view, at most 12 lines. */
-const KIND_RANK = { ac: 0, step: 1, extra: 2 };
-
-/** Queue order: acceptance criteria first, then steps, then extras; stable inside a kind (SPO-639 W11). */
+/**
+ * Queue order (owner 01.12, R.225): the order never changes. Inside a stage the steps run strictly in the order they
+ * were added, which is also the order of the squares in the widget grid; no kind (ac, step, extra) jumps ahead.
+ */
 export function orderTodo(items) {
-  return items
-    .map((item, i) => ({ item, i }))
-    .sort((a, b) => (KIND_RANK[a.item.kind] ?? 1) - (KIND_RANK[b.item.kind] ?? 1) || a.i - b.i)
-    .map((x) => x.item);
+  return [...items];
 }
 
 /** Hard rule (owner, 29.11): every task has a scheduled Watchdog task registered in wf; the chat never watches by itself. */

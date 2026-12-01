@@ -79,7 +79,7 @@ describe('openDevelopment', () => {
 });
 
 describe('orderTodo / toJournalEntry / task switch', () => {
-  it('orders ac, then steps, then extras, stable inside a kind', () => {
+  it('keeps insertion order: no kind jumps ahead (R.225)', () => {
     const items = [
       it_('e1', { kind: 'extra' }),
       it_('s1'),
@@ -88,7 +88,7 @@ describe('orderTodo / toJournalEntry / task switch', () => {
       it_('u', { kind: 'weird' }),
       it_('a2', { kind: 'ac' }),
     ];
-    expect(orderTodo(items).map((i: any) => i.id)).toEqual(['a1', 'a2', 's1', 's2', 'u', 'e1']);
+    expect(orderTodo(items).map((i: any) => i.id)).toEqual(['e1', 's1', 'a1', 's2', 'u', 'a2']);
   });
   it('the journal keeps ids and categories only, never free text or evidence', () => {
     const e = {
