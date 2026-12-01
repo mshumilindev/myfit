@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 227
+// devflow-widget-rev: 228
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 227
+let widgetRev = 228
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -1551,6 +1551,56 @@ final class WidgetView: NSView {
         }
     }
 
+    /// Owner 01.12 (R.236): the mini pill always shows what is going on right now, by the same colors as the full view:
+    /// key, label, color. Priority: approval, open question, paused, re-verify, re-check, in progress, blocked, next, done.
+    func miniState(_ c: Card) -> (String, String, NSColor) {
+        if c.items.contains(where: { $0.approval && $0.status != "skipped" }) { return ("approval", "Needs your approval", tcolor("approval")) }
+        if c.questions.contains(where: { $0.status == "open" }) { return ("ask", "Open question", kindColor("ask")) }
+        if c.items.contains(where: { $0.paused }) { return ("paused", "Paused", tcolor("paused")) }
+        if c.items.contains(where: { $0.reverify }) { return ("reverify", "Re-verifying", rvColor()) }
+        if c.items.contains(where: { $0.rechecking }) { return ("recheck", "Re-checking", tcolor("rerun")) }
+        if c.items.contains(where: { $0.status == "doing" }) { return ("doing", "In progress", tcolor("doing")) }
+        if c.items.contains(where: { $0.status == "blocked" }) { return ("blocked", "Blocked", tcolor("blocked")) }
+        if c.pct >= 100 { return ("done", "Done", tcolor("done")) }
+        return ("next", "Next step", kindColor("next"))
+    }
+
+    /// The pill's state glyph, outlined in the state color inside a rounded tile (same drawing language as the cards).
+    func drawMiniGlyph(_ key: String, _ tile: NSRect, _ kc: NSColor) {
+        kc.withAlphaComponent(0.20).setFill()
+        NSBezierPath(roundedRect: tile, xRadius: 7, yRadius: 7).fill()
+        kc.setStroke()
+        let g = NSBezierPath()
+        g.lineWidth = 1.6; g.lineCapStyle = .round; g.lineJoinStyle = .round
+        let m = NSPoint(x: tile.midX, y: tile.midY)
+        switch key {
+        case "doing":
+            g.move(to: NSPoint(x: m.x - 3, y: m.y - 4.5)); g.line(to: NSPoint(x: m.x + 4.5, y: m.y)); g.line(to: NSPoint(x: m.x - 3, y: m.y + 4.5)); g.close()
+        case "paused":
+            g.move(to: NSPoint(x: m.x - 3, y: m.y - 4.5)); g.line(to: NSPoint(x: m.x - 3, y: m.y + 4.5))
+            g.move(to: NSPoint(x: m.x + 3, y: m.y - 4.5)); g.line(to: NSPoint(x: m.x + 3, y: m.y + 4.5))
+        case "blocked":
+            g.appendOval(in: NSRect(x: m.x - 5, y: m.y - 5, width: 10, height: 10))
+            g.move(to: NSPoint(x: m.x - 3.5, y: m.y + 3.5)); g.line(to: NSPoint(x: m.x + 3.5, y: m.y - 3.5))
+        case "ask":
+            g.appendArc(withCenter: NSPoint(x: m.x, y: m.y - 2), radius: 3, startAngle: 180, endAngle: 450, clockwise: true)
+            g.move(to: NSPoint(x: m.x, y: m.y + 3)); g.line(to: NSPoint(x: m.x, y: m.y + 4))
+            g.move(to: NSPoint(x: m.x, y: m.y - 6.5)); g.line(to: NSPoint(x: m.x, y: m.y - 6.4))
+        case "approval":
+            g.move(to: NSPoint(x: m.x, y: m.y - 5)); g.line(to: NSPoint(x: m.x, y: m.y + 1.5))
+            g.move(to: NSPoint(x: m.x, y: m.y + 5)); g.line(to: NSPoint(x: m.x, y: m.y + 5.1))
+        case "reverify", "recheck":
+            g.appendArc(withCenter: m, radius: 5, startAngle: 40, endAngle: 330, clockwise: false)
+            g.move(to: NSPoint(x: m.x + 4, y: m.y - 5.5)); g.line(to: NSPoint(x: m.x + 4.5, y: m.y - 2)); g.line(to: NSPoint(x: m.x + 1, y: m.y - 2.6))
+        case "done":
+            g.move(to: NSPoint(x: m.x - 5, y: m.y)); g.line(to: NSPoint(x: m.x - 1.5, y: m.y + 3.5)); g.line(to: NSPoint(x: m.x + 5, y: m.y - 3.5))
+        default:
+            g.move(to: NSPoint(x: m.x - 5, y: m.y)); g.line(to: NSPoint(x: m.x + 5, y: m.y))
+            g.move(to: NSPoint(x: m.x + 1, y: m.y - 4)); g.line(to: NSPoint(x: m.x + 5, y: m.y)); g.line(to: NSPoint(x: m.x + 1, y: m.y + 4))
+        }
+        g.stroke()
+    }
+
     func collapsedWidth() -> CGFloat {
         guard let c = cur else { return 250 }
         let blocked = c.items.filter { $0.status == "blocked" }.count
@@ -1560,7 +1610,7 @@ final class WidgetView: NSView {
         let lockedN = c.items.filter { $0.locked }.count
         if lockedN > 0 { rs += " \u{00B7} \(lockedN) locked" }
         let right = text(rs, 0, 0, 11.5, true, 1, false)
-        return min(max(250, 36 + left + 16 + right), 400)
+        return min(max(280, 36 + 30 + left + 16 + right), 430)
     }
 
     func renderCollapsed(_ w: CGFloat, _ draw: Bool) -> CGFloat {
@@ -1572,9 +1622,16 @@ final class WidgetView: NSView {
             return 58
         }
         let blocked = c.items.filter { $0.status == "blocked" }.count
-        if draw && fit(c.task, 14, true, 150) != c.task { cutTips.append((NSRect(x: p, y: 12, width: 150, height: 20), c.task)) }
-        let tw0 = text(fit(c.task, 14, true, 150), p, 14, 14, true, 1, draw)
-        text("\(c.pct)%", p + tw0 + 6, 14, 14, false, 0.75, draw)
+        if draw && fit(c.task, 14, true, 150) != c.task { cutTips.append((NSRect(x: p + 32, y: 12, width: 150, height: 20), c.task)) }
+        let ms = miniState(c)
+        let tile = NSRect(x: p, y: 10, width: 24, height: 24)
+        if draw {
+            drawMiniGlyph(ms.0, tile, ms.2)
+            cutTips.append((tile, ms.1))
+        }
+        let tx = p + 32
+        let tw0 = text(fit(c.task, 14, true, 150), tx, 14, 14, true, 1, draw)
+        text("\(c.pct)%", tx + tw0 + 6, 14, 14, false, 0.75, draw, c: ms.2)
         var rs = blocked > 0 ? "\(c.done)/\(c.total) \u{00B7} \(blocked) blocked" : "\(c.done)/\(c.total)"
         if queueCount(c) > 0 { rs += " \u{00B7} \(queueCount(c)) queued" }
         let lockedN = c.items.filter { $0.locked }.count
