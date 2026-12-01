@@ -1,0 +1,24 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+
+const swift = readFileSync('devflow/native/ProgressWidget.swift', 'utf8');
+
+describe('categories and blocks collapse by themselves when fully closed (R.241)', () => {
+  it('collapse state is derived from completeness; a click override resets when completeness changes', () => {
+    expect(swift).toMatch(/func isShut\(_ key: String, full: Bool\) -> Bool \{/);
+    expect(swift).toMatch(
+      /if lastFullState\[key\] != full \{ lastFullState\[key\] = full; shutOverride\[key\] = nil \}/,
+    );
+    expect(swift).toMatch(/return shutOverride\[key\] \?\? full/);
+    expect(swift).not.toMatch(/collapsedBlocks/);
+  });
+  it('a closed category draws only its header and skips the squares; a click on the header flips it', () => {
+    expect(swift).toMatch(/catShut = isShut\(ck, full: full\)/);
+    expect(swift).toMatch(/if catShut \{ y \+= 6; continue \}/);
+    expect(swift).toMatch(/self\.toggleShut\(ck, full: full\)/);
+  });
+  it('blocks use the same rule, and an opened item keeps its category open', () => {
+    expect(swift).toMatch(/self\.isShut\("b\\\(c\.task\)\\\(bk\)", full: bfull2\)/);
+    expect(swift).toMatch(/its\.contains\(where: \{ \$0\.id == s\.1 \}\) \{ catShut = false \}/);
+  });
+});
