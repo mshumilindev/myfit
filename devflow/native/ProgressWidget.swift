@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 232
+// devflow-widget-rev: 233
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 232
+let widgetRev = 233
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -1554,18 +1554,20 @@ final class WidgetView: NSView {
     /// Owner 01.12 (R.236): the mini pill always shows what is going on right now, by the same colors as the full view:
     /// key, label, color. Priority: approval, open question, paused, in progress, re-verify, re-check, then what wf says is next.
     func miniState(_ c: Card) -> (String, String, NSColor) {
+        // the pill reads the very same fields the Full view's top cards read (doingList, questions, nextKind/nextLabel), so the two can never disagree
         if c.items.contains(where: { $0.approval && $0.status != "skipped" }) { return ("approval", "Needs your approval", tcolor("approval")) }
         if c.questions.contains(where: { $0.status == "open" }) { return ("ask", "Open question", kindColor("ask")) }
         if c.items.contains(where: { $0.paused }) { return ("paused", "Paused", tcolor("paused")) }
-        // what the chat is doing right now wins over background re-proofs of older steps (they only show when nothing runs)
-        if c.items.contains(where: { $0.status == "doing" }) { return ("doing", "In progress", tcolor("doing")) }
-        if c.items.contains(where: { $0.reverify }) { return ("reverify", "Re-verifying", rvColor()) }
-        if c.items.contains(where: { $0.rechecking }) { return ("recheck", "Re-checking", tcolor("rerun")) }
-        // nothing running: what wf itself says is next (a long-blocked cpd step does not make the whole task "blocked")
+        if let d = c.doingList.first {
+            let it = c.items.first(where: { d.0.hasPrefix($0.id + " ") || d.0 == $0.id })
+            if it?.reverify == true { return ("reverify", "Re-verifying", rvColor()) }
+            if it?.rechecking == true { return ("recheck", "Re-checking", tcolor("rerun")) }
+            return ("doing", "In progress", tcolor("doing"))
+        }
+        if c.nextLabel.isEmpty { return ("done", "Done", tcolor("done")) }
         switch c.nextKind {
         case "owner": return ("blocked", "Blocked", tcolor("blocked"))
         case "cpd": return ("cpd", "Waiting for cpd", tcolor("skipped"))
-        case "complete": return ("done", "Done", tcolor("done"))
         default: return ("next", "Next step", kindColor("next"))
         }
     }
