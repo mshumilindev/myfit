@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 237
+// devflow-widget-rev: 238
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 237
+let widgetRev = 238
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -518,7 +518,7 @@ func nextBorder() -> NSColor { darkTheme ? NSColor(srgbRed: 0.627, green: 0.51, 
 func kindColor(_ kind: String) -> NSColor {
     switch kind {
     case "doing": return color("doing")  // the same blue as the in-progress squares (owner 29.11)
-    case "action": return darkTheme ? NSColor(srgbRed: 0.757, green: 0.620, blue: 1.0, alpha: 1) : NSColor(srgbRed: 0.435, green: 0.263, blue: 0.800, alpha: 1)  // violet: needs the owner, not a question and not a failure
+    case "action": return darkTheme ? NSColor(srgbRed: 0.980, green: 0.545, blue: 0.376, alpha: 1) : NSColor(srgbRed: 0.780, green: 0.318, blue: 0.130, alpha: 1)  // coral-amber: kin to the amber "Requires answers", apart from approval orange and blocked red
     case "ask": return darkTheme ? NSColor(srgbRed: 0.941, green: 0.651, blue: 0.302, alpha: 1) : NSColor(srgbRed: 0.706, green: 0.376, blue: 0.0, alpha: 1)
     default: return darkTheme ? NSColor(srgbRed: 0.133, green: 0.722, blue: 0.651, alpha: 1) : NSColor(srgbRed: 0.059, green: 0.514, blue: 0.455, alpha: 1)
     }
