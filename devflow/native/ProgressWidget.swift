@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 235
+// devflow-widget-rev: 236
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 235
+let widgetRev = 236
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -518,6 +518,7 @@ func nextBorder() -> NSColor { darkTheme ? NSColor(srgbRed: 0.627, green: 0.51, 
 func kindColor(_ kind: String) -> NSColor {
     switch kind {
     case "doing": return color("doing")  // the same blue as the in-progress squares (owner 29.11)
+    case "action": return darkTheme ? NSColor(srgbRed: 0.757, green: 0.620, blue: 1.0, alpha: 1) : NSColor(srgbRed: 0.435, green: 0.263, blue: 0.800, alpha: 1)  // violet: needs the owner, not a question and not a failure
     case "ask": return darkTheme ? NSColor(srgbRed: 0.941, green: 0.651, blue: 0.302, alpha: 1) : NSColor(srgbRed: 0.706, green: 0.376, blue: 0.0, alpha: 1)
     default: return darkTheme ? NSColor(srgbRed: 0.133, green: 0.722, blue: 0.651, alpha: 1) : NSColor(srgbRed: 0.059, green: 0.514, blue: 0.455, alpha: 1)
     }
@@ -1557,7 +1558,8 @@ final class WidgetView: NSView {
         switch kind {
         case "doing": return ("doing", "IN PROGRESS", "In progress", tcolor("doing"))
         case "owner": return ("blocked", "BLOCKED", "Blocked", tcolor("blocked"))
-        case "cpd": return ("cpd", "WAITING FOR CPD", "Waiting for cpd", tcolor("skipped"))
+        // owner 01.12 (R.238): a step that cannot be done without the owner (the cpd word) is never "next": it is "Requires action"
+        case "cpd": return ("action", "REQUIRES ACTION", "Requires action", kindColor("action"))
         default: return ("next", "NEXT STEP", "Next step", kindColor("next"))
         }
     }
@@ -1607,10 +1609,11 @@ final class WidgetView: NSView {
         case "reverify", "recheck":
             g.appendArc(withCenter: m, radius: 5, startAngle: 40, endAngle: 330, clockwise: false)
             g.move(to: NSPoint(x: m.x + 4, y: m.y - 5.5)); g.line(to: NSPoint(x: m.x + 4.5, y: m.y - 2)); g.line(to: NSPoint(x: m.x + 1, y: m.y - 2.6))
-        case "cpd":
-            g.move(to: NSPoint(x: m.x, y: m.y - 5)); g.line(to: NSPoint(x: m.x, y: m.y + 4))
-            g.move(to: NSPoint(x: m.x - 3.5, y: m.y + 0.5)); g.line(to: NSPoint(x: m.x, y: m.y + 4.5)); g.line(to: NSPoint(x: m.x + 3.5, y: m.y + 0.5))
-            g.move(to: NSPoint(x: m.x - 5, y: m.y - 5.5)); g.line(to: NSPoint(x: m.x + 5, y: m.y - 5.5))
+        case "action":
+            // an arrow stepping into a bar: "your move"
+            g.move(to: NSPoint(x: m.x - 6, y: m.y)); g.line(to: NSPoint(x: m.x + 2, y: m.y))
+            g.move(to: NSPoint(x: m.x - 1.5, y: m.y - 4)); g.line(to: NSPoint(x: m.x + 2.5, y: m.y)); g.line(to: NSPoint(x: m.x - 1.5, y: m.y + 4))
+            g.move(to: NSPoint(x: m.x + 5.5, y: m.y - 5.5)); g.line(to: NSPoint(x: m.x + 5.5, y: m.y + 5.5))
         case "done":
             g.move(to: NSPoint(x: m.x - 5, y: m.y)); g.line(to: NSPoint(x: m.x - 1.5, y: m.y + 3.5)); g.line(to: NSPoint(x: m.x + 5, y: m.y - 3.5))
         default:
