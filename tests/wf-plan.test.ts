@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error plain .mjs
-import { planOf, qaUnfinished } from '../devflow/bin/wf-snapshot.mjs';
+import { canDoNow, planOf, qaUnfinished } from '../devflow/bin/wf-snapshot.mjs';
 
 const it_ = (id: string, status: string, extra: Record<string, unknown> = {}) => ({
   id,
@@ -21,7 +21,6 @@ describe('plan behind the In progress card (R.223)', () => {
       it_('d', 'todo', { locked: true }),
       it_('e', 'blocked'),
       it_('f', 'todo', { optional: true }),
-      it_('g', 'todo', { needsApproval: true }),
       it_('x', 'todo', { stage: 'Deploy prod' }),
     ];
     const p = planOf(items);
@@ -93,7 +92,7 @@ describe('QA holds Tests and the Quality gate (owner 01.12)', () => {
     expect(planOf(items).steps.map((s: { id: string }) => s.id)).toEqual(['u', 'qa.R.1']);
     const done = items.map((i) => (i.id === 'qa.R.1' ? { ...i, status: 'done' } : i));
     expect(qaUnfinished(done)).toBe(false);
-    expect(planOf(done).steps.map((s: { id: string }) => s.id)).toEqual(['u', 'tests.1', 'gate.1']);
+    expect(planOf(done).steps.map((s: { id: string }) => s.id)).toEqual(['u']);
   });
   it('a QA step blocked on cpd does not hold them: nothing else can be done, so they come next', () => {
     const items = [
@@ -102,5 +101,13 @@ describe('QA holds Tests and the Quality gate (owner 01.12)', () => {
     ];
     expect(qaUnfinished(items)).toBe(false);
     expect(planOf(items).steps.map((s: { id: string }) => s.id)).toEqual(['tests.1']);
+  });
+  it('asks the real reducer: an approval waiting for the owner stops every step, a refused order keeps it out (R.235)', () => {
+    const waitingApproval = [it_('g', 'todo', { needsApproval: true }), it_('c', 'todo')];
+    expect(planOf(waitingApproval).total).toBe(0);
+    const order = [it_('u', 'todo'), it_('tests.1', 'todo', { stage: 'Tests' })];
+    expect(canDoNow(order, 'u')).toBe(true);
+    expect(canDoNow(order, 'tests.1')).toBe(false);
+    expect(planOf(order).steps.map((s: { id: string }) => s.id)).toEqual(['u']);
   });
 });

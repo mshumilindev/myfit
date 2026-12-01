@@ -21,6 +21,7 @@ import {
   isLockedNow,
   laneOf,
   nextItem,
+  reduce,
 } from '../core/wf-core.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -101,6 +102,25 @@ export function qaUnfinished(items) {
 }
 const HELD_STAGES = ['Tests', 'Quality gate'];
 
+// The wf state behind the snapshot being built: the plan asks the real reducer whether a step could be closed right now.
+let SNAP_STATE = null;
+/**
+ * Owner 01.12 (R.235): the plan never keeps its own copy of the rules. A step is in the plan only when `wf done` itself
+ * would accept it now: the same reducer runs a dry `done` with evidence the chat can supply; any refusal (order, QA hold,
+ * lock, cpd-only proof, missing owner input) keeps the step out.
+ */
+export function canDoNow(items, id, ctx = SNAP_STATE) {
+  try {
+    reduce(
+      { ...(ctx ?? {}), items: items.map((i) => ({ ...i })) },
+      { type: 'done', ts: Date.now(), item: id, evidence: PROBE_EVIDENCE },
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function planOf(items, stale = new Set()) {
   const seen = new Set();
   const steps = [];
@@ -123,6 +143,7 @@ export function planOf(items, stale = new Set()) {
       const again =
         i.status === 'done' && (stale.has(i.id) || i.reverify === true) && LOCAL_PROOF.has(i.id);
       if (!(i.status === 'todo' || again) || needsOwnerProof(i)) continue;
+      if (!canDoNow(items, i.id)) continue;
       seen.add(i.id);
       steps.push({ id: clip(i.id, 20), stage: clip(st, 40), text: clip(i.text ?? '', 80) });
     }
@@ -855,6 +876,7 @@ export function buildSnapshot({
   const pace = paceOf(events, now);
   const cur0 = git(root, ['rev-parse', '--abbrev-ref', 'HEAD']) || 'main';
   const tasks = [];
+  SNAP_STATE = wf;
   if (wf.task)
     tasks.push(
       summarize(
@@ -871,6 +893,7 @@ export function buildSnapshot({
       ),
     );
   for (const p of wf.parked ?? []) {
+    SNAP_STATE = { ...wf, ...p, items: p.items ?? [] };
     const t = summarize(
       p.task.id,
       p.items ?? [],
