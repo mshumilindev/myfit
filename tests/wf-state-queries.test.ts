@@ -18,8 +18,8 @@ const it_ = (id: string, extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
-describe('queueRunOrder: owner items by category rank, then by arrival', () => {
-  it('sorts Design before Tests and keeps arrival order inside a category; ignores non-owner and non-todo', () => {
+describe('queueRunOrder: owner items in insertion order', () => {
+  it('keeps insertion order regardless of category; ignores non-owner and non-todo', () => {
     const state: any = {
       items: [
         it_('t1', { from: 'owner', stage: 'Tests' }),
@@ -30,9 +30,9 @@ describe('queueRunOrder: owner items by category rank, then by arrival', () => {
         it_('u', { from: 'owner' }),
       ],
     };
-    expect(queueRunOrder(state).map((i: any) => i.id)).toEqual(['d1', 'u', 't1', 't2']);
+    expect(queueRunOrder(state).map((i: any) => i.id)).toEqual(['t1', 'd1', 't2', 'u']);
   });
-  it('an unknown category ranks as Development', () => {
+  it('category never reorders', () => {
     const state: any = {
       items: [
         it_('a', { from: 'owner', stage: 'Tests' }),
@@ -40,7 +40,7 @@ describe('queueRunOrder: owner items by category rank, then by arrival', () => {
         it_('c', { from: 'owner', stage: 'Spike' }),
       ],
     };
-    expect(queueRunOrder(state).map((i: any) => i.id)).toEqual(['c', 'b', 'a']);
+    expect(queueRunOrder(state).map((i: any) => i.id)).toEqual(['a', 'b', 'c']);
   });
 });
 

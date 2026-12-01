@@ -194,8 +194,8 @@ describe('snapshot', () => {
   });
 });
 
-describe('queueRunOrder: start the queue by flow, not by line', () => {
-  it('puts a Design item before a Tests item even when added later', async () => {
+describe('queueRunOrder: start the queue in line order', () => {
+  it('keeps a Tests item before a later Design item', async () => {
     const core = await import('../devflow/core/wf-core.mjs');
     const items = [
       { id: 'Q.1', status: 'todo', from: 'owner', stage: 'Tests', text: 'a' },
@@ -204,7 +204,7 @@ describe('queueRunOrder: start the queue by flow, not by line', () => {
       { id: 'X.1', status: 'todo', stage: 'Spike', text: 'not owner' },
     ];
     const order = core.queueRunOrder({ items }).map((i: { id: string }) => i.id);
-    expect(order).toEqual(['Q.2', 'Q.3', 'Q.1']);
+    expect(order).toEqual(['Q.1', 'Q.2', 'Q.3']);
   });
 });
 

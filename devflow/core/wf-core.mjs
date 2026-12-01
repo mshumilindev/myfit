@@ -570,19 +570,10 @@ export function nextItem(state) {
 }
 
 /**
- * The owner's queued items in the order the work flows: by the category the owner filed each under
- * (Spike, Design, Risk, Plan, Development, Legal, Tests, ...), then by when it was added. Not the order of the line.
+ * The owner's queued items in the order they were added (R.225: the queue order never changes).
  */
 export function queueRunOrder(state) {
-  const rank = (i) => {
-    const at = STAGE_CANON.indexOf(stageBaseOf(stageNameOf(i)));
-    return at < 0 ? STAGE_CANON.indexOf('Development') : at;
-  };
-  return state.items
-    .map((item, n) => ({ item, n }))
-    .filter((x) => x.item.from === 'owner' && x.item.status === 'todo')
-    .sort((a, b) => rank(a.item) - rank(b.item) || a.n - b.n)
-    .map((x) => x.item);
+  return state.items.filter((i) => i.from === 'owner' && i.status === 'todo');
 }
 
 /** Shape check for a state loaded from disk (deep: every item must be well formed). */
