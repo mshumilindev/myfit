@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 226
+// devflow-widget-rev: 227
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 226
+let widgetRev = 227
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -678,8 +678,8 @@ func statusName(_ s: String) -> String {
     }
 }
 /// Display key of an item: a skipped step that is not needed for the task is its own status, "na".
-func statusKey(_ i: Item) -> String { i.approval ? "approval" : i.paused ? "paused" : i.reverify ? "reverify" : i.status == "skipped" && i.na ? "na" : i.stale ? "rerun" : i.status }
-func colorOf(_ i: Item) -> NSColor { i.approval ? color("approval") : i.paused ? color("paused") : i.reverify ? rvColor() : i.status == "skipped" && i.na ? color("na") : i.stale ? NSColor(srgbRed: 0.50, green: 0.64, blue: 0.56, alpha: 0.75) : color(i.status) }
+func statusKey(_ i: Item) -> String { i.approval ? "approval" : i.paused ? "paused" : i.reverify ? "reverify" : i.status == "skipped" && i.na ? "na" : i.stale && i.status != "blocked" ? "rerun" : i.status }
+func colorOf(_ i: Item) -> NSColor { i.approval ? color("approval") : i.paused ? color("paused") : i.reverify ? rvColor() : i.status == "skipped" && i.na ? color("na") : i.stale && i.status != "blocked" ? NSColor(srgbRed: 0.50, green: 0.64, blue: 0.56, alpha: 0.75) : color(i.status) }
 func statusLabel(_ i: Item) -> String { i.approval ? "Needs owner approval" : i.paused ? "Paused \u{00B7} needs your answer" : i.reverify ? "Re-verifying" : i.rechecking ? "Re-checking now" : i.locked ? "Locked" : i.status == "skipped" && i.na ? "Not needed" : i.stale ? (i.status == "done" ? "Done \u{00B7} outdated" : "Outdated \u{00B7} waits for cpd") : statusName(i.status) }
 
 func explain(_ i: Item) -> String {
@@ -3012,7 +3012,7 @@ final class WidgetView: NSView {
                 else if it.paused { k = "paused" }
                 else if it.reverify { k = "reverify" }
                 else if it.rechecking { k = "recheck" }
-                else if it.stale { k = "rerun" }
+                else if it.stale && it.status != "blocked" { k = "rerun" }
                 else if it.locked { k = "locked" }
                 else { k = it.status }
                 tally[k, default: 0] += 1
