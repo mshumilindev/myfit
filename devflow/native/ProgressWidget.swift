@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 234
+// devflow-widget-rev: 235
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 234
+let widgetRev = 235
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -1563,17 +1563,15 @@ final class WidgetView: NSView {
     }
 
     /// Owner 01.12 (R.236): the mini pill always shows what is going on right now, by the same colors as the full view:
-    /// key, label, color. Priority: approval, open question, paused, in progress, re-verify, re-check, then what wf says is next.
+    /// key, label, color. Priority: approval, open question, paused, re-verify, in progress, then what wf says is next.
     func miniState(_ c: Card) -> (String, String, NSColor) {
         // the pill reads the very same fields the Full view's top cards read (doingList, questions, nextKind/nextLabel), so the two can never disagree
-        if c.items.contains(where: { $0.approval }) { return ("approval", "Needs your approval", tcolor("approval")) }
+        if c.items.contains(where: { $0.approval }) { return ("approval", "Needs your approval", color("approval")) }
         if c.questions.contains(where: { $0.status == "open" }) { return ("ask", "Open question", kindColor("ask")) }
-        if c.items.contains(where: { $0.paused }) { return ("paused", "Paused", tcolor("paused")) }
+        if c.items.contains(where: { $0.paused }) { return ("paused", "Paused", color("paused")) }
         // the Full view draws a Re-verifying card for every re-verify item, wherever it sits in the doing list
         if c.items.contains(where: { $0.reverify }) { return ("reverify", "Re-verifying", rvColor()) }
-        if let d = c.doingList.first {
-            let it = c.items.first(where: { d.0.hasPrefix($0.id + " ") || d.0 == $0.id })
-            if it?.rechecking == true { return ("recheck", "Re-checking", tcolor("rerun")) }
+        if !c.doingList.isEmpty {
             let st = stepStyle("doing")
             return (st.key, st.label, st.color)
         }
@@ -1998,8 +1996,8 @@ final class WidgetView: NSView {
             }
             y += h + gap
         } else if !c.nextLabel.isEmpty {
-            let kc = kindColor("next")
-            let head = "Next step" + runHead + (c.nextStage.isEmpty ? "" : " \u{00B7} " + c.nextStage)
+            let kc = stepStyle(c.nextKind).color
+            let head = stepStyle(c.nextKind).label + runHead + (c.nextStage.isEmpty ? "" : " \u{00B7} " + c.nextStage)
             let key = "next:" + c.task + ":0"
             let prompt = c.nextPrompt
             let kind = c.nextKind
