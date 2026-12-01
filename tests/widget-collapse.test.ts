@@ -81,3 +81,12 @@ describe('scroll hitches measured on the Mac (R.246)', () => {
     expect(swift).toMatch(/contentHeight - top\), h \* 5\)/);
   });
 });
+
+describe('the open Full view pulses gently (R.246)', () => {
+  it('a full layout costs ~108 ms on the Mac, so the open view repaints its pulse at 2 fps and rests after a scroll', () => {
+    expect(swift).toMatch(/if fullOpen && self\.pulseTick % 5 != 0 \{ return \}/);
+    expect(swift).toMatch(
+      /if fullOpen && Date\(\)\.timeIntervalSince\(self\.view\.lastScrollAt\) < 1\.0 \{ return \}/,
+    );
+  });
+});
