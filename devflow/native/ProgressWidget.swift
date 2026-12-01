@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 236
+// devflow-widget-rev: 237
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 236
+let widgetRev = 237
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -1129,7 +1129,7 @@ final class WidgetView: NSView {
             let ip = NSBezierPath(roundedRect: r.insetBy(dx: 0.5, dy: 0.5), xRadius: 12, yRadius: 12)
             ip.lineWidth = 1
             ip.stroke()
-            caps("NEXT", x + 12, y + 10, 10, 0.1, 1, true, c: nextCap())
+            caps(kind == "cpd" ? "REQUIRES ACTION" : "NEXT", x + 12, y + 10, 10, 0.1, 1, true, c: nextCap())
             _ = wrapped(nextText, x + 12, y + 24, tw, 12.5, 1, true, bold: true)
             chip(label, 0, y + (h - 28) / 2, filled: true, right: x + cw - 12, true) {
                 if kind == "cpd" { self.runCpd() } else { self.sendToClaude(prompt, key) }

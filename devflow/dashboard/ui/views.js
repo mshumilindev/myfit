@@ -1622,7 +1622,7 @@ export function nextCard(task, feed) {
     );
   const tone = { work: 'w', doing: 'w', cpd: 'p', owner: 's', complete: 'c' }[n.kind] ?? 'n';
   return card(
-    n.kind === 'doing' ? 'In progress' : 'Next step',
+    n.kind === 'doing' ? 'In progress' : n.kind === 'cpd' ? 'Requires action' : 'Next step',
     n.stage || task,
     h('p', null, n.label),
     n.note ? h('p', { class: 't-m' }, n.note) : null,

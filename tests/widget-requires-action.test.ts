@@ -32,4 +32,10 @@ describe('a step that cannot be done without an owner prompt is "Requires action
     expect(swift).toMatch(/let st = stepStyle\(c\.nextKind\)/);
     expect(swift).toMatch(/let ss = stepStyle\(nc\.0\)/);
   });
+
+  it('the Dev Console and the branch row say it too, not "Next step"/"NEXT" for a cpd step', () => {
+    const views = readFileSync('devflow/dashboard/ui/views.js', 'utf8');
+    expect(views).toMatch(/n\.kind === 'cpd' \? 'Requires action' : 'Next step'/);
+    expect(swift).toMatch(/caps\(kind == "cpd" \? "REQUIRES ACTION" : "NEXT"/);
+  });
 });
