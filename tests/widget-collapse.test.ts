@@ -35,10 +35,25 @@ describe('review fixes (R.241 verifier)', () => {
 describe('scroll stays light (R.242)', () => {
   it('squares outside the visible band are not painted, but stay registered for lookups', () => {
     expect(swift).toMatch(
-      /let vis = r\.maxY >= scrollY - 60 && r\.minY <= scrollY \+ bounds\.height \+ 60/,
+      /let vis = r\.maxY >= \(cullTop \?\? scrollY\) - 60 && r\.minY <= \(cullTop \?\? scrollY\) \+ \(cullH \?\? bounds\.height\) \+ 60/,
     );
     expect(swift).toMatch(/if draw && !vis \{\n\s+squares\.append/);
     expect(swift).toMatch(/if draw && !vis \{\n\s+squares\.append[^\n]*\n[^\n]*\n\s+hits\.append/);
     expect(swift).toMatch(/if draw && vis \{\n\s+if it\.reverify \{/);
+  });
+});
+
+describe('scroll band cache and auto-collapse after QA (R.244, R.245)', () => {
+  it('a scroll tick blits a cached band; every other redraw renders directly and drops the band', () => {
+    expect(swift).toMatch(/func bandImage\(\) -> NSImage\?/);
+    expect(swift).toMatch(/scrollOnly = true\n\s+needsDisplay = true/);
+    expect(swift).toMatch(/if scrollOnly && !composer && !collapsed, let img = bandImage\(\)/);
+    expect(swift).toMatch(/band = nil\n\s+contentHeight = render\(bounds\.width, true\)/);
+    expect(swift).toMatch(/case "wheel":/);
+  });
+  it('the QA channel collapses the panel by itself after a session unless "keep" or "off" was sent', () => {
+    expect(swift).toMatch(/me\.view\.autoOffAt, Date\(\) > t/);
+    expect(swift).toMatch(/!wordsOf\.contains\("keep"\)/);
+    expect(swift).toMatch(/case "keep": autoOffAt = nil/);
   });
 });

@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 243
+// devflow-widget-rev: 244
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 243
+let widgetRev = 244
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -756,6 +756,15 @@ final class WidgetView: NSView {
     var squares: [(NSRect, Item)] = []
     var hover: Item? = nil
     // collapse state (owner 01.12, R.241): a fully closed category or block is shut by itself and opens by itself when it gets an open step again; a click overrides until the completeness changes
+    // scroll band cache (owner 01.12, R.245): a scroll tick only blits a pre-rendered band of ~3 screens instead of laying out the whole content again
+    var band: NSImage? = nil
+    var bandTop: CGFloat = 0
+    var bandH: CGFloat = 0
+    var bandW: CGFloat = 0
+    var scrollOnly = false
+    var cullTop: CGFloat? = nil
+    var cullH: CGFloat? = nil
+    var autoOffAt: Date? = nil  // R.244: after a QA command the panel collapses by itself unless "keep" was sent
     var shutOverride: [String: Bool] = [:]
     var lastFullState: [String: Bool] = [:]
     func isShut(_ key: String, full: Bool) -> Bool {
@@ -2894,7 +2903,7 @@ final class WidgetView: NSView {
                 if bx + sq > w - pad - rIn + 0.5 { bx = pad + ind; y += sq + gx }
                 let r = NSRect(x: bx, y: y, width: sq, height: sq)
                 // only squares inside the visible band are painted (owner 01.12, R.242: every scroll tick repainted all ~750 squares); off-screen ones are still registered for lookups
-                let vis = r.maxY >= scrollY - 60 && r.minY <= scrollY + bounds.height + 60
+                let vis = r.maxY >= (cullTop ?? scrollY) - 60 && r.minY <= (cullTop ?? scrollY) + (cullH ?? bounds.height) + 60
                 if draw && !vis {
                     squares.append((r.insetBy(dx: -1.5, dy: -1.5), it))
                     // the click target exists too (cmd-channel clicks scroll to an off-screen square, then look it up in hits)
@@ -3542,6 +3551,7 @@ final class WidgetView: NSView {
         lastScrollAt = Date()
         let maxScroll = max(0, contentHeight - bounds.height)
         scrollY = min(max(0, scrollY - event.scrollingDeltaY), maxScroll)
+        scrollOnly = true
         needsDisplay = true
     }
 
@@ -3588,6 +3598,29 @@ final class WidgetView: NSView {
         let path = NSHomeDirectory() + "/.devflow/shots/overlap.txt"
         if (try? String(contentsOfFile: path, encoding: .utf8)) != body { try? body.write(toFile: path, atomically: true, encoding: .utf8) }
     }
+    /// A band of the content (three screens tall) rendered once; scrolling inside it costs one image blit. nil when the band cannot be used (the caller renders directly).
+    func bandImage() -> NSImage? {
+        if let b = band, bandW == bounds.width, scrollY >= bandTop, scrollY + bounds.height <= bandTop + bandH { return b }
+        let h = bounds.height
+        let top = max(0, scrollY - h)
+        let bh = min(max(h, contentHeight - top), h * 3)
+        guard bh > 0, bounds.width > 0 else { return nil }
+        let img = NSImage(size: NSSize(width: bounds.width, height: bh))
+        img.lockFocusFlipped(true)
+        let cg = NSGraphicsContext.current?.cgContext
+        cg?.translateBy(x: 0, y: -top)
+        cullTop = top; cullH = bh
+        cutTips = []; animRects = []; detailRect = .zero; frameText = []
+        let ch = render(bounds.width, true)
+        cullTop = nil; cullH = nil
+        img.unlockFocus()
+        img.isFlipped = true
+        contentHeight = ch
+        band = img; bandTop = top; bandH = bh; bandW = bounds.width
+        if scrollY < bandTop || scrollY + h > bandTop + bandH + 0.5 { band = nil; return nil }
+        return img
+    }
+
     override func draw(_ dirtyRect: NSRect) {
         let radius: CGFloat = collapsed ? 18 : 22
         let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.75, dy: 0.75), xRadius: radius, yRadius: radius)
@@ -3619,7 +3652,14 @@ final class WidgetView: NSView {
         animRects = []
         detailRect = .zero
         frameText = []
-        contentHeight = render(bounds.width, true)
+        if scrollOnly && !composer && !collapsed, let img = bandImage() {
+            // scroll tick: blit the cached band; hits, squares and tooltips keep the geometry of the render that built it
+            img.draw(in: NSRect(x: 0, y: bandTop, width: bounds.width, height: bandH), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        } else {
+            band = nil
+            contentHeight = render(bounds.width, true)
+        }
+        scrollOnly = false
         if shotOpen { writeOverlapReport() }
         if pendingScroll && selected == nil { pendingScroll = false }
         if pendingScroll, detailRect != .zero {
@@ -3689,6 +3729,12 @@ final class WidgetView: NSView {
             let maxScroll = max(0, contentHeight - bounds.height)
             switch c {
             case "tab": tab = Int(arg) ?? 0; moreOpen = false; scrollY = 0; hover = nil; hoverHit = .zero; log.append("tab \(tab)")
+            case "wheel":
+                // QA: scroll by N like a wheel tick, so the band cache path is the one that draws the picture
+                scrollY = min(maxScroll, max(0, scrollY + CGFloat(Double(arg) ?? 0)))
+                scrollOnly = true; display(); scrollOnly = true
+                log.append("wheel \(Int(scrollY))")
+            case "keep": autoOffAt = nil; log.append("keep")
             case "scroll": scrollY = arg == "bottom" ? maxScroll : min(maxScroll, CGFloat(Double(arg) ?? 0)); log.append("scroll \(Int(scrollY))")
             case "loadpreview": loadPreview = arg == "off" ? -1 : (Int(arg) ?? 0); onChange(); log.append("loadpreview \(loadPreview)")
             case "mode": setMode(arg == "bento"); display(); log.append("mode \(bentoMode ? "bento" : "full")")
@@ -3904,11 +3950,15 @@ final class App: NSObject {
         // QA channel: a command file is consumed once a second and answered with a picture of the panel in its new state
         Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             guard let me = self else { return }
+            // R.244: a QA session ends by itself, the panel goes back to the mini pill unless the last command line said "keep"
+            if let t = me.view.autoOffAt, Date() > t { me.view.autoOffAt = nil; _ = me.view.runCommands("off") }
             let path = NSHomeDirectory() + "/.devflow/cmd"
             guard let raw = try? String(contentsOfFile: path, encoding: .utf8) else { return }
             try? FileManager.default.removeItem(atPath: path)
             let v = me.view
             let res = v.runCommands(raw.trimmingCharacters(in: .whitespacesAndNewlines))
+            let wordsOf = raw.split(whereSeparator: { " ;\n".contains($0) }).map(String.init)
+            if wordsOf.contains("off") { v.autoOffAt = nil } else if !wordsOf.contains("keep") && (wordsOf.contains("expand") || wordsOf.contains("shot")) { v.autoOffAt = Date().addingTimeInterval(45) }
             let dir = NSHomeDirectory() + "/.devflow/shots"
             try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
             if let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) {
