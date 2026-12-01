@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 233
+// devflow-widget-rev: 234
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 233
+let widgetRev = 234
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -1551,25 +1551,35 @@ final class WidgetView: NSView {
         }
     }
 
+    /// Owner 01.12 (R.237): ONE definition of how a step card looks per kind; the Full view's top card and the mini pill both call it,
+    /// so they cannot drift: doing is blue play, owner (blocked) red, cpd amber, anything else the teal next-step arrow.
+    func stepStyle(_ kind: String) -> (key: String, head: String, label: String, color: NSColor) {
+        switch kind {
+        case "doing": return ("doing", "IN PROGRESS", "In progress", tcolor("doing"))
+        case "owner": return ("blocked", "BLOCKED", "Blocked", tcolor("blocked"))
+        case "cpd": return ("cpd", "WAITING FOR CPD", "Waiting for cpd", tcolor("skipped"))
+        default: return ("next", "NEXT STEP", "Next step", kindColor("next"))
+        }
+    }
+
     /// Owner 01.12 (R.236): the mini pill always shows what is going on right now, by the same colors as the full view:
     /// key, label, color. Priority: approval, open question, paused, in progress, re-verify, re-check, then what wf says is next.
     func miniState(_ c: Card) -> (String, String, NSColor) {
         // the pill reads the very same fields the Full view's top cards read (doingList, questions, nextKind/nextLabel), so the two can never disagree
-        if c.items.contains(where: { $0.approval && $0.status != "skipped" }) { return ("approval", "Needs your approval", tcolor("approval")) }
+        if c.items.contains(where: { $0.approval }) { return ("approval", "Needs your approval", tcolor("approval")) }
         if c.questions.contains(where: { $0.status == "open" }) { return ("ask", "Open question", kindColor("ask")) }
         if c.items.contains(where: { $0.paused }) { return ("paused", "Paused", tcolor("paused")) }
+        // the Full view draws a Re-verifying card for every re-verify item, wherever it sits in the doing list
+        if c.items.contains(where: { $0.reverify }) { return ("reverify", "Re-verifying", rvColor()) }
         if let d = c.doingList.first {
             let it = c.items.first(where: { d.0.hasPrefix($0.id + " ") || d.0 == $0.id })
-            if it?.reverify == true { return ("reverify", "Re-verifying", rvColor()) }
             if it?.rechecking == true { return ("recheck", "Re-checking", tcolor("rerun")) }
-            return ("doing", "In progress", tcolor("doing"))
+            let st = stepStyle("doing")
+            return (st.key, st.label, st.color)
         }
         if c.nextLabel.isEmpty { return ("done", "Done", tcolor("done")) }
-        switch c.nextKind {
-        case "owner": return ("blocked", "Blocked", tcolor("blocked"))
-        case "cpd": return ("cpd", "Waiting for cpd", tcolor("skipped"))
-        default: return ("next", "Next step", kindColor("next"))
-        }
+        let st = stepStyle(c.nextKind)
+        return (st.key, st.label, st.color)
     }
 
     /// The pill's state glyph, outlined in the state color inside a rounded tile (same drawing language as the cards).
@@ -2310,7 +2320,8 @@ final class WidgetView: NSView {
             let nprompt = nc.3
             // something is already in progress: no button, the card only says what is being done
             let showBtn = nc.0 != "doing"
-            let kc = kindColor(nc.0 == "doing" ? "doing" : "next")
+            let ss = stepStyle(nc.0)
+            let kc = ss.color
             // CardKinds layout: header row (28 px tile + caps), title, one-line note, then the thin progress bar (in progress) or the Start it chip (next step)
             let ix: CGFloat = pad + 16
             let tw = w - 2 * pad - 32
@@ -2335,21 +2346,10 @@ final class WidgetView: NSView {
                 ip.lineWidth = 1
                 ip.stroke()
                 let tile = NSRect(x: ix, y: y + 14, width: 28, height: 28)
-                kc.withAlphaComponent(0.20).setFill()
-                NSBezierPath(roundedRect: tile, xRadius: 8, yRadius: 8).fill()
-                // outlined glyphs, as in the board: a play triangle and an arrow
-                kc.setStroke()
-                let g = NSBezierPath()
-                g.lineWidth = 1.6; g.lineCapStyle = .round; g.lineJoinStyle = .round
-                if nc.0 == "doing" {
-                    g.move(to: NSPoint(x: tile.midX - 3.5, y: tile.midY - 5)); g.line(to: NSPoint(x: tile.midX + 5, y: tile.midY)); g.line(to: NSPoint(x: tile.midX - 3.5, y: tile.midY + 5)); g.close()
-                } else {
-                    g.move(to: NSPoint(x: tile.midX - 6, y: tile.midY)); g.line(to: NSPoint(x: tile.midX + 6, y: tile.midY))
-                    g.move(to: NSPoint(x: tile.midX + 1.5, y: tile.midY - 4.5)); g.line(to: NSPoint(x: tile.midX + 6, y: tile.midY)); g.line(to: NSPoint(x: tile.midX + 1.5, y: tile.midY + 4.5))
-                }
-                g.stroke()
+                // the very same glyph the mini pill draws for this state (R.237)
+                drawMiniGlyph(ss.key, tile, kc)
                 // owner 29.11: a long header wraps to a second line (head + count, then the category) instead of running off the card
-                let headA = (nc.0 == "doing" ? "IN PROGRESS" : "NEXT STEP") + (c.runTotal > 1 ? " \u{00B7} \(c.runDone)/\(c.runTotal)" : "")
+                let headA = ss.head + (c.runTotal > 1 ? " \u{00B7} \(c.runDone)/\(c.runTotal)" : "")
                 let catA = nc.4
                 let capsW = tw - 38
                 let oneLine = headA + (catA.isEmpty ? "" : " \u{00B7} " + catA)
