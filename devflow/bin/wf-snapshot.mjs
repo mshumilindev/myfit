@@ -99,9 +99,10 @@ export function planOf(items, stale = new Set()) {
         i.needsApproval
       )
         continue;
-      const open =
-        i.status === 'todo' || (i.status === 'done' && (stale.has(i.id) || i.reverify === true));
-      if (!open) continue;
+      // a step that has to be proven again only counts when a local command can do it; the rest waits for the pushed commit (cpd)
+      const again =
+        i.status === 'done' && (stale.has(i.id) || i.reverify === true) && LOCAL_PROOF.has(i.id);
+      if (!(i.status === 'todo' || again)) continue;
       seen.add(i.id);
       steps.push({ id: clip(i.id, 20), stage: clip(st, 40), text: clip(i.text ?? '', 80) });
     }

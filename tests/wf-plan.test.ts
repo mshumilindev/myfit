@@ -27,11 +27,13 @@ describe('plan behind the In progress card (R.223)', () => {
     expect(p.steps.map((s: { id: string }) => s.id)).toEqual(['c']);
     expect(p.total).toBe(1);
   });
-  it('re-proof steps join the plan, and a new scan never doubles them', () => {
-    const items = [it_('t', 'done'), it_('u', 'todo')];
-    const p = planOf(items, new Set(['t']));
-    expect(p.steps.map((s: { id: string }) => s.id).sort()).toEqual(['t', 'u']);
-    expect(planOf(items, new Set(['t'])).total).toBe(2);
+  it('re-proof steps join only when a local command can prove them, and a new scan never doubles them', () => {
+    const items = [it_('gate.1', 'done'), it_('gate.5', 'done'), it_('u', 'todo')];
+    const stale = new Set(['gate.1', 'gate.5']);
+    const p = planOf(items, stale);
+    // gate.5 needs the pushed commit (cpd): the chat cannot do it alone, so it stays out of the plan
+    expect(p.steps.map((s: { id: string }) => s.id).sort()).toEqual(['gate.1', 'u']);
+    expect(planOf(items, stale).total).toBe(2);
   });
   it('previews at most six steps but counts them all', () => {
     const items = Array.from({ length: 9 }, (_, k) => it_(`s${k}`, 'todo'));
