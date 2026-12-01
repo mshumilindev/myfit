@@ -73,3 +73,11 @@ describe('perf command (R.246)', () => {
     expect(swift).toMatch(/Perf\.line\("band-ticks", bl\)/);
   });
 });
+
+describe('scroll hitches measured on the Mac (R.246)', () => {
+  it('hover redraws wait for the scroll to settle and the band is five screens, so a trackpad scroll rarely rebuilds it', () => {
+    expect(swift).toMatch(/if Date\(\)\.timeIntervalSince\(lastScrollAt\) < 0\.3 \{ return \}/);
+    expect(swift).toMatch(/let top = max\(0, scrollY - h \* 2\)/);
+    expect(swift).toMatch(/contentHeight - top\), h \* 5\)/);
+  });
+});

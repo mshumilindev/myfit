@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 247
+// devflow-widget-rev: 248
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 247
+let widgetRev = 248
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -3625,8 +3625,8 @@ final class WidgetView: NSView {
     func bandImage() -> NSImage? {
         if let b = band, bandW == bounds.width, scrollY >= bandTop, scrollY + bounds.height <= bandTop + bandH { return b }
         let h = bounds.height
-        let top = max(0, scrollY - h)
-        let bh = min(max(h, contentHeight - top), h * 3)
+        let top = max(0, scrollY - h * 2)
+        let bh = min(max(h, contentHeight - top), h * 5)
         guard bh > 0, bounds.width > 0 else { return nil }
         let img = NSImage(size: NSSize(width: bounds.width, height: bh))
         img.lockFocusFlipped(true)
@@ -3868,6 +3868,8 @@ final class WidgetView: NSView {
     }
 
     override func mouseMoved(with event: NSEvent) {
+        // measured on the Mac (R.246): a hover redraw during a scroll is a full render (~57 ms) that also drops the band cache, so hover waits until the scroll settles
+        if Date().timeIntervalSince(lastScrollAt) < 0.3 { return }
         var p = convert(event.locationInWindow, from: nil)
         p.y += scrollY
         var over = hits.last { $0.rect.contains(p) }?.rect ?? .zero
