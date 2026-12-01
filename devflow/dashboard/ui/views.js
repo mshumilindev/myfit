@@ -591,8 +591,8 @@ const cpdBox = () =>
     h('p', { class: 't-m' }, CPD_INFO),
     h(
       'button',
-      { class: 'btn pri', on: { click: (e) => copyText('cpd', e.currentTarget, 'Run cpd') } },
-      'Run cpd',
+      { class: 'btn pri', on: { click: (e) => copyText('cpd', e.currentTarget, 'Copy cpd') } },
+      'Copy cpd',
     ),
     h(
       'p',
@@ -1642,11 +1642,11 @@ export function nextCard(task, feed) {
                   copyText(
                     String(n.prompt),
                     e.currentTarget,
-                    n.kind === 'cpd' ? 'Run cpd' : 'Copy prompt',
+                    n.kind === 'cpd' ? 'Copy cpd' : 'Copy prompt',
                   ),
               },
             },
-            n.kind === 'cpd' ? 'Run cpd' : 'Copy prompt',
+            n.kind === 'cpd' ? 'Copy cpd' : 'Copy prompt',
           ),
     ),
   );
@@ -1693,11 +1693,11 @@ const nextOfBranch = (name, feed) => {
                 copyText(
                   String(n.prompt),
                   e.currentTarget,
-                  n.kind === 'cpd' ? 'Run cpd' : 'Copy next-step prompt',
+                  n.kind === 'cpd' ? 'Copy cpd' : 'Copy next-step prompt',
                 ),
             },
           },
-          n.kind === 'cpd' ? 'Run cpd' : 'Copy next-step prompt',
+          n.kind === 'cpd' ? 'Copy cpd' : 'Copy next-step prompt',
         ),
       )
     : null;

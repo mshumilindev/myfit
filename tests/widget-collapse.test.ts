@@ -90,3 +90,11 @@ describe('the open Full view pulses gently (R.246)', () => {
     );
   });
 });
+
+describe('the cpd button says what it does (R.247)', () => {
+  it('it copies the word cpd, so it is called Copy cpd, never Run cpd', () => {
+    expect(swift).toMatch(/chip\("Copy cpd"/);
+    expect(swift).not.toMatch(/Run cpd/);
+    expect(readFileSync('devflow/dashboard/ui/views.js', 'utf8')).not.toMatch(/Run cpd/);
+  });
+});
