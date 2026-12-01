@@ -22,3 +22,12 @@ describe('categories and blocks collapse by themselves when fully closed (R.241)
     expect(swift).toMatch(/its\.contains\(where: \{ \$0\.id == s\.1 \}\) \{ catShut = false \}/);
   });
 });
+
+describe('review fixes (R.241 verifier)', () => {
+  it('the Bento block tile opens the block under the same key the Full view reads', () => {
+    expect(swift).toMatch(/shutOverride\["b\\\(c\.task\)\\\(bb\)"\] = false/);
+  });
+  it('a block holding the opened item stays open', () => {
+    expect(swift).toMatch(/&& !holdsSel \{ continue \}/);
+  });
+});
