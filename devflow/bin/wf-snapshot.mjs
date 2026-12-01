@@ -78,6 +78,37 @@ export function runOf(items, now = Date.now()) {
   };
 }
 
+/**
+ * Owner 01.12 (R.223): the plan behind the In progress card. It is derived from the wf state on every snapshot, so it is
+ * re-scanned all the time and cannot hold a duplicate: every step the chat can do alone (open, not locked, not waiting
+ * for cpd or for the owner), plus steps that must be proven again, in the order the work flows.
+ */
+export function planOf(items, stale = new Set()) {
+  const seen = new Set();
+  const steps = [];
+  const stages = stageList(items.map((i) => ({ ...i, stage: stageOf(i) })));
+  for (const st of stages) {
+    if (NEEDS_CPD.has(stageBaseOf(st))) continue;
+    for (const i of items) {
+      if (
+        stageOf(i) !== st ||
+        seen.has(i.id) ||
+        i.locked ||
+        i.optional ||
+        i.paused ||
+        i.needsApproval
+      )
+        continue;
+      const open =
+        i.status === 'todo' || (i.status === 'done' && (stale.has(i.id) || i.reverify === true));
+      if (!open) continue;
+      seen.add(i.id);
+      steps.push({ id: clip(i.id, 20), stage: clip(st, 40), text: clip(i.text ?? '', 80) });
+    }
+  }
+  return { total: steps.length, steps: steps.slice(0, 6) };
+}
+
 export function paceOf(events, now) {
   const stamps = events
     .filter((e) => e.type === 'done' && now - e.ts <= WINDOW_MS)
@@ -397,7 +428,17 @@ export function summarize(
       pickNext(task, allItems),
     ),
     // the owner's run (owner 29.11): his open requests plus those finished in the last hour, e.g. 2/4, and what is up next
-    run: runOf(items),
+    run: (() => {
+      const r = runOf(items);
+      const plan = planOf(items, stale);
+      // with no owner request waiting, the "Up next" line shows the plan: how many steps are left that need no prompt from the owner
+      if (!r.up && plan.total)
+        r.up = `plan of ${plan.total} step${plan.total === 1 ? '' : 's'}: ${plan.steps
+          .slice(0, 3)
+          .map((x) => x.id)
+          .join(', ')}${plan.total > 3 ? ' \u2026' : ''}`;
+      return { ...r, plan };
+    })(),
     // every step in progress gets its own card with its live note
     // an item waiting for the owner's approval is not "in progress": it shows only as the orange approval card (owner 30.11)
     doingCards: items

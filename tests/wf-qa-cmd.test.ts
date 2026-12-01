@@ -31,3 +31,15 @@ describe('widget QA command builder (R.222)', () => {
     expect(src).toContain('shots/shot.png');
   });
 });
+
+describe('Up next sits under the progress bar (R.224)', () => {
+  it('is half the card width, level with the percent, with a hover tooltip', () => {
+    const src = readFileSync('devflow/native/ProgressWidget.swift', 'utf8');
+    expect(src).toContain('let upW = tw / 2');
+    expect(src).toContain('fit("Up next: " + c.runUp, 11, false, upW)');
+    expect(src).toMatch(
+      /cutTips\.append\(\(NSRect\(x: ix, y: track\.maxY \+ 2, width: upW[^"]*"Up next: " \+ c\.runUp/,
+    );
+    expect(src).not.toContain('if tu > 0 { ty += 4;');
+  });
+});

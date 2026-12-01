@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 220
+// devflow-widget-rev: 221
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 220
+let widgetRev = 221
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -2216,8 +2216,10 @@ final class WidgetView: NSView {
             let noteLine: String = nc.2.isEmpty ? "" : fit(nc.2, 12, false, tw)
             let tn: CGFloat = noteLine.isEmpty ? 0 : wrapped(noteLine, 0, 0, tw, 12, 0.7, false)
             // what comes after this step in the owner's run (owner 29.11)
-            let upLine: String = (nc.0 == "doing" && cidx == 0 && !c.runUp.isEmpty) ? fit("Up next: " + c.runUp, 11.5, false, tw) : ""
-            let tu: CGFloat = upLine.isEmpty ? 0 : wrapped(upLine, 0, 0, tw, 11.5, 0.55, false)
+            // owner 01.12 (R.224): "Up next" sits under the progress bar, level with the percent, at most half the card width, full text in a tooltip
+            let upW = tw / 2
+            let upLine: String = (nc.0 == "doing" && cidx == 0 && !c.runUp.isEmpty) ? fit("Up next: " + c.runUp, 11, false, upW) : ""
+            let tu: CGFloat = 0   // no extra height: the line shares the percent row
             let tail: CGFloat = nc.0 == "doing" ? 30 : (showBtn ? 44 : 0)
             let nh: CGFloat = 14 + 28 + 10 + th + (tn > 0 ? 4 + tn : 0) + (tu > 0 ? 4 + tu : 0) + tail + 14
             if draw {
@@ -2263,7 +2265,6 @@ final class WidgetView: NSView {
                 _ = wrapped(titleLine, ix, ty, tw, 14, 1, true, bold: true)
                 ty += th
                 if tn > 0 { ty += 4; if noteLine != nc.2 { cutTips.append((NSRect(x: ix, y: ty, width: tw, height: tn), nc.2)) }; _ = wrapped(noteLine, ix, ty, tw, 12, 0.7, true); ty += tn }
-                if tu > 0 { ty += 4; if upLine != "Up next: " + c.runUp { cutTips.append((NSRect(x: ix, y: ty, width: tw, height: tu), "Up next: " + c.runUp)) }; _ = wrapped(upLine, ix, ty, tw, 11.5, 0.55, true); ty += tu }
                 if nc.0 == "doing" {
                     let track = NSRect(x: ix, y: ty + 8, width: tw, height: 4)
                     NSColor.white.withAlphaComponent(darkTheme ? 0.14 : 0.10).setFill()
@@ -2275,6 +2276,10 @@ final class WidgetView: NSView {
                         NSBezierPath(roundedRect: NSRect(x: track.minX, y: track.minY, width: max(4, track.width * CGFloat(own) / 100), height: 4), xRadius: 2, yRadius: 2).fill()
                     }
                     text(own >= 0 ? "\(own)%" : "no progress reported", 0, track.maxY + 4, 10.5, false, 0.5, true, right: w - pad - 16)
+                    if !upLine.isEmpty {
+                        if upLine != "Up next: " + c.runUp { cutTips.append((NSRect(x: ix, y: track.maxY + 2, width: upW, height: 16), "Up next: " + c.runUp)) }
+                        _ = wrapped(upLine, ix, track.maxY + 4, upW, 11, 0.55, true)
+                    }
                 } else if showBtn {
                     chip(nc.0 == "cpd" ? nlabel : (copied == nkey ? sentMark() : "Copy prompt"), ix, ty + 10, tint: kc, filled: true, h: 32, true) {
                         if nkind == "cpd" { self.runCpd() } else { self.sendToClaude(nprompt, nkey) }
