@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 251
+// devflow-widget-rev: 252
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 251
+let widgetRev = 252
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -17,7 +17,7 @@ func parseQuestions(_ v: Any?) -> [Question] {
 struct Branch { let name: String; let kind: String; let ahead: Int; let subject: String; let date: String; var blurb = "" }
 struct Stage { let stage: String; let state: String; let detail: String; let url: String }
 struct Prompt { let label: String; let text: String }
-struct Snapshot { var cards: [Card] = []; var branches: [Branch] = []; var prompts: [Prompt] = []; var pipeline: [Stage] = []; var dashboard = ""; var repo = ""; var changes: [String] = []; var slowest: [String] = []; var summary = ""; var act: [Int] = []; var stalled = false; var stallMin = 15; var lastMove = 0.0; var project = ""; var logo = ""; var logoLight = ""; var slowRows: [[String]] = []; var changeRows: [[String]] = []; var wdTs = 0.0 }
+struct Snapshot { var cards: [Card] = []; var branches: [Branch] = []; var prompts: [Prompt] = []; var pipeline: [Stage] = []; var dashboard = ""; var repo = ""; var changes: [String] = []; var slowest: [String] = []; var summary = ""; var act: [Int] = []; var stalled = false; var running: [String] = []; var stallMin = 15; var lastMove = 0.0; var project = ""; var logo = ""; var logoLight = ""; var slowRows: [[String]] = []; var changeRows: [[String]] = []; var wdTs = 0.0 }
 
 // Own clone of the wf-state branch, outside protected folders (Desktop/Documents).
 let defaultClone = NSString(string: "~/.devflow/wf-state").expandingTildeInPath
@@ -296,6 +296,7 @@ func loadSnapshot(fast: Bool = false) -> Snapshot {
             snap.logoLight = str(pj?["logoLight"])
             if let ins = o["insights"] as? [String: Any] {
                 snap.stalled = (ins["stalled"] as? Bool) ?? false
+                snap.running = (ins["running"] as? [String]) ?? []
                 snap.stallMin = num(ins["stallMinutes"])
                 snap.lastMove = (ins["lastMoveAt"] as? NSNumber)?.doubleValue ?? 0
                 if let se = ins["session"] as? [String: Any] {
@@ -1081,7 +1082,7 @@ final class WidgetView: NSView {
     func alertRow(_ msg: String, _ aside: String, _ kind: String, _ y: CGFloat, _ w: CGFloat, _ draw: Bool, _ action: (() -> Void)?) -> CGFloat {
         let pad: CGFloat = 20
         let rect = NSRect(x: pad, y: y, width: w - 2 * pad, height: 40)
-        let tint: NSColor = kind == "blocked" ? color("blocked") : color("skipped")
+        let tint: NSColor = kind == "blocked" ? color("blocked") : (kind == "doing" ? color("doing") : color("skipped"))
         var fg: NSColor
         if kind == "blocked" { fg = darkTheme ? NSColor(srgbRed: 1.0, green: 0.616, blue: 0.592, alpha: 1) : NSColor(srgbRed: 0.69, green: 0.165, blue: 0.137, alpha: 1) }
         else { fg = darkTheme ? NSColor(srgbRed: 0.949, green: 0.773, blue: 0.431, alpha: 1) : NSColor(srgbRed: 0.55, green: 0.32, blue: 0.0, alpha: 1) }
@@ -1798,6 +1799,10 @@ final class WidgetView: NSView {
         if loadingNow { y = renderLoading(w, y, draw); return y + 20 }
         y = renderSwitcher(w, y, draw)
         y = renderTabs(w, y, draw)
+        // R.250: a running cpd phase (push, CI, deploy) is shown as work in progress
+        if !snap.running.isEmpty {
+            y += alertRow("In progress: \(snap.running.joined(separator: ", "))", "cpd", "doing", y, w, draw, nil) + 16
+        }
         if snap.stalled && snap.lastMove > 0 {
             let mins = Int((Date().timeIntervalSince1970 * 1000 - snap.lastMove) / 60000)
             y += alertRow("Stalled: no progress for \(mins) min", "limit \(snap.stallMin)", "skipped", y, w, draw, nil) + 16

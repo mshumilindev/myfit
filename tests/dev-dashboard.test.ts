@@ -720,3 +720,17 @@ describe('the CI banner belongs to this branch (R.249)', () => {
     expect(ciRunForHead(runs, '')).toBeNull();
   });
 });
+
+describe('a running cpd phase is progress, not a stall (R.250)', () => {
+  it('insightsOf never reports stalled while a pipeline stage runs, and lists the running stages', async () => {
+    // @ts-expect-error plain .mjs
+    const { insightsOf } = await import('../devflow/bin/wf-snapshot.mjs');
+    const now = 10_000_000_000;
+    const events = [{ type: 'note', item: 'a', ts: now - 40 * 60000 }];
+    const items = [{ id: 'a', status: 'doing', text: 'x' }];
+    expect(insightsOf(events, items, now, []).stalled).toBe(true);
+    const run = insightsOf(events, items, now, [{ stage: 'Deploy prod', state: 'running' }]);
+    expect(run.stalled).toBe(false);
+    expect(run.running).toEqual(['Deploy prod']);
+  });
+});

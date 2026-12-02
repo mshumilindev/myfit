@@ -593,7 +593,7 @@ const clipDots = (v, n) => {
  * Feed, session summary and stall verdict from the journal (ids, kinds and times only; texts come from the items).
  * @param {any[]} events @param {any[]} items @param {number} now
  */
-export function insightsOf(events, items, now) {
+export function insightsOf(events, items, now, pipeline = []) {
   const real = events.filter((e) => e.type !== 'heartbeat');
   const text = new Map(items.map((i) => [i.id, clip(i.text)]));
   const byClient = new Map(items.filter((i) => i.clientId).map((i) => [i.clientId, i]));
@@ -631,7 +631,13 @@ export function insightsOf(events, items, now) {
   const avg = spans.length ? Math.round(spans.reduce((n, x) => n + x.min, 0) / spans.length) : 0;
   const lastMoveAt = real.length ? real[real.length - 1].ts : 0;
   const open = items.filter((i) => i.status === 'todo' || i.status === 'doing');
-  const stalled = open.length > 0 && lastMoveAt > 0 && now - lastMoveAt > STALL_MIN * 60000;
+  // owner 02.12 (R.250): a running cpd phase (push, CI, deploy) is progress, never a stall
+  const running = (pipeline ?? []).filter((p) => p.state === 'running').map((p) => p.stage);
+  const stalled =
+    open.length > 0 &&
+    running.length === 0 &&
+    lastMoveAt > 0 &&
+    now - lastMoveAt > STALL_MIN * 60000;
   return {
     changes,
     session: {
@@ -644,6 +650,7 @@ export function insightsOf(events, items, now) {
     },
     lastMoveAt,
     stalled,
+    running,
     stallMinutes: STALL_MIN,
   };
 }
@@ -973,6 +980,7 @@ export function buildSnapshot({
     logoLight: logoOf('logoLight'),
   };
   // watchdog liveness: the daemon's own heartbeat (the daemon publishes it every minute), so a dead one is visible
+  const pipeline = pipelineOf(root);
   let watchdog = null;
   try {
     const hb = JSON.parse(readFileSync(join(root, '.claude', 'state', 'watchdog.json'), 'utf8'));
@@ -998,11 +1006,11 @@ export function buildSnapshot({
     tasks,
     branches,
     prompts: promptsOf(tasks, branches),
-    pipeline: pipelineOf(root),
+    pipeline,
     dashboardUrl,
     repo,
     project,
-    insights: insightsOf(events, wf.items ?? [], now),
+    insights: insightsOf(events, wf.items ?? [], now, pipeline),
     weak: (wf.weak ?? []).slice(-60).map((w) => ({
       id: w.id,
       text: clip(w.text, 400),
