@@ -572,7 +572,12 @@ export function run(argv, opts = {}) {
   try {
     const ws = load(join(dir, 'wf.json'));
     const wf = join(dir, 'wake.json');
-    if (ws?.task && openWork(ws) > 0 && existsSync(wf)) {
+    if (
+      ws?.task &&
+      openWork(ws) > 0 &&
+      existsSync(wf) &&
+      !existsSync(join(dir, 'chain-stopped.json'))
+    ) {
       const at = Number(JSON.parse(readFileSync(wf, 'utf8')).at) || 0;
       if (now - at > 3 * 60000)
         res.out = `WAKE-CHAIN DEAD: create send_later(delay_minutes 1, message "wf wake") NOW, then run wf wake\n${res.out}`;
@@ -603,7 +608,27 @@ function runCore(argv, { dir = defaultDir(), now = Date.now() } = {}) {
     } catch {
       /* best effort */
     }
+    // owner 02.12 (R.262): every `stop chain` leaves a marker so WAKE-CHAIN DEAD does not call for a chain that was ended on purpose;
+    // `--device ok` is the explicit re-arm: it clears the marker and the stall counter
+    const stoppedFile = join(dir, 'chain-stopped.json');
+    const stopChain = (reason) => {
+      try {
+        writeFileSync(stoppedFile, JSON.stringify({ at: now, reason }));
+      } catch {
+        /* best effort */
+      }
+    };
+    if (wakeDevice === 'ok') {
+      for (const f of [stoppedFile, join(dir, 'wake-stall.json')]) {
+        try {
+          if (existsSync(f)) unlinkSync(f);
+        } catch {
+          /* best effort */
+        }
+      }
+    }
     if (existsSync(lostFile)) {
+      stopChain('link-lost');
       return {
         code: 0,
         out: 'stop chain \u00b7 computer link lost; re-arm after the owner is back (wf wake --device ok)',
@@ -645,7 +670,20 @@ function runCore(argv, { dir = defaultDir(), now = Date.now() } = {}) {
     } catch {
       /* first wake */
     }
-    const fp = wsNow.items.map((i) => `${i.id}:${i.status}`).join('|') + `#${pipelinePending(dir)}`;
+    // progress inside a running step counts as change: the chat's own note time and pct (the watchdog's auto/STALE/UNATTENDED
+    // notes are clock-driven and never count), plus which pipeline runs are pending, not only how many
+    const ownNote = (i) => i.note && !/^(?:STALE|UNATTENDED|auto:)/.test(String(i.note));
+    let pipe = '';
+    try {
+      const pj = JSON.parse(readFileSync(join(dir, 'pipeline-state.json'), 'utf8'));
+      pipe = JSON.stringify(pj.pending ?? []);
+    } catch {
+      /* no pipeline */
+    }
+    const fp =
+      wsNow.items
+        .map((i) => `${i.id}:${i.status}:${i.pct ?? ''}:${ownNote(i) ? (i.noteAt ?? '') : ''}`)
+        .join('|') + `#${pipelinePending(dir)}#${pipe}`;
     const n = stall.fp === fp ? (stall.n ?? 0) + 1 : 0;
     try {
       writeFileSync(stallFile, JSON.stringify({ fp, n }));
@@ -653,10 +691,19 @@ function runCore(argv, { dir = defaultDir(), now = Date.now() } = {}) {
       /* best effort */
     }
     if (open > 0 && n >= 5) {
+      stopChain('stalled');
       return {
         code: 0,
         out: `stop chain \u00b7 nothing changed for ${n} wakes; re-arm after the next development message`,
       };
+    }
+    if (open === 0 && progressOf(ws).pct < 100) stopChain('owner-gated');
+    else if (open > 0) {
+      try {
+        if (existsSync(stoppedFile)) unlinkSync(stoppedFile);
+      } catch {
+        /* best effort */
+      }
     }
     return {
       code: 0,

@@ -179,6 +179,31 @@ describe('watchdog replies are tiny English (owner 30.11, R.212)', () => {
     expect(run(['wake'], { dir }).out).toMatch(/^ok \d+% · 2 open$/);
   });
 
+  it('progress inside a running step keeps the chain alive; a stalled chain re-arms with --device ok and stays quiet about WAKE-CHAIN DEAD (R.262)', async () => {
+    const { mkdtempSync, writeFileSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const { run } = await import('../devflow/bin/wf.mjs');
+    const dir = mkdtempSync(join(tmpdir(), 'wake-prog-'));
+    run(['start', 'T-7', 't', '--no-branch'], { dir });
+    run(['add', 'D1', '--text', 'first'], { dir });
+    run(['doing', 'D1'], { dir });
+    // a new chat note + pct each time is progress even though no status changes
+    for (let i = 1; i <= 8; i++) {
+      run(['note', 'D1', `step ${i}`, '--pct', String(i * 10)], { dir });
+      expect(run(['wake'], { dir }).out).toMatch(/^ok /);
+    }
+    // the same picture 6 times in a row ends the chain and leaves the marker
+    const outs = Array.from({ length: 6 }, () => run(['wake'], { dir }).out);
+    expect(outs[5]).toMatch(/^stop chain · nothing changed/);
+    // a stale wake stamp must not call for the chain that was ended on purpose
+    writeFileSync(join(dir, 'wake.json'), JSON.stringify({ at: Date.now() - 10 * 60000 }));
+    expect(run(['add', 'D2', '--text', 'second'], { dir }).out).not.toMatch(/WAKE-CHAIN DEAD/);
+    // explicit re-arm: counter and marker are gone, first wake is ok again
+    expect(run(['wake', '--device', 'ok'], { dir }).out).toMatch(/^ok /);
+    expect(run(['wake'], { dir }).out).toMatch(/^ok /);
+  });
+
   it('a lost computer link stops the chain until the owner is back (owner 02.12, R.261)', async () => {
     const { mkdtempSync } = await import('node:fs');
     const { tmpdir } = await import('node:os');

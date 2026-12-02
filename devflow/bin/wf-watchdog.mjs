@@ -73,12 +73,12 @@ export function triage(state, now = Date.now()) {
     );
   // the wake chain (send_later every minute) revives the daemon after a container restart; a stale stamp means nobody will
   try {
-    const wf = join(
+    const sdir =
       process.env.WF_STATE_DIR ??
-        join(process.env.CLAUDE_PROJECT_DIR ?? process.cwd(), '.claude', 'state'),
-      'wake.json',
-    );
-    if (existsSync(wf) && openWork(state) > 0) {
+      join(process.env.CLAUDE_PROJECT_DIR ?? process.cwd(), '.claude', 'state');
+    const wf = join(sdir, 'wake.json');
+    // a chain ended on purpose (`stop chain`, owner 02.12) leaves chain-stopped.json: do not call for it back
+    if (existsSync(wf) && openWork(state) > 0 && !existsSync(join(sdir, 'chain-stopped.json'))) {
       const at = Number(JSON.parse(readFileSync(wf, 'utf8')).at) || 0;
       if (now - at > 3 * 60000)
         out.push(
