@@ -16,5 +16,5 @@
   "tempDirName": ".stryker-tmp",
   "ignoreStatic": true,
   "concurrency": 4,
-  "ignorePatterns": ["docs", "client", "functions", "desktop", "**/dist", ".git"]
+  "ignorePatterns": [".claude/state/.publish.dirty", ".claude/state/.recheck.lock", "docs", "client", "functions", "desktop", "**/dist", ".git"]
 }
