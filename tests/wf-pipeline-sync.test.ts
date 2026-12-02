@@ -201,3 +201,20 @@ describe('pipeline follows the pushed head even when every wf item looks closed 
     expect(pipelinePending(d)).toBe(0);
   });
 });
+
+describe('a step closed on an older commit is reopened for the new push (wf refuses done -> doing)', () => {
+  it('done + unproven + running run -> reopen, doing, note; the input is not mutated', async () => {
+    const { plan } = await mod;
+    const items = [{ id: 'ci.1', status: 'done', evidence: 'CI run 5 success' }];
+    const ops = plan(items, { 'ci.1': [run(6, 'queued')] });
+    expect(ops.map((o: { op: string }) => o.op)).toEqual(['reopen', 'doing', 'note']);
+    expect(items[0].status).toBe('done');
+  });
+  it('done + unproven + red run -> reopen first too', async () => {
+    const { plan } = await mod;
+    const ops = plan([{ id: 'ci.1', status: 'done', evidence: 'run 5' }], {
+      'ci.1': [run(6, 'completed', 'failure')],
+    });
+    expect(ops[0].op).toBe('reopen');
+  });
+});

@@ -87,7 +87,8 @@ export function gatePlan(items, ciRun, jobs) {
  * @param {any[]} items wf items  @param {Record<string, any[]>} runsByStep newest first, runs of the pushed HEAD only
  * @returns {{id:string, op:'doing'|'note'|'done'|'block', text:string, pct?:number}[]}
  */
-export function plan(items, runsByStep) {
+export function plan(rawItems, runsByStep) {
+  const items = rawItems.map((i) => ({ ...i })); // never mutate the caller's state
   const out = [];
   const byId = new Map(items.map((i) => [i.id, i]));
   let anyDoing = items.some((i) => i.status === 'doing');
@@ -99,6 +100,12 @@ export function plan(items, runsByStep) {
     anyDoing = true;
     return true;
   };
+  /** a step closed on an older commit cannot go straight to doing (wf refuses done -> doing): reopen it for the new run first */
+  const reopenIfDone = (step, item, tag, run) => {
+    if (item.status !== 'done' || anyDoing) return;
+    out.push({ id: step.id, op: 'reopen', text: `new push: ${tag} is ${run.status}` });
+    item.status = 'todo';
+  };
   for (const step of PIPELINE_STEPS) {
     const item = byId.get(step.id);
     const run = (runsByStep[step.id] ?? [])[0];
@@ -108,6 +115,7 @@ export function plan(items, runsByStep) {
     if (item.status === 'done' && proven) continue;
     if (run.status !== 'completed') {
       const text = `${tag} is ${run.status}`;
+      reopenIfDone(step, item, tag, run);
       if (start(item, text))
         out.push({ id: step.id, op: 'note', text, pct: run.status === 'queued' ? 10 : 50 });
     } else if (run.conclusion === 'success') {
@@ -116,6 +124,7 @@ export function plan(items, runsByStep) {
       // a red run is work for the chat, not an owner-gated block: the step stays open (doing) so the wake chain lives on
       const text = `${tag} ${run.conclusion}: fix the root cause and push again`;
       if (String(item.note ?? '').includes(`${tag} ${run.conclusion}`)) continue;
+      reopenIfDone(step, item, tag, run);
       if (start(item, text)) out.push({ id: step.id, op: 'note', text, pct: 0 });
     }
   }
