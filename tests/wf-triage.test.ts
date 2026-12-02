@@ -164,6 +164,21 @@ describe('watchdog replies are tiny English (owner 30.11, R.212)', () => {
     expect(run(['wake'], { dir }).out).toMatch(/^stop chain · only owner-gated steps left/);
   });
 
+  it('a chain whose picture never changes ends itself after 5 identical wakes (owner 02.12, R.262)', async () => {
+    const { mkdtempSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const { run } = await import('../devflow/bin/wf.mjs');
+    const dir = mkdtempSync(join(tmpdir(), 'wake-stall-'));
+    run(['start', 'T-8', 't', '--no-branch'], { dir });
+    run(['add', 'D1', '--text', 'first'], { dir });
+    const outs = Array.from({ length: 7 }, () => run(['wake'], { dir }).out);
+    expect(outs[0]).toMatch(/^ok \d+% · 1 open$/);
+    expect(outs[5]).toMatch(/^stop chain · nothing changed/);
+    run(['add', 'D2', '--text', 'second'], { dir });
+    expect(run(['wake'], { dir }).out).toMatch(/^ok \d+% · 2 open$/);
+  });
+
   it('a lost computer link stops the chain until the owner is back (owner 02.12, R.261)', async () => {
     const { mkdtempSync } = await import('node:fs');
     const { tmpdir } = await import('node:os');

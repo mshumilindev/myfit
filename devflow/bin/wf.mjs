@@ -636,6 +636,28 @@ function runCore(argv, { dir = defaultDir(), now = Date.now() } = {}) {
     const open = openWork(wsNow) + pipelinePending(dir);
     // owner 02.12 (R.256): the wake is also a reconciler: outdated steps with nothing proving them start their recheck now
     const kicked = kickRecheck(dir, root, wsNow);
+    // owner 02.12 (R.262): a chain whose picture never changes ends itself (it ran for hours with the owner away): the
+    // fingerprint is item ids + statuses + pending pipeline; STALL_WAKES identical wakes in a row = stop chain
+    const stallFile = join(dir, 'wake-stall.json');
+    let stall = { fp: '', n: 0 };
+    try {
+      stall = JSON.parse(readFileSync(stallFile, 'utf8'));
+    } catch {
+      /* first wake */
+    }
+    const fp = wsNow.items.map((i) => `${i.id}:${i.status}`).join('|') + `#${pipelinePending(dir)}`;
+    const n = stall.fp === fp ? (stall.n ?? 0) + 1 : 0;
+    try {
+      writeFileSync(stallFile, JSON.stringify({ fp, n }));
+    } catch {
+      /* best effort */
+    }
+    if (open > 0 && n >= 5) {
+      return {
+        code: 0,
+        out: `stop chain \u00b7 nothing changed for ${n} wakes; re-arm after the next development message`,
+      };
+    }
     return {
       code: 0,
       // owner 02.12 (R.248): once only owner-gated steps are left (blocked, needs cpd) the chain ends; it is re-created only after the owner's next development message
