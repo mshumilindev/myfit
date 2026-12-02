@@ -1512,6 +1512,15 @@ My answer: `;
     page.append(renderMorePin(doc, post, true, s));
     if (s.showAll && s.allItems) page.append(renderAllItems(doc, s.allItems));
   }
+  function addOverflowTitles(root2) {
+    for (const el2 of Array.from(root2.querySelectorAll("*"))) {
+      if (el2.title || el2.children.length > 0) continue;
+      const text = (el2.textContent ?? "").trim();
+      if (!text) continue;
+      if (el2.scrollWidth > el2.clientWidth + 1 || el2.scrollHeight > el2.clientHeight + 1)
+        el2.title = text;
+    }
+  }
   function mountPage(doc, root2, post) {
     let lastKey = "";
     return (s, nowMs = Date.now()) => {
@@ -1519,6 +1528,7 @@ My answer: `;
       if (key === lastKey) return false;
       lastKey = key;
       root2.replaceChildren(renderPage(doc, s, nowMs, post));
+      addOverflowTitles(root2);
       return true;
     };
   }
