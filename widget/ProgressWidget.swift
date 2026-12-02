@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 252
+// devflow-widget-rev: 253
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 252
+let widgetRev = 253
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -1085,6 +1085,7 @@ final class WidgetView: NSView {
         let tint: NSColor = kind == "blocked" ? color("blocked") : (kind == "doing" ? color("doing") : color("skipped"))
         var fg: NSColor
         if kind == "blocked" { fg = darkTheme ? NSColor(srgbRed: 1.0, green: 0.616, blue: 0.592, alpha: 1) : NSColor(srgbRed: 0.69, green: 0.165, blue: 0.137, alpha: 1) }
+        else if kind == "doing" { fg = darkTheme ? NSColor(srgbRed: 0.565, green: 0.745, blue: 1.0, alpha: 1) : NSColor(srgbRed: 0.098, green: 0.341, blue: 0.784, alpha: 1) }
         else { fg = darkTheme ? NSColor(srgbRed: 0.949, green: 0.773, blue: 0.431, alpha: 1) : NSColor(srgbRed: 0.55, green: 0.32, blue: 0.0, alpha: 1) }
         if draw {
             let path = NSBezierPath(roundedRect: rect, xRadius: 12, yRadius: 12)
