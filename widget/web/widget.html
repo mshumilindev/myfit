@@ -61,6 +61,13 @@
     const d = Math.floor(mins / 1440);
     return { text: d === 1 ? "1 day ago" : `${d} days`, days };
   };
+  function nextFor(raw2, name) {
+    const t = raw2.tasks?.find(
+      (x) => x.next?.label && name.toLowerCase().includes(x.task.toLowerCase())
+    );
+    if (!t?.next?.label) return void 0;
+    return { label: t.next.label, kind: t.next.kind ?? "", prompt: t.next.prompt ?? "" };
+  }
   function branchCards(raw2, tab2, nowMs = Date.now()) {
     const mode = tab2 === "cpd" ? "cpd" : tab2 === "Old" ? "old" : "dev";
     const kind = mode === "cpd" ? "cpd" : mode === "old" ? "stale" : "dev";
@@ -78,6 +85,7 @@
         tone,
         mode,
         merged: b.subject.startsWith("[Deployed") || b.subject.startsWith("[Done"),
+        nextRow: nextFor(raw2, nm),
         url: raw2.repo ? `https://github.com/${raw2.repo}/tree/${nm}` : void 0,
         explain: `Explain git branch ${nm} to me: what it contains compared with main (commits, changed files), why it exists (linked Linear issue / wf task), the status of its tasks, and whether it is merged, deployed or still open. Read-only, change nothing.`,
         deleteText: `I want to delete git branch ${nm}. Do NOT delete anything yet. First check and report: (1) commits not in main, (2) whether its work is merged and deployed (CI and deploy status), (3) open PRs and linked Linear issue, (4) anything unique that would be lost, (5) whether it is safe to delete. Then ask me to confirm explicitly. Only after my yes delete the local and remote branch, never with force.`,
@@ -1002,6 +1010,20 @@ My answer: `;
           div5(doc, "ntext", "Say cpd: push, CI, deploy")
         );
         const k = chip(doc, "\u2191 Copy cpd", () => post({ type: "copy-prompt", text: "cpd" }));
+        k.classList.add("cpdbtn", "filled");
+        nb.append(left, k);
+        c.append(nb);
+      } else if (b.nextRow) {
+        const nr = b.nextRow;
+        const isCpd = nr.kind === "cpd";
+        const nb = div5(doc, "nextbox2");
+        const left = div5(doc, "nleft");
+        left.append(div5(doc, "ncap", isCpd ? "REQUIRES ACTION" : "NEXT"), div5(doc, "ntext", nr.label));
+        const k = chip(
+          doc,
+          isCpd ? "\u2191 Copy cpd" : "\u2191 Copy prompt",
+          () => post({ type: "copy-prompt", text: isCpd ? "cpd" : nr.prompt })
+        );
         k.classList.add("cpdbtn", "filled");
         nb.append(left, k);
         c.append(nb);
