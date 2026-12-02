@@ -320,6 +320,17 @@ async function main() {
       } catch {
         /* best-effort */
       }
+      // owner 02.12 (R.252): pipeline steps (CI, deploys, Stryker) follow their GitHub runs by script
+      try {
+        spawnSync(process.execPath, [join(HERE, 'wf-pipeline-sync.mjs')], {
+          cwd: root,
+          encoding: 'utf8',
+          timeout: 90000,
+          env: { ...process.env, CLAUDE_PROJECT_DIR: root },
+        });
+      } catch {
+        /* best-effort */
+      }
       if (applied)
         spawn(process.execPath, [join(HERE, 'wf-publish.mjs')], {
           cwd: root,
