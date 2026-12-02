@@ -1798,11 +1798,25 @@ My answer: `;
   };
   var relayKey = "";
   var hostRelay = window;
+  var relayStat = { key: false, heard: 0, shown: 0, failed: 0, lastError: "" };
+  window.__relay = relayStat;
   hostRelay.widgetRelayKey = (k) => {
     relayKey = k;
+    relayStat.key = Boolean(k);
   };
   hostRelay.widgetRelay = (sealed) => {
-    if (relayKey) void openSealed(relayKey, sealed).then(fresh, () => void 0);
+    relayStat.heard++;
+    if (!relayKey) return;
+    openSealed(relayKey, sealed).then(
+      (s) => {
+        relayStat.shown++;
+        fresh(s);
+      },
+      (e) => {
+        relayStat.failed++;
+        relayStat.lastError = String(e);
+      }
+    );
   };
   draw();
 })();

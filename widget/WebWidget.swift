@@ -1,4 +1,4 @@
-// devflow-web-widget-rev: 10
+// devflow-web-widget-rev: 11
 // Thin native shell for the TypeScript widget UI (R.265, H.2/H.4).
 // Native: panel level, Spaces, focus tracking, Claude's screen, URL opening, pasteboard.
 // Everything visible is devflow/widget-web/dist/widget.html. Snapshot feed: ~/.devflow/snapshot.json (written by the transport
@@ -36,6 +36,7 @@ final class RelayReader: NSObject, URLSessionDataDelegate {
     }
     func urlSession(_ s: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
         buffer.append(data)
+        try? "\(Int(Date().timeIntervalSince1970)) bytes \(data.count)".write(toFile: NSHomeDirectory() + "/.devflow/web/relay.txt", atomically: true, encoding: .utf8)
         let sep = Data("\n\n".utf8)
         while let r = buffer.range(of: sep) {
             let block = buffer.subdata(in: buffer.startIndex..<r.lowerBound)
@@ -45,6 +46,8 @@ final class RelayReader: NSObject, URLSessionDataDelegate {
         }
     }
     func urlSession(_ s: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        let line = "\(Int(Date().timeIntervalSince1970)) closed: \(error?.localizedDescription ?? "ended")"
+        try? line.write(toFile: NSHomeDirectory() + "/.devflow/web/relay.txt", atomically: true, encoding: .utf8)
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.start() }
     }
 }
