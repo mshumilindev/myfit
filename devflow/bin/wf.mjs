@@ -592,6 +592,23 @@ function runCore(argv, { dir = defaultDir(), now = Date.now() } = {}) {
     } catch {
       /* best effort */
     }
+    // owner 02.12 (R.261): a lost computer link ends the chain at once (it ran all night, burning tokens): the wake that
+    // sees `--device lost` (the caller probes the link) writes the marker; while it stands every wake answers `stop chain`
+    // without touching the daemon; `--device ok` (or the owner's next development message) clears it
+    const wakeDevice = parseArgs(restArgs).flags.device;
+    const lostFile = join(dir, 'device-lost.json');
+    try {
+      if (wakeDevice === 'lost') writeFileSync(lostFile, JSON.stringify({ at: now }));
+      else if (wakeDevice === 'ok' && existsSync(lostFile)) unlinkSync(lostFile);
+    } catch {
+      /* best effort */
+    }
+    if (existsSync(lostFile)) {
+      return {
+        code: 0,
+        out: 'stop chain \u00b7 computer link lost; re-arm after the owner is back (wf wake --device ok)',
+      };
+    }
     ensureWatchdog(dir, process.env.CLAUDE_PROJECT_DIR ?? process.cwd());
     // owner 30.11 (R.212): the reply to a wake must be tiny English, never server text; nothing to report = say nothing
     const ws = load(join(dir, 'wf.json'));

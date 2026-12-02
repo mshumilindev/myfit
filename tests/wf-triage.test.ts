@@ -163,6 +163,23 @@ describe('watchdog replies are tiny English (owner 30.11, R.212)', () => {
     run(['block', 'D1', '--needs', 'access', '--reason', 'waiting for the owner'], { dir });
     expect(run(['wake'], { dir }).out).toMatch(/^stop chain · only owner-gated steps left/);
   });
+
+  it('a lost computer link stops the chain until the owner is back (owner 02.12, R.261)', async () => {
+    const { mkdtempSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const { run } = await import('../devflow/bin/wf.mjs');
+    const dir = mkdtempSync(join(tmpdir(), 'wake-lost-'));
+    run(['start', 'T-9', 't', '--no-branch'], { dir });
+    run(['add', 'D1', '--text', 'first'], { dir });
+    expect(run(['wake'], { dir }).out).toMatch(/^ok \d+% · 1 open$/);
+    expect(run(['wake', '--device', 'lost'], { dir }).out).toMatch(
+      /^stop chain · computer link lost/,
+    );
+    // the marker persists: later wakes stay stopped even without the flag
+    expect(run(['wake'], { dir }).out).toMatch(/^stop chain · computer link lost/);
+    expect(run(['wake', '--device', 'ok'], { dir }).out).toMatch(/^ok \d+% · 1 open$/);
+  });
 });
 
 describe('every wf command shouts when open work has no live wake chain (owner 02.12)', () => {
