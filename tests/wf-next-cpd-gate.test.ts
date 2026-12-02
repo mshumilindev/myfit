@@ -20,3 +20,19 @@ describe('CI-only gates outdated by new local commits (R.256)', () => {
     expect(n.kind).toBe('work');
   });
 });
+
+describe('a running recheck is in progress, never "next step" (R.256)', () => {
+  it('replaces the next card with a doing card naming the steps being re-proved', async () => {
+    const { markRechecking } = await import('../devflow/bin/wf-snapshot.mjs');
+    const tasks = [
+      {
+        blocks: [{ id: 'tests.1' }, { id: 'gate.4' }],
+        next: { kind: 'work', stage: 'Tests', id: 'tests.1', label: 'x', prompt: 'p' },
+      },
+    ];
+    const raw = JSON.stringify({ pid: 0, at: 1000, ids: ['tests.1', 'gate.4'] });
+    markRechecking(tasks as never, raw, 2000);
+    expect(tasks[0].next.kind).toBe('doing');
+    expect(tasks[0].next.label).toContain('Re-checking 2 steps: tests.1, gate.4');
+  });
+});

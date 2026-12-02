@@ -927,12 +927,28 @@ export function markRechecking(
   if (rc.pid && !alive(rc.pid)) return 0;
   const ids = new Set(rc.ids);
   let n = 0;
-  for (const t of tasks)
+  for (const t of tasks) {
+    const mine = [];
     for (const b of t.blocks ?? [])
       if (ids.has(b.id)) {
         b.rechecking = true;
+        mine.push(b.id);
         n += 1;
       }
+    // owner 02.12 (R.256): a recheck that is running IS work in progress; the card must not say "next step" for what is being proved right now
+    if (mine.length && t.next && t.next.kind !== 'doing')
+      t.next = {
+        kind: 'doing',
+        stage: clip(t.next.stage ?? '', 40),
+        id: clip(mine[0], 20),
+        label: clipDots(
+          `Re-checking ${mine.length} step${mine.length > 1 ? 's' : ''}: ${mine.slice(0, 4).join(', ')}`,
+          120,
+        ),
+        note: 'proving outdated steps again by their real commands',
+        prompt: '',
+      };
+  }
   return n;
 }
 
