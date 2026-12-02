@@ -668,7 +668,10 @@ function runCore(argv, { dir = defaultDir(), now = Date.now() } = {}) {
       writeFileSync(file, JSON.stringify({ at: 0, ids: [] }));
       return { code: 0, out: 'wf verifying: cleared' };
     }
-    writeFileSync(file, JSON.stringify({ at: now, ids }));
+    writeFileSync(
+      file,
+      JSON.stringify({ at: now, ids, task: load(join(dir, 'wf.json'))?.task?.id ?? '' }),
+    );
     return { code: 0, out: `wf verifying: ${ids.join(', ')}` };
   }
   if (cmd === 'recheck') {

@@ -41,16 +41,18 @@ export const WATCHDOG_MESSAGE = 'wf wake';
 /** Open work the watchdog stays for: items still to do or in progress (locked and optional ones do not count). */
 export function openWork(state) {
   if (!state?.task || !Array.isArray(state.items)) return 0;
+  const reprove = reproveItems(state);
+  const resumed = new Set(reprove.filter((i) => i.status === 'doing').map((i) => i.id));
   const open = state.items.filter(
     (i) =>
       (i.status === 'todo' && !i.optional && !isLockedNow(state.items, i)) || i.status === 'doing',
   );
-  // owner 02.12 (R.256): an outdated step that a local recheck can prove is work too; "no open work" while tests.1 waits was the lie behind the stuck NEXT card
-  // ...unless the recheck is held back by a live QA that only the owner can unblock: then it is not work anybody can do
-  const held = state.qaPerItem && qaHoldingLine(state).length > 0 && open.length === 0;
-  const stale = held
-    ? []
-    : reproveItems(state).filter((i) => LOCAL_PROOF.has(i.id) && i.status !== 'doing');
+  // owner 02.12 (R.256): an outdated step a local recheck can prove is work too; "no open work" while tests.1 waits was the lie behind the stuck NEXT card...
+  // ...unless the recheck is held back by a live QA that only the owner can unblock: then nobody can do it (a resumed step counts as that same waiting)
+  const real = open.filter((i) => !resumed.has(i.id));
+  const held = state.qaPerItem && qaHoldingLine(state).length > 0 && real.length === 0;
+  if (held) return 0;
+  const stale = reprove.filter((i) => LOCAL_PROOF.has(i.id) && i.status !== 'doing');
   return open.length + stale.length;
 }
 

@@ -969,6 +969,7 @@ export function markVerifying(tasks, raw, now) {
     return 0;
   let n = 0;
   for (const t of tasks) {
+    if (m.task && t.task && m.task !== t.task) continue;
     const mine = (t.blocks ?? []).filter((b) => m.ids.includes(b.id) && b.status !== 'done');
     if (!mine.length) continue;
     n += mine.length;

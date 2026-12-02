@@ -21,7 +21,9 @@ import {
   mkdirSync,
   openSync,
   readFileSync,
+  linkSync,
   renameSync,
+  statSync,
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
@@ -187,13 +189,40 @@ function takeLock() {
     /* vanished: retry below */
   }
   if (pid && pid !== process.pid && pidAlive(pid)) return false;
+  // an empty file is a creator between open and write: not stale yet (verifier finding)
   try {
-    renameSync(LOCK, `${LOCK}.stale.${process.pid}`);
+    if (!pid && Date.now() - statSync(LOCK).mtimeMs < 3000) return false;
   } catch {
-    /* someone else took it over first */
+    /* gone: create below */
+  }
+  const claimed = `${LOCK}.stale.${process.pid}`;
+  try {
+    renameSync(LOCK, claimed);
+  } catch {
+    return create(); // someone else took it over first; if they hold it create() fails and we stay out
+  }
+  // what we renamed away may be a live lock another starter had just created: give it back and stay out
+  let owner = 0;
+  try {
+    owner = Number(readFileSync(claimed, 'utf8'));
+  } catch {
+    /* unreadable: treat as stale */
+  }
+  if (owner && owner !== process.pid && pidAlive(owner)) {
+    try {
+      linkSync(claimed, LOCK);
+    } catch {
+      /* already recreated by someone: they own it */
+    }
+    try {
+      unlinkSync(claimed);
+    } catch {
+      /* best-effort */
+    }
+    return false;
   }
   try {
-    unlinkSync(`${LOCK}.stale.${process.pid}`);
+    unlinkSync(claimed);
   } catch {
     /* best-effort */
   }
