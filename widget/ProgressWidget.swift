@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 257
+// devflow-widget-rev: 258
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 257
+let widgetRev = 258
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -4129,7 +4129,11 @@ final class App: NSObject {
             let rname: String = (a.localizedName ?? "").lowercased()
             return rid.contains("anthropic") || rid.contains("claude") || rname == "claude"
         }
-        if claudeRunning && (isClaude || isSelf) {
+        // R.277: once the web widget runs, this app is only the transport (git feed + builder) and shows no panel of its own
+        let webRunning: Bool = NSWorkspace.shared.runningApplications.contains { (a: NSRunningApplication) -> Bool in
+            a.executableURL?.lastPathComponent == "web-widget"
+        }
+        if claudeRunning && (isClaude || isSelf) && !webRunning {
             panel.orderFrontRegardless()
             // Claude moved to another display or Space: follow it
             if let s = claudeScreen(), s.frame != lastScreenFrame { place() }
