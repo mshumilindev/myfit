@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 253
+// devflow-widget-rev: 254
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 253
+let widgetRev = 254
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -4062,11 +4062,33 @@ final class App: NSObject {
             let rname: String = (a.localizedName ?? "").lowercased()
             return rid.contains("anthropic") || rid.contains("claude") || rname == "claude"
         }
-        if claudeRunning && (isClaude || isSelf) { panel.orderFrontRegardless() } else { panel.orderOut(nil) }
+        if claudeRunning && (isClaude || isSelf) {
+            panel.orderFrontRegardless()
+            // Claude moved to another display or Space: follow it
+            if let s = claudeScreen(), s.frame != lastScreenFrame { place() }
+        } else { panel.orderOut(nil) }
     }
 
+    /// The screen that holds Claude's window. NSScreen.main follows the key window of THIS app, and an accessory app has none, so it
+    /// returned another display and the widget appeared over the browser on the wrong monitor (owner 02.12: "never over Claude").
+    func claudeScreen() -> NSScreen? {
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return nil }
+        let primaryH = NSScreen.screens.first?.frame.height ?? 0
+        for w in list {
+            let owner = (w[kCGWindowOwnerName as String] as? String ?? "").lowercased()
+            guard owner.contains("claude"), (w[kCGWindowLayer as String] as? Int) == 0,
+                  let bd = w[kCGWindowBounds as String] as? NSDictionary,
+                  let r = CGRect(dictionaryRepresentation: bd as CFDictionary), r.width > 200, r.height > 200 else { continue }
+            let p = NSPoint(x: r.midX, y: primaryH - r.midY)
+            if let s = NSScreen.screens.first(where: { $0.frame.contains(p) }) { return s }
+        }
+        return nil
+    }
+    var lastScreenFrame = NSRect.zero
+
     func place() {
-        guard let s = NSScreen.main else { return }
+        guard let s = claudeScreen() ?? NSScreen.main else { return }
+        lastScreenFrame = s.frame
         let f = s.visibleFrame
         let curW: CGFloat = view.collapsed ? view.collapsedWidth() : width
         let perfT0 = CFAbsoluteTimeGetCurrent()
