@@ -318,6 +318,39 @@
     return box;
   }
 
+  // devflow/widget-web/src/detail.ts
+  function openDetail(doc, stage, tip) {
+    const [head, ...rest] = tip.split(" \u2014 ");
+    const mk = (cls, text) => {
+      const e = doc.createElement("div");
+      e.className = cls;
+      if (text !== void 0) e.textContent = text;
+      return e;
+    };
+    const scrim = mk("scrim");
+    const sheet = mk("sheet");
+    const close = () => {
+      scrim.remove();
+      doc.removeEventListener("keydown", onKey, true);
+    };
+    const onKey = (e) => {
+      if (e.key === "Escape") close();
+    };
+    doc.addEventListener("keydown", onKey, true);
+    const x = mk("chip", "\u2715");
+    x.addEventListener("click", close);
+    const top = mk("shead");
+    top.append(mk("stitle", head), x);
+    sheet.append(top, mk("hint", stage));
+    if (rest.length) sheet.append(mk("summary", rest.join(" \u2014 ")));
+    scrim.addEventListener("click", (e) => {
+      if (e.target === scrim) close();
+    });
+    scrim.append(sheet);
+    doc.body.append(scrim);
+    return close;
+  }
+
   // devflow/widget-web/src/sections.ts
   var TABS = ["Tasks", "In dev", "cpd", "Waiting", "Activity", "Pipeline", "Old"];
   function div2(doc, cls, text) {
@@ -351,7 +384,10 @@
     s.squares.forEach((q, i) => {
       const sq = div2(doc, `sq ${q}`);
       const tip = s.tips?.[i];
-      if (tip) sq.dataset.tip = tip;
+      if (tip) {
+        sq.dataset.tip = tip;
+        sq.addEventListener("click", () => openDetail(doc, s.name, tip));
+      }
       grid.append(sq);
     });
     box.append(head, bar, grid);
