@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 256
+// devflow-widget-rev: 257
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 256
+let widgetRev = 257
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -454,6 +454,13 @@ func syncWebShell() {
         let txt = git(["show", "refs/remotes/origin/wf-state:" + n])
         let path = NSHomeDirectory() + "/.devflow/snapshot.json"
         if !txt.isEmpty && txt != ((try? String(contentsOfFile: path, encoding: .utf8)) ?? "") { try? txt.write(toFile: path, atomically: true, encoding: .utf8) }
+    }
+    // project logo for the web page (binary: copied only when it changes)
+    let logoRel = git(["show", "refs/remotes/origin/wf-state:widget/web/LOGO-PATH"]).trimmingCharacters(in: .whitespacesAndNewlines)
+    if !logoRel.isEmpty {
+        let data = gitData(["show", "refs/remotes/origin/wf-state:" + logoRel])
+        let lp = dir + "/logo.png"
+        if !data.isEmpty && data != (try? Data(contentsOf: URL(fileURLWithPath: lp))) { try? data.write(to: URL(fileURLWithPath: lp)) }
     }
     try? "ver=\(ver) at \(Int(Date().timeIntervalSince1970)) failed=\(failedWebVersion)".write(toFile: dir + "/sync.txt", atomically: true, encoding: .utf8)
     if ver.isEmpty { return }
