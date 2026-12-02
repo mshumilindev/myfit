@@ -1,4 +1,4 @@
-// devflow-web-widget-rev: 5
+// devflow-web-widget-rev: 6
 // Thin native shell for the TypeScript widget UI (R.265, H.2/H.4).
 // Native: panel level, Spaces, focus tracking, Claude's screen, URL opening, pasteboard.
 // Everything visible is devflow/widget-web/dist/widget.html. Snapshot feed: ~/.devflow/snapshot.json (written by the transport
@@ -67,7 +67,29 @@ final class Shell: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         let dir = home + "/.devflow/shots"
         try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         let cmd = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        if cmd.hasPrefix("js ") {
+        if cmd == "sweep" {
+            // QA: every tab in both modes, one picture each (shots/web-sweep/<full|bento>-t<N>.png), same names as the old widget's sweep
+            let tabs = ["Tasks", "In dev", "cpd", "Waiting", "Activity", "Pipeline", "Old"]
+            let sdir = dir + "/web-sweep"
+            try? FileManager.default.createDirectory(atPath: sdir, withIntermediateDirectories: true)
+            var jobs: [(String, String, String)] = []
+            for mode in ["Full", "Bento"] { for (i, t) in tabs.enumerated() { jobs.append((t, mode, "\(mode.lowercased())-t\(i)")) } }
+            func run(_ k: Int) {
+                if k >= jobs.count { try? "\(Int(Date().timeIntervalSince1970)) done".write(toFile: sdir + "/done.txt", atomically: true, encoding: .utf8); return }
+                let j = jobs[k]
+                web.evaluateJavaScript("window.__go && window.__go('\(j.0)', '\(j.1)')") { _, _ in
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                        self.web.takeSnapshot(with: nil) { image, _ in
+                            if let img = image, let tiff = img.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff), let png = rep.representation(using: .png, properties: [:]) {
+                                try? png.write(to: URL(fileURLWithPath: sdir + "/" + j.2 + ".png"))
+                            }
+                            run(k + 1)
+                        }
+                    }
+                }
+            }
+            run(0)
+        } else if cmd.hasPrefix("js ") {
             web.evaluateJavaScript(String(cmd.dropFirst(3))) { result, error in
                 let text = error.map { "ERR \($0)" } ?? "\(result ?? "nil")"
                 try? text.write(toFile: dir + "/web-js.txt", atomically: true, encoding: .utf8)
