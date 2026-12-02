@@ -540,7 +540,30 @@ export function budText(title) {
   return `${title} | when unlocked, split it in this order: Spike (only if unclear: findings, Interaction with existing, role table), Design (canvas boards, Screens inventory), Risk (register, regression plan), Plan, Build (one item per feature), Development QA (live screenshots), Tests, Quality gate. Do not pre-split earlier.`;
 }
 
-export function run(argv, { dir = defaultDir(), now = Date.now() } = {}) {
+/**
+ * owner 02.12: every wf command shouts when open work has no live wake chain (the stamp is older than 3 min), so a chain that
+ * stopped on purpose can never stay dead after the owner's next development message (e.g. `cpd`).
+ */
+export function run(argv, opts = {}) {
+  const res = runCore(argv, opts);
+  const dir = opts.dir ?? defaultDir();
+  const now = opts.now ?? Date.now();
+  if (['wake', 'status'].includes(argv[0]) || !res || typeof res.out !== 'string') return res;
+  try {
+    const ws = load(join(dir, 'wf.json'));
+    const wf = join(dir, 'wake.json');
+    if (ws?.task && openWork(ws) > 0 && existsSync(wf)) {
+      const at = Number(JSON.parse(readFileSync(wf, 'utf8')).at) || 0;
+      if (now - at > 3 * 60000)
+        res.out = `WAKE-CHAIN DEAD: create send_later(delay_minutes 1, message "wf wake") NOW, then run wf wake\n${res.out}`;
+    }
+  } catch {
+    /* best effort */
+  }
+  return res;
+}
+
+function runCore(argv, { dir = defaultDir(), now = Date.now() } = {}) {
   const [cmd, ...restArgs] = argv;
   if (cmd === 'wake') {
     // owner 30.11: the send_later chain that revives a dead container stamps itself here; triage shouts when the stamp goes stale

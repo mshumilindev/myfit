@@ -164,3 +164,19 @@ describe('watchdog replies are tiny English (owner 30.11, R.212)', () => {
     expect(run(['wake'], { dir }).out).toMatch(/^stop chain · only owner-gated steps left/);
   });
 });
+
+describe('every wf command shouts when open work has no live wake chain (owner 02.12)', () => {
+  it('prefixes the output with WAKE-CHAIN DEAD when the stamp is stale and work is open, not when fresh', async () => {
+    const { mkdtempSync, writeFileSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const { run } = await import('../devflow/bin/wf.mjs');
+    const dir = mkdtempSync(join(tmpdir(), 'wake-dead-'));
+    run(['start', 'T-8', 't', '--no-branch'], { dir });
+    run(['add', 'D1', '--text', 'first'], { dir });
+    writeFileSync(join(dir, 'wake.json'), JSON.stringify({ at: Date.now() - 10 * 60000 }));
+    expect(run(['note', 'D1', 'x'], { dir }).out).toMatch(/^WAKE-CHAIN DEAD/);
+    writeFileSync(join(dir, 'wake.json'), JSON.stringify({ at: Date.now() }));
+    expect(run(['note', 'D1', 'y'], { dir }).out).not.toMatch(/WAKE-CHAIN/);
+  });
+});
