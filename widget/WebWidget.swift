@@ -1,4 +1,4 @@
-// devflow-web-widget-rev: 8
+// devflow-web-widget-rev: 9
 // Thin native shell for the TypeScript widget UI (R.265, H.2/H.4).
 // Native: panel level, Spaces, focus tracking, Claude's screen, URL opening, pasteboard.
 // Everything visible is devflow/widget-web/dist/widget.html. Snapshot feed: ~/.devflow/snapshot.json (written by the transport
@@ -25,7 +25,7 @@ final class Shell: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         web.setValue(false, forKey: "drawsBackground")
         web.navigationDelegate = self
         web.wantsLayer = true
-        web.layer?.cornerRadius = 28
+        web.layer?.cornerRadius = 22
         web.layer?.masksToBounds = true
         panel = Panel(contentRect: web.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.level = .statusBar
