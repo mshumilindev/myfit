@@ -1,4 +1,4 @@
-// devflow-web-widget-rev: 4
+// devflow-web-widget-rev: 5
 // Thin native shell for the TypeScript widget UI (R.265, H.2/H.4).
 // Native: panel level, Spaces, focus tracking, Claude's screen, URL opening, pasteboard.
 // Everything visible is devflow/widget-web/dist/widget.html. Snapshot feed: ~/.devflow/snapshot.json (written by the transport
@@ -40,6 +40,7 @@ final class Shell: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(frontChanged), name: name, object: nil)
         }
         Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in self?.pump(); self?.qa() }
+        Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { [weak self] _ in self?.flushQueue() }
         frontChanged()
     }
 
@@ -81,6 +82,82 @@ final class Shell: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         }
     }
 
+    // ---- Owner queue (same transport as the native widget): one commit on wf-state adds inbox/<task>/<id>.json; failures are retried.
+    var pending: [[String: Any]] = []
+    var flushing = false
+    var clone: String { home + "/.devflow/wf-state" }
+
+    func git(_ args: [String], input: String? = nil, env: [String: String] = [:]) -> (String, Int32) {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+        p.arguments = args
+        p.currentDirectoryURL = URL(fileURLWithPath: clone)
+        var e = ProcessInfo.processInfo.environment
+        for (k, v) in env { e[k] = v }
+        p.environment = e
+        let out = Pipe()
+        p.standardOutput = out
+        p.standardError = Pipe()
+        var inPipe: Pipe? = nil
+        if input != nil { inPipe = Pipe(); p.standardInput = inPipe }
+        do { try p.run() } catch { return ("", 127) }
+        if let ip = inPipe, let text = input { ip.fileHandleForWriting.write(text.data(using: .utf8) ?? Data()); ip.fileHandleForWriting.closeFile() }
+        let d = out.fileHandleForReading.readDataToEndOfFile()
+        p.waitUntilExit()
+        return (String(data: d, encoding: .utf8) ?? "", p.terminationStatus)
+    }
+
+    func pushInbox(_ op: [String: Any]) -> Bool {
+        guard let id = op["id"] as? String, let task = op["task"] as? String,
+              let data = try? JSONSerialization.data(withJSONObject: op), let json = String(data: data, encoding: .utf8) else { return true }
+        let path = "inbox/" + task + "/" + id + ".json"
+        let idx = NSTemporaryDirectory() + "devflow-web-inbox.index"
+        let env = ["GIT_INDEX_FILE": idx, "GIT_AUTHOR_NAME": "Progress Widget", "GIT_AUTHOR_EMAIL": "widget@localhost", "GIT_COMMITTER_NAME": "Progress Widget", "GIT_COMMITTER_EMAIL": "widget@localhost"]
+        let trim = CharacterSet.whitespacesAndNewlines
+        for _ in 0..<3 {
+            _ = git(["fetch", "-q", "origin", "+refs/heads/wf-state:refs/remotes/origin/wf-state"])
+            let parent = git(["rev-parse", "refs/remotes/origin/wf-state"]).0.trimmingCharacters(in: trim)
+            if parent.isEmpty { return false }
+            try? FileManager.default.removeItem(atPath: idx)
+            if git(["read-tree", parent], env: env).1 != 0 { return false }
+            let blob = git(["hash-object", "-w", "--stdin"], input: json + "\n", env: env).0.trimmingCharacters(in: trim)
+            if blob.isEmpty { return false }
+            if git(["update-index", "--add", "--cacheinfo", "100644," + blob + "," + path], env: env).1 != 0 { return false }
+            let tree = git(["write-tree"], env: env).0.trimmingCharacters(in: trim)
+            if tree.isEmpty { return false }
+            let commit = git(["commit-tree", tree, "-p", parent, "-m", "widget queue: " + (op["op"] as? String ?? "") + " " + id], env: env).0.trimmingCharacters(in: trim)
+            if commit.isEmpty { return false }
+            if git(["push", "-q", "origin", commit + ":refs/heads/wf-state"], env: env).1 == 0 { return true }
+        }
+        return false
+    }
+
+    func queueOp(_ d: [String: Any]) {
+        let id = "w" + String(Int(Date().timeIntervalSince1970 * 1000), radix: 36) + String(Int.random(in: 0..<1296), radix: 36)
+        var body: [String: Any] = ["v": 1, "id": id, "op": d["op"] as? String ?? "enqueue", "task": d["task"] as? String ?? "", "ts": Date().timeIntervalSince1970 * 1000]
+        if let t = d["text"] as? String, !t.isEmpty { body["text"] = t }
+        if let t = d["stage"] as? String, !t.isEmpty { body["stage"] = t }
+        if let t = d["item"] as? String, !t.isEmpty { body[(body["op"] as? String) == "answer" ? "question" : "item"] = t }
+        pending.append(body)
+        flushQueue()
+    }
+
+    func flushQueue() {
+        if flushing || pending.isEmpty { return }
+        flushing = true
+        let todo = pending
+        DispatchQueue.global().async {
+            var sent = 0
+            for op in todo { if self.pushInbox(op) { sent += 1 } else { break } }
+            DispatchQueue.main.async {
+                self.pending.removeFirst(sent)
+                self.flushing = false
+                let msg = self.pending.isEmpty ? "" : "Not sent, no connection. Retrying\u{2026}"
+                self.web.evaluateJavaScript("window.widgetQueueStatus && window.widgetQueueStatus(\(sent), \"\(msg)\")", completionHandler: nil)
+            }
+        }
+    }
+
     func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) {
         guard let d = m.body as? [String: Any], let type = d["type"] as? String else { return }
         switch type {
@@ -88,6 +165,8 @@ final class Shell: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             if let s = d["url"] as? String, s.hasPrefix("https://"), let u = URL(string: s) { NSWorkspace.shared.open(u) }
         case "copy-prompt":
             if let t = d["text"] as? String { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(t, forType: .string) }
+        case "queue-op": queueOp(d)
+        case "restart": NSApp.terminate(nil)
         case "activate-claude":
             NSWorkspace.shared.runningApplications.first { ($0.localizedName ?? "").lowercased() == "claude" }?.activate(options: [])
         default: break
@@ -121,7 +200,7 @@ final class Shell: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
     func place() {
         guard let s = claudeScreen() ?? NSScreen.main else { return }
         let f = s.visibleFrame
-        let h = min(900, f.height - 40)
+        let h = min(954, f.height - 40)
         panel.setFrame(NSRect(x: f.maxX - 460 - 16, y: f.maxY - h - 16, width: 460, height: h), display: true)
     }
 }
