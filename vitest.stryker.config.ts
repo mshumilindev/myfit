@@ -11,6 +11,7 @@ export default defineConfig({
       'tests/wf-autostart.test.ts',
       'tests/wf-bud-lane.test.ts',
       'tests/wf-category-mismatch.test.ts',
+      'tests/wf-core-tasks.test.ts',
       'tests/wf-chat.test.ts',
       'tests/wf-done-gates.test.ts',
       'tests/wf-intake-cli.test.ts',
