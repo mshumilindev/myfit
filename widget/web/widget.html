@@ -281,6 +281,42 @@
     };
   }
 
+  // devflow/widget-web/src/relay.ts
+  var b64 = (s) => {
+    const t = s.replace(/-/g, "+").replace(/_/g, "/");
+    const bin = atob(t + "=".repeat((4 - t.length % 4) % 4));
+    return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+  };
+  async function openSealed(keyB64, sealed) {
+    const [v, iv, tag, data] = sealed.split(".");
+    if (v !== "v1" || !iv || !tag || !data) throw new Error("bad sealed payload");
+    const key = await crypto.subtle.importKey("raw", b64(keyB64), "AES-GCM", false, ["decrypt"]);
+    const body = b64(data);
+    const joined = new Uint8Array(body.length + 16);
+    joined.set(body);
+    joined.set(b64(tag), body.length);
+    const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64(iv) }, key, joined);
+    const gz = b64(new TextDecoder().decode(plain));
+    const raw2 = new ReadableStream({
+      start(c) {
+        c.enqueue(gz);
+        c.close();
+      }
+    });
+    const stream = raw2.pipeThrough(new DecompressionStream("gzip"));
+    return JSON.parse(await new Response(stream).text());
+  }
+  function newestOnly(apply) {
+    let last = 0;
+    return (s) => {
+      const at = Number(s?.updatedAt ?? 0);
+      if (at && at < last) return false;
+      if (at) last = at;
+      apply(s);
+      return true;
+    };
+  }
+
   // devflow/widget-web/src/pill.ts
   function watchdogLabel(w, nowMs, open2) {
     if (open2 !== void 0) {
@@ -1756,7 +1792,18 @@ My answer: `;
       allItems: showAll ? allItems(raw) : void 0
     });
   }
-  host.widgetUpdate = (s) => bridge.receive(s);
+  var fresh = newestOnly((s) => bridge.receive(s));
+  host.widgetUpdate = (s) => {
+    fresh(typeof s === "string" ? JSON.parse(s) : s);
+  };
+  var relayKey = "";
+  var hostRelay = window;
+  hostRelay.widgetRelayKey = (k) => {
+    relayKey = k;
+  };
+  hostRelay.widgetRelay = (sealed) => {
+    if (relayKey) void openSealed(relayKey, sealed).then(fresh, () => void 0);
+  };
   draw();
 })();
 </script>

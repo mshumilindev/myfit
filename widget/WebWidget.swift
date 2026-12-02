@@ -1,4 +1,4 @@
-// devflow-web-widget-rev: 9
+// devflow-web-widget-rev: 10
 // Thin native shell for the TypeScript widget UI (R.265, H.2/H.4).
 // Native: panel level, Spaces, focus tracking, Claude's screen, URL opening, pasteboard.
 // Everything visible is devflow/widget-web/dist/widget.html. Snapshot feed: ~/.devflow/snapshot.json (written by the transport
@@ -11,10 +11,50 @@ import WebKit
 final class Panel: NSPanel { override var canBecomeKey: Bool { true } }
 final class Web: WKWebView { override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true } }
 
+
+/// R.276 fast lane: reads the relay's event stream (~/.devflow/relay.json) and hands each sealed payload to the page, which opens it.
+/// No parsing or decryption here. Reconnects after any failure; the git feed (snapshot.json) keeps working as the fallback.
+final class RelayReader: NSObject, URLSessionDataDelegate {
+    let url: URL
+    let onPayload: (String) -> Void
+    var buffer = Data()
+    var session: URLSession!
+    init(url: URL, onPayload: @escaping (String) -> Void) {
+        self.url = url
+        self.onPayload = onPayload
+        super.init()
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.timeoutIntervalForRequest = 3600
+        cfg.timeoutIntervalForResource = 86400
+        session = URLSession(configuration: cfg, delegate: self, delegateQueue: OperationQueue.main)
+    }
+    func start() {
+        buffer = Data()
+        var req = URLRequest(url: url)
+        req.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+        session.dataTask(with: req).resume()
+    }
+    func urlSession(_ s: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        buffer.append(data)
+        let sep = Data("\n\n".utf8)
+        while let r = buffer.range(of: sep) {
+            let block = buffer.subdata(in: buffer.startIndex..<r.lowerBound)
+            buffer.removeSubrange(buffer.startIndex..<r.upperBound)
+            guard let text = String(data: block, encoding: .utf8) else { continue }
+            for line in text.split(separator: "\n") where line.hasPrefix("data: ") { onPayload(String(line.dropFirst(6))) }
+        }
+    }
+    func urlSession(_ s: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.start() }
+    }
+}
+
 final class Shell: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavigationDelegate {
     var panel: Panel!
     var web: Web!
     var lastStamp: Date?
+    var relay: RelayReader?
+    var relayKey = ""
     let home = NSHomeDirectory()
     var pagePath: String { ProcessInfo.processInfo.environment["WIDGET_HTML"] ?? home + "/.devflow/web/widget.html" }
 
@@ -42,10 +82,35 @@ final class Shell: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in self?.pump(); self?.qa() }
         Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { [weak self] _ in self?.flushQueue() }
         frontChanged()
+        startRelay()
+    }
+
+    /// Reads ~/.devflow/relay.json (url, channel, readKey, key); no file or a bad one means the git feed alone.
+    func startRelay() {
+        guard let data = try? Data(contentsOf: URL(fileURLWithPath: home + "/.devflow/relay.json")),
+              let cfg = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let base = cfg["url"] as? String, let channel = cfg["channel"] as? String,
+              let read = cfg["readKey"] as? String, let key = cfg["key"] as? String,
+              var comps = URLComponents(string: base + "/c/" + channel) else { return }
+        comps.queryItems = [URLQueryItem(name: "k", value: read)]
+        guard let url = comps.url else { return }
+        relayKey = key
+        relay = RelayReader(url: url) { [weak self] sealed in
+            guard let self = self,
+                  let lit = try? JSONSerialization.data(withJSONObject: [sealed], options: []),
+                  let arr = String(data: lit, encoding: .utf8) else { return }
+            self.web.evaluateJavaScript("window.widgetRelay && window.widgetRelay(\(arr)[0])", completionHandler: nil)
+        }
+        relay?.start()
     }
 
     /// The first snapshot used to arrive before the page had loaded and was dropped (the file's mtime never changed again): resend once the page is ready.
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { lastStamp = nil }
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        lastStamp = nil
+        if let lit = try? JSONSerialization.data(withJSONObject: [relayKey], options: []), let arr = String(data: lit, encoding: .utf8) {
+            web.evaluateJavaScript("window.widgetRelayKey && window.widgetRelayKey(\(arr)[0])", completionHandler: nil)
+        }
+    }
 
     /// Forward the snapshot file to the page whenever it changes (poll of one mtime, no parsing in Swift).
     var lastBranchStamp = Date.distantPast
