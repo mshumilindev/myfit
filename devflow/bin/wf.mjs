@@ -45,7 +45,7 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { uptime as osUptime } from 'node:os';
-import { ensureWatchdog, isAlive, openWork, triage } from './wf-watchdog.mjs';
+import { ensureWatchdog, isAlive, kickRecheck, openWork, triage } from './wf-watchdog.mjs';
 import {
   labelOf,
   mergeHost,
@@ -577,12 +577,14 @@ function runCore(argv, { dir = defaultDir(), now = Date.now() } = {}) {
     const ws = load(join(dir, 'wf.json'));
     if (!ws || !ws.task) return { code: 0, out: 'idle \u00b7 no reply' };
     const open = openWork(ws);
+    // owner 02.12 (R.256): the wake is also a reconciler: outdated steps with nothing proving them start their recheck now
+    const kicked = kickRecheck(dir, process.env.CLAUDE_PROJECT_DIR ?? process.cwd(), ws);
     return {
       code: 0,
       // owner 02.12 (R.248): once only owner-gated steps are left (blocked, needs cpd) the chain ends; it is re-created only after the owner's next development message
       out:
         open > 0
-          ? `ok ${progressOf(ws).pct}% \u00b7 ${open} open`
+          ? `ok ${progressOf(ws).pct}% \u00b7 ${open} open${kicked === 'started' ? ' \u00b7 recheck started' : ''}`
           : progressOf(ws).pct < 100
             ? 'stop chain \u00b7 only owner-gated steps left; re-arm after the next development message'
             : 'idle \u00b7 no reply',

@@ -18,7 +18,13 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import process from 'node:process';
 import { createHash } from 'node:crypto';
-import { approvalPending, isLockedNow, staleItems, unattendedItems } from '../core/wf-core.mjs';
+import {
+  approvalPending,
+  isLockedNow,
+  openDevelopment,
+  staleItems,
+  unattendedItems,
+} from '../core/wf-core.mjs';
 import { LOCAL_PROOF } from '../core/wf-gates.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -190,6 +196,34 @@ export function isAlive(dir) {
 }
 
 /** Starts the watchdog detached unless one is alive already or there is nothing to watch. Never throws. */
+/**
+ * Owner 02.12 (R.256): level-triggered reconcile. "Outdated steps exist, nothing is proving them" is a STATE, so whoever sees it
+ * (the daemon every cycle, `wf wake` every minute, even when the container just restarted and the daemon is gone) starts the one
+ * recheck. Idempotent: a live lock, open development or nothing locally provable means no start. Returns what it did.
+ * @param {string} dir @param {string} root @param {any} state
+ */
+export function kickRecheck(dir, root, state) {
+  if (!state || !state.task) return 'none';
+  if (!staleItems(state).some((i) => LOCAL_PROOF.has(i.id))) return 'none';
+  if (openDevelopment(state).length) return 'waits-development';
+  try {
+    const pid = Number(readFileSync(join(dir, 'recheck.lock'), 'utf8'));
+    if (pid) {
+      process.kill(pid, 0);
+      return 'running';
+    }
+  } catch {
+    /* no lock or its process is gone: start one */
+  }
+  spawn(process.execPath, [join(HERE, 'wf-recheck.mjs')], {
+    cwd: root,
+    detached: true,
+    stdio: 'ignore',
+    env: { ...process.env, CLAUDE_PROJECT_DIR: root },
+  }).unref();
+  return 'started';
+}
+
 export function ensureWatchdog(dir, root = process.cwd()) {
   try {
     if (process.env.WF_STATE_DIR || process.env.VITEST || process.env.WF_NO_WATCHDOG) return false;

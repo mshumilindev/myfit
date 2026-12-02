@@ -1,0 +1,32 @@
+import { describe, expect, it } from 'vitest';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { kickRecheck } from '../devflow/bin/wf-watchdog.mjs';
+
+const stale = (devStatus: string) => ({
+  task: { id: 'T', title: 't', ts: 1 },
+  lastAdd: 20,
+  items: [
+    { id: 'tests.1', text: 't', kind: 'step', status: 'done', stage: 'Tests', doneAt: 10 },
+    { id: 'R.1', text: 'r', kind: 'step', status: devStatus, stage: 'Development', doneAt: 20 },
+  ],
+});
+
+describe('kickRecheck reconciles "outdated and nobody proving it"', () => {
+  const root = process.cwd();
+  it('does nothing without a task or without outdated local steps', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'kick-'));
+    expect(kickRecheck(dir, root, null)).toBe('none');
+    expect(kickRecheck(dir, root, { task: { id: 'T' }, items: [] })).toBe('none');
+  });
+  it('waits while development is open (the recheck would refuse anyway)', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'kick-'));
+    expect(kickRecheck(dir, root, stale('doing'))).toBe('waits-development');
+  });
+  it('reports running when a live recheck holds the lock (no second start)', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'kick-'));
+    writeFileSync(join(dir, 'recheck.lock'), String(process.pid));
+    expect(kickRecheck(dir, root, stale('done'))).toBe('running');
+  });
+});
