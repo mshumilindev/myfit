@@ -5,7 +5,7 @@
  * run id as evidence, failure -> blocked with the run id. Run by the watchdog daemon every cycle; `plan` is pure and tested.
  */
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, existsSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CPD_TTL_MS, cpdAt } from '../core/wf-cpd.mjs';
@@ -14,7 +14,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 
 /** wf item id -> which GitHub workflow proves it. `job` narrows deploy runs to the target. */
 export const PIPELINE_STEPS = [
-  { id: 'ci.1', workflow: 'ci.yml', label: 'CI', events: ['push', 'pull_request'] },
+  { id: 'ci.1', workflow: 'ci.yml', label: 'CI', events: ['push'] },
   { id: 'deploy-test.1', workflow: 'deploy-hosting.yml', label: 'Deploy test', job: 'test' },
   { id: 'deploy-prod.1', workflow: 'deploy-hosting.yml', label: 'Deploy prod', job: 'prod' },
   {
@@ -33,7 +33,7 @@ export const GATE_JOBS = {
   'gate.14': /^Build \(client\)$/,
   'gate.15': /^Build Storybook$/,
   'gate.16': /^Copy-paste detector/,
-  'gate.17': /^(Security \(Semgrep\)|Secret scan)/,
+  'gate.17': /^(Security \(Semgrep\)|Secret scan|Types · boundaries · audit)/,
   'gate.18': /^(Layout audit|Layout shard)/,
   'gate.19': /^(Calls e2e|Passkeys e2e)/,
 };
@@ -43,12 +43,14 @@ export const GATE_JOBS = {
  * (never earlier, never without a green CI of the same commit). Returns the deploy targets to dispatch now.
  * @param {Record<string, any[]>} runsByStep @param {boolean} cpdOpen
  */
-export function dispatchPlan(runsByStep, cpdOpen) {
+export function dispatchPlan(runsByStep, cpdOpen, cpdAtMs = 0) {
   if (!cpdOpen) return [];
   const ci = (runsByStep['ci.1'] ?? [])[0];
   const test = (runsByStep['deploy-test.1'] ?? [])[0];
   const prod = (runsByStep['deploy-prod.1'] ?? [])[0];
   if (!ci || ci.status !== 'completed' || ci.conclusion !== 'success') return [];
+  // the cpd word must come BEFORE the push it covers: a commit pushed earlier is never deployed by a later word
+  if (cpdAtMs && Date.parse(ci.created_at ?? '') < cpdAtMs) return [];
   if (!test) return ['test'];
   if (test.status === 'completed' && test.conclusion === 'success' && !prod) return ['prod'];
   return [];
@@ -88,37 +90,39 @@ export function gatePlan(items, ciRun, jobs) {
 export function plan(items, runsByStep) {
   const out = [];
   const byId = new Map(items.map((i) => [i.id, i]));
-  const anyDoing = items.some((i) => i.status === 'doing');
+  let anyDoing = items.some((i) => i.status === 'doing');
+  /** the step becomes the one doing item when nothing else is; returns whether it is doing after this pass */
+  const start = (item, text) => {
+    if (item.status === 'doing') return true;
+    if (anyDoing || item.status === 'blocked') return false;
+    out.push({ id: item.id, op: 'doing', text });
+    anyDoing = true;
+    return true;
+  };
   for (const step of PIPELINE_STEPS) {
     const item = byId.get(step.id);
     const run = (runsByStep[step.id] ?? [])[0];
     if (!item || !run) continue;
     const tag = `${step.label} run ${run.id} on ${String(run.head_sha).slice(0, 7)}`;
     const proven = String(item.evidence ?? '').includes(String(run.id));
+    if (item.status === 'done' && proven) continue;
     if (run.status !== 'completed') {
-      if (item.status === 'done' && proven) continue;
-      if (item.status !== 'doing' && !anyDoing && item.status !== 'blocked')
-        out.push({ id: step.id, op: 'doing', text: `${tag} is ${run.status}` });
-      out.push({
-        id: step.id,
-        op: 'note',
-        text: `${tag} is ${run.status}`,
-        pct: run.status === 'queued' ? 10 : 50,
-      });
+      const text = `${tag} is ${run.status}`;
+      if (start(item, text))
+        out.push({ id: step.id, op: 'note', text, pct: run.status === 'queued' ? 10 : 50 });
     } else if (run.conclusion === 'success') {
-      if (item.status === 'done' && proven) continue;
       out.push({ id: step.id, op: 'done', text: `${tag} success` });
-    } else if (item.status !== 'blocked') {
-      out.push({
-        id: step.id,
-        op: 'block',
-        text: `${tag} ${run.conclusion}: fix the root cause and push again`,
-      });
+    } else {
+      // a red run is work for the chat, not an owner-gated block: the step stays open (doing) so the wake chain lives on
+      const text = `${tag} ${run.conclusion}: fix the root cause and push again`;
+      if (String(item.note ?? '').includes(`${tag} ${run.conclusion}`)) continue;
+      if (start(item, text)) out.push({ id: step.id, op: 'note', text, pct: 0 });
     }
   }
   return out;
 }
 
+let ghFailed = false;
 function gh(args, root) {
   try {
     return JSON.parse(
@@ -130,6 +134,7 @@ function gh(args, root) {
       }),
     );
   } catch {
+    ghFailed = true; // an unanswered call is 'unknown', never 'no runs'
     return null;
   }
 }
@@ -137,16 +142,14 @@ function gh(args, root) {
 function main() {
   const root = process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
   const state = JSON.parse(readFileSync(join(root, '.claude', 'state', 'wf.json'), 'utf8'));
-  const localHead = execFileSync('git', ['-C', root, 'rev-parse', 'HEAD'], {
-    encoding: 'utf8',
-  }).trim();
   const remote = execFileSync('git', ['-C', root, 'config', '--get', 'remote.origin.url'], {
     encoding: 'utf8',
   });
   const repo = /github\.com[:/]([^/]+\/[^/.]+)/.exec(remote)?.[1];
   if (!repo) return;
-  // the PUSHED commit decides (local unpushed commits have no runs): main on GitHub, else the local HEAD
-  const head = gh([`repos/${repo}/git/ref/heads/main`], root)?.object?.sha ?? localHead;
+  // the PUSHED commit decides (local unpushed commits have no runs): main on GitHub; no answer means do nothing this cycle
+  const head = gh([`repos/${repo}/git/ref/heads/main`], root)?.object?.sha;
+  if (!head) return;
   const runsByStep = {};
   const cache = new Map();
   for (const step of PIPELINE_STEPS) {
@@ -157,7 +160,10 @@ function main() {
         gh([`repos/${repo}/actions/workflows/${key}/runs?per_page=15&head_sha=${head}`], root)
           ?.workflow_runs ?? [],
       );
-    let runs = cache.get(key).filter((r) => !step.events || step.events.includes(r.event));
+    let runs = cache
+      .get(key)
+      .filter((r) => !step.events || step.events.includes(r.event))
+      .slice(0, 5);
     if (step.job)
       runs = runs.filter((r) =>
         (gh([`repos/${repo}/actions/runs/${r.id}/jobs`], root)?.jobs ?? []).some((j) =>
@@ -166,9 +172,23 @@ function main() {
       );
     runsByStep[step.id] = runs;
   }
-  // the owner's `cpd` word (read from the session transcript) opens a 4 h window: only inside it does the script dispatch deploys
-  const at = cpdAt(join(root, '.claude', 'state', 'cpd-ok.json'));
-  for (const target of dispatchPlan(runsByStep, Boolean(at) && Date.now() - at < CPD_TTL_MS)) {
+  // any unanswered GitHub call means "unknown": no transition and no dispatch this cycle
+  if (ghFailed) return;
+  // the owner's `cpd` word (read from the session transcript) opens a 4 h window, and only for a commit pushed after it
+  const stateDir = join(root, '.claude', 'state');
+  const at = cpdAt(join(stateDir, 'cpd-ok.json'));
+  const sentFile = join(stateDir, 'pipeline-dispatched.json');
+  let sent = {};
+  try {
+    sent = JSON.parse(readFileSync(sentFile, 'utf8'));
+  } catch {
+    /* nothing sent yet */
+  }
+  for (const target of dispatchPlan(runsByStep, Boolean(at) && Date.now() - at < CPD_TTL_MS, at)) {
+    const key = `${head}:${target}`;
+    if (sent[key]) continue; // a dispatch for this exact commit and target was already sent: never twice
+    // main must still be the commit whose CI was checked (a push in between would deploy an unchecked commit)
+    if (gh([`repos/${repo}/git/ref/heads/main`], root)?.object?.sha !== head) continue;
     try {
       execFileSync(
         'gh',
@@ -184,6 +204,8 @@ function main() {
         ],
         { cwd: root, stdio: 'ignore', timeout: 20000 },
       );
+      sent[key] = Date.now();
+      writeFileSync(sentFile, JSON.stringify(sent));
     } catch {
       /* retried next cycle */
     }
@@ -199,6 +221,7 @@ function main() {
       encoding: 'utf8',
       env: { ...process.env, CLAUDE_PROJECT_DIR: root },
       stdio: ['ignore', 'pipe', 'pipe'],
+      timeout: 30000,
     });
   const actions = [
     ...plan(state.items ?? [], runsByStep),

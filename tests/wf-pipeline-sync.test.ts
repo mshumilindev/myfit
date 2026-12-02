@@ -23,9 +23,8 @@ describe('pipeline steps follow their GitHub runs (R.252)', () => {
       { id: 'x', status: 'doing' },
       { id: 'ci.1', status: 'todo' },
     ];
-    expect(plan(items, { 'ci.1': [run(7, 'queued')] }).map((o: { op: string }) => o.op)).toEqual([
-      'note',
-    ]);
+    // another item is already doing: no second doing and no note on a step that is not doing
+    expect(plan(items, { 'ci.1': [run(7, 'queued')] })).toEqual([]);
   });
   it('a green run closes the step with the run id; already proven steps are left alone', async () => {
     const { plan } = await mod;
@@ -40,12 +39,12 @@ describe('pipeline steps follow their GitHub runs (R.252)', () => {
     });
     expect(again).toEqual([]);
   });
-  it('a failed run blocks the step once with the run id; no run means no action', async () => {
+  it('a failed run is noted on the open step with the run id; a blocked step and no run mean no action', async () => {
     const { plan } = await mod;
     const bad = plan([{ id: 'gate.20', status: 'doing' }], {
       'gate.20': [run(3, 'completed', 'failure')],
     });
-    expect(bad[0]).toMatchObject({ id: 'gate.20', op: 'block' });
+    expect(bad[0]).toMatchObject({ id: 'gate.20', op: 'note' });
     expect(bad[0].text).toMatch(/run 3 .*failure/);
     expect(
       plan([{ id: 'gate.20', status: 'blocked' }], { 'gate.20': [run(3, 'completed', 'failure')] }),
@@ -106,5 +105,56 @@ describe('the pipeline walks itself inside the cpd window (R.254)', () => {
     expect(
       dispatchPlan({ 'ci.1': ci, 'deploy-test.1': [r('completed', 'failure')] }, true),
     ).toEqual([]);
+  });
+});
+
+describe('review fixes (R.252-254 verifier)', () => {
+  it('starts only one doing item per pass, even when two steps run', async () => {
+    const { plan } = await mod;
+    const ops = plan(
+      [
+        { id: 'ci.1', status: 'todo' },
+        { id: 'gate.20', status: 'todo' },
+      ],
+      { 'ci.1': [run(1, 'in_progress')], 'gate.20': [run(2, 'in_progress')] },
+    );
+    expect(ops.filter((o: { op: string }) => o.op === 'doing')).toHaveLength(1);
+  });
+  it('a red run keeps the step open as doing with a note, never an owner-gated block, and is not repeated', async () => {
+    const { plan } = await mod;
+    const ops = plan([{ id: 'ci.1', status: 'todo' }], {
+      'ci.1': [run(4, 'completed', 'failure')],
+    });
+    expect(ops.map((o: { op: string }) => o.op)).toEqual(['doing', 'note']);
+    expect(ops.some((o: { op: string }) => o.op === 'block')).toBe(false);
+    const again = plan(
+      [{ id: 'ci.1', status: 'doing', note: 'CI run 4 on dfaa0f1 failure: fix' }],
+      { 'ci.1': [run(4, 'completed', 'failure')] },
+    );
+    expect(again).toEqual([]);
+  });
+  it('a cpd word given after the push does not cover that older commit', async () => {
+    const { dispatchPlan } = await mod;
+    const ci = {
+      id: 1,
+      status: 'completed',
+      conclusion: 'success',
+      created_at: '2026-12-02T00:00:00Z',
+    };
+    expect(dispatchPlan({ 'ci.1': [ci] }, true, Date.parse('2026-12-02T01:00:00Z'))).toEqual([]);
+    expect(dispatchPlan({ 'ci.1': [ci] }, true, Date.parse('2026-12-01T23:00:00Z'))).toEqual([
+      'test',
+    ]);
+  });
+  it('the security gate also needs the audit job', async () => {
+    const { gatePlan } = await mod;
+    const ci = { id: 11, head_sha: 'dfaa0f19aaaa' };
+    const items = [{ id: 'gate.17', status: 'done', evidence: 'old' }];
+    const jobs = [
+      { name: 'Security (Semgrep)', conclusion: 'success' },
+      { name: 'Secret scan (gitleaks)', conclusion: 'success' },
+      { name: 'Types · boundaries · audit · SQL', conclusion: 'failure' },
+    ];
+    expect(gatePlan(items, ci, jobs)).toEqual([]);
   });
 });
