@@ -1,5 +1,13 @@
-<!doctype html><meta charset=utf-8><style>html,body{height:100%;margin:0;overflow:hidden}body{background:#0b0418 linear-gradient(180deg,#0b0418,#1a0a3a) fixed;color:#fff;font:13px -apple-system,system-ui,sans-serif}.page{display:flex;flex-direction:column;gap:14px;padding:20px;box-sizing:border-box;height:100%;overflow-y:auto;overflow-x:hidden}.row{display:flex;align-items:center;justify-content:space-between}.tabs{display:flex;gap:8px;flex-wrap:wrap}.chip{display:inline-flex;align-items:center;height:28px;padding:0 12px;border-radius:14px;font-weight:600;color:rgba(255,255,255,.72);background:rgba(255,255,255,.07)}.chip.on{color:#fff;background:rgba(255,255,255,.18)}.card,.pcard,.later,.add{border-radius:18px;background:linear-gradient(160deg,rgba(255,255,255,.1),rgba(255,255,255,.04));padding:16px;display:flex;flex-direction:column;gap:10px}.card .top{display:flex;align-items:baseline;gap:10px}.pct{font-size:48px;font-weight:700;letter-spacing:-.03em;line-height:1}.count{color:rgba(255,255,255,.6)}.card .chip{margin-left:auto;color:#7db4ff;background:rgba(77,148,242,.18)}.bar,.track{height:6px;border-radius:6px;background:rgba(255,255,255,.12);overflow:hidden}.fill{height:100%;background:linear-gradient(90deg,#2fa968,#58d68d)}.pcard{box-shadow:inset 0 0 0 1px rgba(125,180,255,.4);background:rgba(77,148,242,.1)}.pcard .fill{background:#4d94f2}.eyebrow,.cap{font-size:11px;font-weight:700;letter-spacing:.1em;color:rgba(255,255,255,.62)}.pcard .eyebrow{color:#7db4ff}.title{font-weight:700;font-size:14px}.note,.next,.pctText{color:rgba(255,255,255,.6)}.add{flex-direction:row;align-items:center;gap:12px;height:44px;padding:0 14px;box-sizing:border-box}.plus{color:#b9a2ff;font-weight:700}.hint{flex:1;color:rgba(255,255,255,.55)}.target{font-size:11px;color:rgba(255,255,255,.4)}.queue .cap{color:#b9a2ff;margin-bottom:8px}.squares{display:flex;flex-wrap:wrap;gap:4px}.sq{width:12px;height:12px;border-radius:3.5px;background:#5a5f68}.sq.done{background:#40bd78}.sq.doing{background:#4d94f2}.sq.blocked{background:#e5544d}.sq.skipped{background:#e3ab40}.sq.stale{background:rgba(125,163,142,.7)}.sq.locked{background:repeating-linear-gradient(45deg,#5a5f68 0 2px,#3a3d44 2px 4px)}.section{display:flex;flex-direction:column;gap:7px}.section[data-full=true] .count{color:#58d68d}.section .count{color:rgba(255,255,255,.55);font-weight:600}.pill{display:flex;align-items:center;gap:8px;height:28px;padding:0 12px;border-radius:14px;background:rgba(255,255,255,.07);width:max-content}.dot{width:8px;height:8px;border-radius:50%;background:#58d68d}.pill[data-ok=false] .dot{background:#e5544d}.label{font-weight:700;color:#58d68d}.pill[data-ok=false] .label{color:#ff7a73}.card .row{justify-content:space-between}.task{font-weight:600;font-size:14px}.viewswitch{display:flex;align-self:flex-end;border-radius:16px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.2)}.seg{padding:6px 14px;border-radius:16px;font-weight:600;color:rgba(255,255,255,.6)}.seg.on{background:#3a2470;color:#fff}.arow{display:flex;gap:12px;padding:8px 0}.arow .when{color:rgba(255,255,255,.5);width:48px}.arow.done .what{color:#58d68d}.arow.blocked .what{color:#ff7a73}.page[data-view=Bento]{flex-direction:row;flex-wrap:wrap}.page[data-view=Bento]>.section{width:calc(50% - 7px)}.list{display:flex;flex-direction:column;gap:12px}.bcard,.wcard{border-radius:16px;background:linear-gradient(160deg,rgba(255,255,255,.1),rgba(255,255,255,.04));padding:14px 16px;display:flex;flex-direction:column;gap:8px}.wcard{box-shadow:inset 3px 0 0 #e5544d}.meta{font-size:11.5px;color:#7db4ff}.blockedTag{font-size:11.5px;font-weight:700;color:#ff7a73}.acts{display:flex;gap:8px;flex-wrap:wrap}.nextbox{padding:10px 12px;border-radius:12px;background:rgba(122,86,212,.2);font-weight:600}.empty{color:rgba(255,255,255,.55);padding:16px 0}.prow{display:flex;align-items:center;gap:14px;padding:14px 16px;border-radius:16px;background:rgba(255,255,255,.06)}.prow .mid{flex:1;display:flex;flex-direction:column;gap:2px}.prow .dot{width:12px;height:12px;background:#4d94f2}.prow.done .dot{background:#40bd78}.prow.blocked .dot{background:#e5544d}.prow .state{font-size:11.5px;font-weight:700;color:#7db4ff}.prow.done .state{color:#58d68d}.prow.blocked .state{color:#ff7a73}</style><div id=root></div><script>(() => {
+<!doctype html><meta charset=utf-8><style>html,body{margin:0;min-height:100%}html{background:#0b0418}.frame{position:fixed;inset:0;border-radius:28px;box-shadow:inset 0 0 0 2px rgba(124,92,235,.75);pointer-events:none;z-index:9}body{background:#0b0418 linear-gradient(180deg,#0b0418,#1a0a3a) fixed;color:#fff;font:13px -apple-system,system-ui,sans-serif}.page{display:flex;flex-direction:column;gap:14px;padding:20px;box-sizing:border-box;min-height:100vh}.row{display:flex;align-items:center;justify-content:space-between}.tabs{display:flex;gap:8px;flex-wrap:wrap}.chip{display:inline-flex;align-items:center;height:28px;padding:0 12px;border-radius:14px;font-weight:600;color:rgba(255,255,255,.72);background:rgba(255,255,255,.07)}.chip.on{color:#fff;background:rgba(255,255,255,.18)}.card,.pcard,.later,.add{border-radius:18px;background:linear-gradient(160deg,rgba(255,255,255,.1),rgba(255,255,255,.04));padding:16px;display:flex;flex-direction:column;gap:10px}.card .top{display:flex;align-items:baseline;gap:10px}.pct{font-size:48px;font-weight:700;letter-spacing:-.03em;line-height:1}.count{color:rgba(255,255,255,.6)}.card .chip{margin-left:auto;color:#7db4ff;background:rgba(77,148,242,.18)}.bar,.track{height:6px;border-radius:6px;background:rgba(255,255,255,.12);overflow:hidden}.fill{height:100%;background:linear-gradient(90deg,#2fa968,#58d68d)}.pcard{box-shadow:inset 0 0 0 1px rgba(125,180,255,.4);background:rgba(77,148,242,.1)}.pcard .fill{background:#4d94f2}.eyebrow,.cap{font-size:11px;font-weight:700;letter-spacing:.1em;color:rgba(255,255,255,.62)}.pcard .eyebrow{color:#7db4ff}.title{font-weight:700;font-size:14px}.note,.next,.pctText{color:rgba(255,255,255,.6)}.add{flex-direction:row;align-items:center;gap:12px;height:44px;padding:0 14px;box-sizing:border-box}.plus{color:#b9a2ff;font-weight:700}.hint{flex:1;color:rgba(255,255,255,.55)}.target{font-size:11px;color:rgba(255,255,255,.4)}.queue .cap{color:#b9a2ff;margin-bottom:8px}.squares{display:flex;flex-wrap:wrap;gap:4px}.sq{width:12px;height:12px;border-radius:3.5px;background:#5a5f68}.sq.done{background:#40bd78}.sq.doing{background:#4d94f2}.sq.blocked{background:#e5544d}.sq.skipped{background:#e3ab40}.sq.stale{background:rgba(125,163,142,.7)}.sq.locked{background:repeating-linear-gradient(45deg,#5a5f68 0 2px,#3a3d44 2px 4px)}.section{display:flex;flex-direction:column;gap:7px}.section[data-full=true] .count{color:#58d68d}.section .count{color:rgba(255,255,255,.55);font-weight:600}.pill{display:flex;align-items:center;gap:8px;height:28px;padding:0 12px;border-radius:14px;background:rgba(255,255,255,.07);width:max-content}.dot{width:8px;height:8px;border-radius:50%;background:#58d68d}.pill[data-ok=false] .dot{background:#e5544d}.label{font-weight:700;color:#58d68d}.pill[data-ok=false] .label{color:#ff7a73}.card .row{justify-content:space-between}.task{font-weight:600;font-size:14px}.viewswitch{display:flex;align-self:flex-end;border-radius:16px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.2)}.seg{padding:6px 14px;border-radius:16px;font-weight:600;color:rgba(255,255,255,.6)}.seg.on{background:#3a2470;color:#fff}.arow{display:flex;gap:12px;padding:8px 0}.arow .when{color:rgba(255,255,255,.5);width:48px}.arow.done .what{color:#58d68d}.arow.blocked .what{color:#ff7a73}.page[data-view=Bento]{flex-direction:row;flex-wrap:wrap}.page[data-view=Bento]>.section{width:calc(50% - 7px)}.list{display:flex;flex-direction:column;gap:12px}.bcard,.wcard{border-radius:16px;background:linear-gradient(160deg,rgba(255,255,255,.1),rgba(255,255,255,.04));padding:14px 16px;display:flex;flex-direction:column;gap:8px}.wcard{box-shadow:inset 3px 0 0 #e5544d}.meta{font-size:11.5px;color:#7db4ff}.blockedTag{font-size:11.5px;font-weight:700;color:#ff7a73}.acts{display:flex;gap:8px;flex-wrap:wrap}.nextbox{padding:10px 12px;border-radius:12px;background:rgba(122,86,212,.2);font-weight:600}.empty{color:rgba(255,255,255,.55);padding:16px 0}.prow{display:flex;align-items:center;gap:14px;padding:14px 16px;border-radius:16px;background:rgba(255,255,255,.06)}.prow .mid{flex:1;display:flex;flex-direction:column;gap:2px}.prow .dot{width:12px;height:12px;background:#4d94f2}.prow.done .dot{background:#40bd78}.prow.blocked .dot{background:#e5544d}.prow .state{font-size:11.5px;font-weight:700;color:#7db4ff}.prow.done .state{color:#58d68d}.prow.blocked .state{color:#ff7a73}.apphdr{display:flex;align-items:center;justify-content:space-between;padding:2px 0 6px}.logo{height:46px;width:auto;max-width:200px}.logotext{font:italic 600 30px Georgia,serif}.apphdr .acts{display:flex;gap:10px}.btn{display:inline-flex;align-items:center;height:30px;padding:0 14px;border-radius:15px;font-weight:600;font-size:13px;background:rgba(255,255,255,.07);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14);color:#fff;cursor:default}.chip{cursor:default;font-size:13px;height:28px}.chip .dim{opacity:.55;margin-left:2px}.chip.amber{color:#e3ab40}.chip.on{box-shadow:inset 0 0 0 1px rgba(255,255,255,.22)}.taskrow{display:flex}.pct .sign{display:inline-block;font-size:.5em;margin-left:4px;line-height:1}.card .sub{color:rgba(255,255,255,.55);font-size:13px}.card .summary{font-size:13.5px;line-height:1.45}.eyerow{display:flex;align-items:center;gap:12px}.play{width:28px;height:28px;border-radius:8px;background:rgba(125,180,255,.18);color:#7db4ff;display:flex;align-items:center;justify-content:center}.ell{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.later{box-shadow:inset 0 0 0 1px rgba(150,120,255,.4)}.phase{display:flex;flex-direction:column;gap:8px}.phead{display:flex;align-items:center;gap:14px;padding:6px 8px;font-size:16px}.pname{font-weight:700;font-size:17px}.ppct{color:rgba(255,255,255,.5);font-size:13px;flex:1}.picon{width:22px;color:#a78bfa}.chev{color:rgba(255,255,255,.6)}.pbody{display:flex;flex-direction:column;gap:12px;margin-left:14px;padding-left:16px;border-left:1px solid rgba(167,139,250,.33)}.section .row{gap:10px;justify-content:flex-start}.section .row .grow{flex:1}.chev.sm{width:12px}.section .cap{font-size:12.5px}.prompts{display:flex;align-items:center;gap:12px;height:52px;padding:0 18px;border-radius:16px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.14);background:rgba(255,255,255,.04)}.prompts .cap{color:#a78bfa;font-size:12.5px}.prompts .pn{font-size:20px;font-weight:700;flex:1}.stats{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13.5px;color:rgba(255,255,255,.6)}.stat.ok{color:#58d68d}.stat.doing{color:#7db4ff}.stat.skip{color:#e3ab40}.morepin{display:flex;justify-content:flex-end;gap:10px}.morepin .btn{height:40px;padding:0 20px;font-size:15px}</style><div class=frame></div><div id=root></div><script>(() => {
   // devflow/widget-web/src/adapter.ts
+  var blockOf = (g) => {
+    if (["Spike", "Design", "Risk", "Plan"].includes(g)) return 0;
+    if (g.startsWith("Development") || g === "Design QA" || g === "Legal") return 1;
+    if (g === "Tests" || g === "Quality gate") return 2;
+    if (["CI", "Deploy test", "Deploy prod"].includes(g)) return 3;
+    return 4;
+  };
+  var PHASES = ["Preparation", "Development", "Verification", "cpd", "Other"];
   function squareState(b) {
     if (b.stale) return "stale";
     switch (b.status) {
@@ -29,23 +37,57 @@
     return {
       tab: tab2,
       view: view2,
-      tabCounts: { "In dev": dev.length },
+      project: raw2.project?.name?.toLowerCase(),
+      dashboardUrl: raw2.dashboardUrl,
+      promptsCount: raw2.prompts?.length ?? 0,
+      taskChip: t ? { task: t.task, pct: t.pct } : void 0,
+      stats: t ? {
+        done: t.done,
+        doing: t.doing ?? 0,
+        todo: t.todo ?? 0,
+        rerun: t.rerun ?? 0,
+        skipped: t.skipped ?? 0,
+        locked: t.locked ?? 0
+      } : void 0,
+      phases: PHASES.map((name, i) => {
+        const secs = [...byStage].filter(([g]) => blockOf(g) === i);
+        const all = secs.flatMap(([, q]) => q);
+        return {
+          name,
+          pct: all.length ? Math.round(all.filter((q) => q === "done").length / all.length * 100) : 0,
+          sections: secs.map(([n, squares]) => ({ name: n, squares }))
+        };
+      }).filter((p) => p.sections.length),
+      tabCounts: {
+        "In dev": dev.length,
+        cpd: raw2.branches?.filter((b) => b.kind === "cpd").length ?? 0,
+        Waiting: (t?.blocks?.filter((b) => b.status === "blocked").length ?? 0) + (raw2.branches?.filter((b) => b.kind === "cpd").length ?? 0),
+        Old: raw2.branches?.filter((b) => b.kind === "stale").length ?? 0
+      },
       header: t ? {
         task: t.task,
         pct: t.pct,
         done: t.done,
         total: t.total,
+        branch: t.branch,
+        title: t.title,
+        summary: t.summary,
         eta: t.eta ? t.eta.startsWith("\u2248") ? `Est. ${t.eta.slice(1).trim()}` : t.eta : void 0,
         watchdog: raw2.watchdog ? { ts: raw2.watchdog.ts / 1e3, finished: raw2.watchdog.finished } : null
       } : void 0,
       progress: card ? {
         category: card.stage,
+        step: t?.run ? `${t.run.done}/${t.run.plan?.total ?? t.run.total}` : void 0,
         title: card.label,
         note: card.note,
         pct: card.pct ?? null,
-        upNext: t?.next?.label
+        upNext: t?.run?.plan?.steps?.length ? `plan of ${t.run.plan.total} steps: ${t.run.plan.steps.slice(0, 3).map((x) => x.id).join(", ")} \u2026` : t?.next?.label
       } : void 0,
-      queue: { queued: t?.queued ?? 0, later: t?.locked ?? 0 },
+      queue: {
+        queued: t?.queued ?? 0,
+        later: t?.locked ?? 0,
+        runLabel: t?.run ? `RUN ${t.run.done}/${t.run.plan?.total ?? t.run.total}` : void 0
+      },
       sections: [...byStage].map(([name, squares]) => ({ name, squares })),
       branches: dev.map((b) => ({ name: b.name, meta: `${b.ahead} ahead`, summary: b.subject })),
       pipeline: (raw2.pipeline ?? []).map((p) => ({
@@ -104,7 +146,8 @@
     const pct = Math.max(0, Math.min(100, Math.round(s.pct ?? 0)));
     const card = el(doc, "card");
     const top = el(doc, "row top");
-    const big = el(doc, "pct", `${pct}%`);
+    const big = el(doc, "pct");
+    big.append(String(pct), Object.assign(el(doc, "sign"), { textContent: "%" }));
     const count = el(doc, "count", `${s.done ?? 0} / ${s.total ?? 0}`);
     const chip2 = el(doc, "chip", s.eta ?? "Est. n/a");
     top.append(big, count, chip2);
@@ -115,6 +158,9 @@
     const row = el(doc, "row");
     row.append(el(doc, "task", s.task ?? ""), renderPill(doc, s, nowMs));
     card.append(top, bar, row);
+    const sub = [s.branch, s.title].filter(Boolean).join(" \xB7 ");
+    if (sub) card.append(el(doc, "sub", sub));
+    if (s.summary) card.append(el(doc, "summary", s.summary));
     return card;
   }
 
@@ -124,6 +170,12 @@
     e.className = cls;
     e.textContent = text;
     return e;
+  }
+  function eyebrowRow(doc, head) {
+    const r = doc.createElement("div");
+    r.className = "eyerow";
+    r.append(span(doc, "play", "\u25B7"), span(doc, "eyebrow", head));
+    return r;
   }
   function renderProgressCard(doc, s) {
     const card = doc.createElement("div");
@@ -143,9 +195,9 @@
       span(doc, "pctText", reported ? `${s.pct}%` : "no progress reported")
     );
     card.append(
-      span(doc, "eyebrow", head),
-      span(doc, "title", s.title ?? ""),
-      span(doc, "note", s.note ?? ""),
+      eyebrowRow(doc, head),
+      span(doc, "title ell", s.title ?? ""),
+      span(doc, "note ell", s.note ?? ""),
       bar,
       foot
     );
@@ -193,13 +245,23 @@
     if (text !== void 0) e.textContent = text;
     return e;
   }
-  function renderSection(doc, s) {
+  function renderSection(doc, s, open2 = true, onToggle) {
     const done = s.squares.filter((q) => q === "done").length;
     const total = s.squares.length;
     const box = div2(doc, "section");
     box.dataset.full = String(total > 0 && done === total);
     const head = div2(doc, "row");
-    head.append(div2(doc, "cap", s.name.toUpperCase()), div2(doc, "count", `${done}/${total}`));
+    head.append(
+      div2(doc, "chev sm", open2 ? "\u2304" : "\u203A"),
+      div2(doc, "cap grow", s.name.toUpperCase()),
+      div2(doc, "count", `${done}/${total}`)
+    );
+    if (onToggle) head.addEventListener("click", onToggle);
+    box.dataset.open = String(open2);
+    if (!open2) {
+      box.append(head);
+      return box;
+    }
     const bar = div2(doc, "track");
     const fill = div2(doc, "fill");
     fill.style.width = total ? `${Math.round(done / total * 100)}%` : "0%";
@@ -212,34 +274,120 @@
   function renderTabs(doc, active, counts, onSelect) {
     const row = div2(doc, "tabs");
     for (const t of TABS) {
-      const b = div2(doc, t === active ? "chip on" : "chip", counts[t] ? `${t} ${counts[t]}` : t);
+      const b = div2(doc, t === active ? "chip on" : "chip", "");
+      b.append(t);
+      if (counts[t]) b.append(" ", Object.assign(div2(doc, "dim"), { textContent: String(counts[t]) }));
+      if (t === "Waiting" && counts[t]) b.classList.add("amber");
       b.addEventListener("click", () => onSelect(t));
       row.append(b);
     }
     return row;
   }
 
+  // devflow/widget-web/src/chrome.ts
+  var div3 = (doc, cls, text) => {
+    const e = doc.createElement("div");
+    e.className = cls;
+    if (text !== void 0) e.textContent = text;
+    return e;
+  };
+  var button = (doc, cls, text, onClick) => {
+    const b = div3(doc, cls, text);
+    b.setAttribute("role", "button");
+    b.addEventListener("click", onClick);
+    return b;
+  };
+  function renderAppHeader(doc, project, dashboardUrl, post) {
+    const row = div3(doc, "apphdr");
+    const logo = doc.createElement("img");
+    logo.className = "logo";
+    logo.alt = project;
+    logo.src = "logo.png";
+    logo.addEventListener("error", () => logo.replaceWith(div3(doc, "logotext", project)));
+    const acts = div3(doc, "acts");
+    acts.append(button(doc, "btn", "\u21BB Restart", () => post({ type: "restart" })));
+    if (dashboardUrl)
+      acts.append(
+        button(doc, "btn", "Dashboard \u2197", () => post({ type: "open-url", url: dashboardUrl }))
+      );
+    row.append(logo, acts);
+    return row;
+  }
+  function renderTaskChip(doc, task, pct) {
+    const row = div3(doc, "taskrow");
+    const chip2 = div3(doc, "chip on");
+    chip2.append(task, " ", Object.assign(div3(doc, "dim"), { textContent: `${pct}%` }));
+    row.append(chip2);
+    return row;
+  }
+  function renderPhase(doc, p, open2, openSection, toggle, renderSquares) {
+    const box = div3(doc, "phase");
+    const head = div3(doc, "phead");
+    head.setAttribute("role", "button");
+    head.append(
+      div3(doc, "picon", p.name === "Preparation" ? "\u2197" : p.name === "Development" ? "\u2039\u203A" : p.name === "Verification" ? "\u2713" : "\u2913"),
+      div3(doc, "pname", p.name),
+      div3(doc, "ppct", `\xB7 ${p.pct}%`),
+      div3(doc, "chev", open2 ? "\u2304" : "\u203A")
+    );
+    head.addEventListener("click", () => toggle(`p:${p.name}`));
+    box.append(head);
+    if (open2) {
+      const body = div3(doc, "pbody");
+      for (const s of p.sections) body.append(renderSquares(s.name, s.squares, openSection(s.name)));
+      box.append(body);
+    }
+    return box;
+  }
+  function renderStats(doc, s) {
+    const row = div3(doc, "stats");
+    const parts = [
+      [String(s.done), "done", "ok"],
+      [String(s.doing), "in progress", "doing"],
+      [String(s.todo), "to do", ""],
+      [String(s.rerun), "re-run", ""],
+      [String(s.skipped), "skipped", "skip"],
+      [String(s.locked), "locked", ""]
+    ];
+    for (const [n, label, cls] of parts) row.append(div3(doc, `stat ${cls}`, `${n} ${label}`));
+    return row;
+  }
+  function renderPromptsRow(doc, n, onOpen) {
+    if (n <= 0) return null;
+    const row = button(doc, "prompts", "", onOpen);
+    row.append(div3(doc, "cap", "PROMPTS TO COPY"), div3(doc, "pn", String(n)), div3(doc, "chev", "\u203A"));
+    return row;
+  }
+  function renderMorePin(doc, post) {
+    const row = div3(doc, "morepin");
+    row.append(
+      button(doc, "btn", "More", () => post({ type: "select-tab", tab: "more" })),
+      button(doc, "btn", "Pin", () => post({ type: "pin" }))
+    );
+    return row;
+  }
+
   // devflow/widget-web/src/activity.ts
-  function div3(doc, cls, text) {
+  function div4(doc, cls, text) {
     const e = doc.createElement("div");
     e.className = cls;
     if (text !== void 0) e.textContent = text;
     return e;
   }
   function renderActivity(doc, events) {
-    const box = div3(doc, "list activity");
-    if (!events.length) box.append(div3(doc, "empty", "No activity yet"));
+    const box = div4(doc, "list activity");
+    if (!events.length) box.append(div4(doc, "empty", "No activity yet"));
     for (const e of events) {
-      const row = div3(doc, `arow ${e.kind ?? "info"}`);
-      row.append(div3(doc, "when", e.at), div3(doc, "what", e.text));
+      const row = div4(doc, `arow ${e.kind ?? "info"}`);
+      row.append(div4(doc, "when", e.at), div4(doc, "what", e.text));
       box.append(row);
     }
     return box;
   }
   function renderViewSwitch(doc, mode, onSelect) {
-    const sw = div3(doc, "viewswitch");
+    const sw = div4(doc, "viewswitch");
     for (const m of ["Full", "Bento"]) {
-      const b = div3(doc, m === mode ? "seg on" : "seg", m);
+      const b = div4(doc, m === mode ? "seg on" : "seg", m);
       b.addEventListener("click", () => onSelect(m));
       sw.append(b);
     }
@@ -247,28 +395,28 @@
   }
 
   // devflow/widget-web/src/tabs.ts
-  function div4(doc, cls, text) {
+  function div5(doc, cls, text) {
     const e = doc.createElement("div");
     e.className = cls;
     if (text !== void 0) e.textContent = text;
     return e;
   }
   function chip(doc, text, onClick) {
-    const c = div4(doc, "chip", text);
+    const c = div5(doc, "chip", text);
     c.setAttribute("role", "button");
     c.addEventListener("click", onClick);
     return c;
   }
   function renderBranches(doc, list, post) {
-    const box = div4(doc, "list");
-    if (!list.length) box.append(div4(doc, "empty", "Nothing here"));
+    const box = div5(doc, "list");
+    if (!list.length) box.append(div5(doc, "empty", "Nothing here"));
     for (const b of list) {
-      const c = div4(doc, "bcard");
-      const head = div4(doc, "row");
-      head.append(div4(doc, "title", b.name), div4(doc, "meta", b.meta));
+      const c = div5(doc, "bcard");
+      const head = div5(doc, "row");
+      head.append(div5(doc, "title", b.name), div5(doc, "meta", b.meta));
       c.append(head);
-      if (b.summary) c.append(div4(doc, "note", b.summary));
-      const acts = div4(doc, "acts");
+      if (b.summary) c.append(div5(doc, "note", b.summary));
+      const acts = div5(doc, "acts");
       if (b.url)
         acts.append(
           chip(doc, "Open on GitHub \u2197", () => post({ type: "open-url", url: b.url }))
@@ -278,21 +426,21 @@
           chip(doc, "Copy prompt", () => post({ type: "copy-prompt", text: b.prompt }))
         );
       if (acts.childElementCount) c.append(acts);
-      if (b.next) c.append(div4(doc, "nextbox", `NEXT  ${b.next}`));
+      if (b.next) c.append(div5(doc, "nextbox", `NEXT  ${b.next}`));
       box.append(c);
     }
     return box;
   }
   function renderWaiting(doc, list, post) {
-    const box = div4(doc, "list");
-    if (!list.length) box.append(div4(doc, "empty", "Nothing is waiting on you"));
+    const box = div5(doc, "list");
+    if (!list.length) box.append(div5(doc, "empty", "Nothing is waiting on you"));
     for (const w of list) {
-      const c = div4(doc, "wcard");
-      const head = div4(doc, "row");
-      head.append(div4(doc, "title", w.id), div4(doc, "blockedTag", "Blocked"));
+      const c = div5(doc, "wcard");
+      const head = div5(doc, "row");
+      head.append(div5(doc, "title", w.id), div5(doc, "blockedTag", "Blocked"));
       c.append(head);
-      if (w.reason) c.append(div4(doc, "note", w.reason));
-      c.append(div4(doc, "text", w.text));
+      if (w.reason) c.append(div5(doc, "note", w.reason));
+      c.append(div5(doc, "text", w.text));
       if (w.prompt)
         c.append(
           chip(doc, "Copy prompt", () => post({ type: "copy-prompt", text: w.prompt }))
@@ -302,16 +450,16 @@
     return box;
   }
   function renderPipeline(doc, rows, post) {
-    const box = div4(doc, "list");
+    const box = div5(doc, "list");
     for (const r of rows) {
-      const row = div4(doc, `prow ${r.state}`);
+      const row = div5(doc, `prow ${r.state}`);
       row.setAttribute("role", "button");
-      const mid = div4(doc, "mid");
-      mid.append(div4(doc, "title", r.label), div4(doc, "meta", r.meta));
+      const mid = div5(doc, "mid");
+      mid.append(div5(doc, "title", r.label), div5(doc, "meta", r.meta));
       row.append(
-        div4(doc, "dot"),
+        div5(doc, "dot"),
         mid,
-        div4(
+        div5(
           doc,
           "state",
           r.state === "done" ? "Done" : r.state === "blocked" ? "Blocked" : r.state === "doing" ? "In progress" : "To do"
@@ -328,6 +476,7 @@
   function renderPage(doc, s, nowMs, post) {
     const page = doc.createElement("div");
     page.className = "page";
+    page.append(renderAppHeader(doc, s.project ?? "", s.dashboardUrl, post));
     page.append(
       renderTabs(
         doc,
@@ -354,6 +503,7 @@
       return page;
     }
     const view2 = s.view ?? "Full";
+    if (s.taskChip) page.append(renderTaskChip(doc, s.taskChip.task, s.taskChip.pct));
     page.append(renderViewSwitch(doc, view2, (m) => post({ type: "select-tab", tab: `view:${m}` })));
     page.dataset.view = view2;
     if (s.header) page.append(renderHeader(doc, s.header, nowMs));
@@ -361,7 +511,33 @@
     page.append(renderQueue(doc, s.queue ?? {}, () => post({ type: "queue-add", text: "", id: "" })));
     const later = renderLater(doc, s.queue ?? {});
     if (later) page.append(later);
-    for (const sec of s.sections ?? []) page.append(renderSection(doc, sec));
+    const toggle = (key) => post({ type: "select-tab", tab: `toggle:${key}` });
+    const isOpen = (key, dflt) => s.open?.[key] ?? dflt;
+    for (const ph of s.phases ?? []) {
+      page.append(
+        renderPhase(
+          doc,
+          ph,
+          isOpen(`p:${ph.name}`, ph.pct < 100),
+          (n) => isOpen(`s:${n}`, false),
+          toggle,
+          (name, squares) => {
+            const done = squares.filter((q) => q === "done").length;
+            return renderSection(
+              doc,
+              { name, squares },
+              isOpen(`s:${name}`, done < squares.length),
+              () => toggle(`s:${name}`)
+            );
+          }
+        )
+      );
+    }
+    if (!s.phases) for (const sec of s.sections ?? []) page.append(renderSection(doc, sec));
+    const prompts = renderPromptsRow(doc, s.promptsCount ?? 0, () => post({ type: "select-tab", tab: "prompts" }));
+    if (prompts) page.append(prompts);
+    if (s.stats) page.append(renderStats(doc, s.stats));
+    page.append(renderMorePin(doc, post));
     return page;
   }
   function mountPage(doc, root2, post) {
@@ -381,13 +557,18 @@
   var raw = {};
   var tab = "Tasks";
   var view = "Full";
+  var open = {};
+  var defaults = {};
   var bridge = makeBridge(host, (s) => {
     raw = s;
     draw();
   });
   var update = mountPage(document, root, (a) => {
     if (a.type === "select-tab") {
-      if (a.tab.startsWith("view:")) view = a.tab.slice(5);
+      if (a.tab.startsWith("toggle:")) {
+        const k = a.tab.slice(7);
+        open[k] = !(open[k] ?? defaults[k] ?? false);
+      } else if (a.tab.startsWith("view:")) view = a.tab.slice(5);
       else tab = a.tab;
       draw();
       return;
@@ -395,7 +576,14 @@
     bridge.post(a);
   });
   function draw() {
-    update(adapt(raw, tab, view));
+    const snap = adapt(raw, tab, view);
+    defaults = {};
+    for (const ph of snap.phases ?? []) {
+      defaults[`p:${ph.name}`] = ph.pct < 100;
+      for (const sec of ph.sections)
+        defaults[`s:${sec.name}`] = sec.squares.some((q) => q !== "done");
+    }
+    update({ ...snap, open });
   }
   host.widgetUpdate = (s) => bridge.receive(s);
   draw();
