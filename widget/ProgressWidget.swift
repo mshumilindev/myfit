@@ -351,6 +351,12 @@ func loadSnapshot(fast: Bool = false) -> Snapshot {
         return b
     }
     if !head.isEmpty { lastHead = head; lastSnap = snap }
+    // the web shell shows the same branch rows as this widget (GitHub + local clone merged here), so they are handed over as a file
+    let rows = snap.branches.map { ["name": $0.name, "kind": $0.kind, "ahead": $0.ahead, "subject": $0.subject, "date": $0.date, "blurb": $0.blurb] as [String: Any] }
+    if let data = try? JSONSerialization.data(withJSONObject: rows, options: [.sortedKeys]) {
+        let bp = NSHomeDirectory() + "/.devflow/branches.json"
+        if data != (try? Data(contentsOf: URL(fileURLWithPath: bp))) { try? data.write(to: URL(fileURLWithPath: bp)) }
+    }
     return snap
 }
 

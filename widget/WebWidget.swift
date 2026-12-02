@@ -1,4 +1,4 @@
-// devflow-web-widget-rev: 7
+// devflow-web-widget-rev: 8
 // Thin native shell for the TypeScript widget UI (R.265, H.2/H.4).
 // Native: panel level, Spaces, focus tracking, Claude's screen, URL opening, pasteboard.
 // Everything visible is devflow/widget-web/dist/widget.html. Snapshot feed: ~/.devflow/snapshot.json (written by the transport
@@ -48,11 +48,19 @@ final class Shell: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { lastStamp = nil }
 
     /// Forward the snapshot file to the page whenever it changes (poll of one mtime, no parsing in Swift).
+    var lastBranchStamp = Date.distantPast
     func pump() {
         let path = home + "/.devflow/snapshot.json"
-        guard let attrs = try? FileManager.default.attributesOfItem(atPath: path), let stamp = attrs[.modificationDate] as? Date, stamp != lastStamp,
-              let text = try? String(contentsOfFile: path, encoding: .utf8) else { return }
+        let bpath = home + "/.devflow/branches.json"
+        guard let attrs = try? FileManager.default.attributesOfItem(atPath: path), let stamp = attrs[.modificationDate] as? Date else { return }
+        let bstamp = ((try? FileManager.default.attributesOfItem(atPath: bpath))?[.modificationDate] as? Date) ?? Date.distantPast
+        if stamp == lastStamp && bstamp == lastBranchStamp { return }
+        guard var obj = (try? Data(contentsOf: URL(fileURLWithPath: path))).flatMap({ try? JSONSerialization.jsonObject(with: $0) }) as? [String: Any] else { return }
         lastStamp = stamp
+        lastBranchStamp = bstamp
+        // the old widget's merged branch list (GitHub + local clone) replaces the published one, so both widgets show the same rows
+        if let rows = (try? Data(contentsOf: URL(fileURLWithPath: bpath))).flatMap({ try? JSONSerialization.jsonObject(with: $0) }) as? [[String: Any]] { obj["branches"] = rows }
+        guard let merged = try? JSONSerialization.data(withJSONObject: obj, options: []), let text = String(data: merged, encoding: .utf8) else { return }
         // the JSON text is passed as a JS string literal built by JSONSerialization, never concatenated raw
         guard let lit = try? JSONSerialization.data(withJSONObject: [text], options: []), let arr = String(data: lit, encoding: .utf8) else { return }
         web.evaluateJavaScript("window.widgetUpdate && window.widgetUpdate(\(arr)[0])", completionHandler: nil)
