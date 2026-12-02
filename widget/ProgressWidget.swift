@@ -1082,7 +1082,7 @@ final class WidgetView: NSView {
     func alertRow(_ msg: String, _ aside: String, _ kind: String, _ y: CGFloat, _ w: CGFloat, _ draw: Bool, _ action: (() -> Void)?) -> CGFloat {
         let pad: CGFloat = 20
         let rect = NSRect(x: pad, y: y, width: w - 2 * pad, height: 40)
-        let tint: NSColor = kind == "blocked" ? color("blocked") : color("skipped")
+        let tint: NSColor = kind == "blocked" ? color("blocked") : (kind == "doing" ? color("doing") : color("skipped"))
         var fg: NSColor
         if kind == "blocked" { fg = darkTheme ? NSColor(srgbRed: 1.0, green: 0.616, blue: 0.592, alpha: 1) : NSColor(srgbRed: 0.69, green: 0.165, blue: 0.137, alpha: 1) }
         else { fg = darkTheme ? NSColor(srgbRed: 0.949, green: 0.773, blue: 0.431, alpha: 1) : NSColor(srgbRed: 0.55, green: 0.32, blue: 0.0, alpha: 1) }
