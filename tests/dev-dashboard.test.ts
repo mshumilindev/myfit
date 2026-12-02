@@ -734,3 +734,20 @@ describe('a running cpd phase is progress, not a stall (R.250)', () => {
     expect(run.running).toEqual(['Deploy prod']);
   });
 });
+
+describe('slow GitHub answers are cached so a snapshot is ready in seconds (owner 02.12)', () => {
+  it('cachedJson computes once inside the ttl and again after it', async () => {
+    const { mkdtempSync, mkdirSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    // @ts-expect-error plain .mjs
+    const { cachedJson } = await import('../devflow/bin/wf-snapshot.mjs');
+    const root = mkdtempSync(join(tmpdir(), 'snap-cache-'));
+    mkdirSync(join(root, '.claude', 'state'), { recursive: true });
+    let calls = 0;
+    const compute = () => ({ n: ++calls });
+    expect(cachedJson(root, 'x', 60000, compute)).toEqual({ n: 1 });
+    expect(cachedJson(root, 'x', 60000, compute)).toEqual({ n: 1 });
+    expect(cachedJson(root, 'x', -1, compute)).toEqual({ n: 2 });
+  });
+});

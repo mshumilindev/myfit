@@ -7,7 +7,7 @@
 import { LOCAL_PROOF } from '../core/wf-gates.mjs';
 import { evidenceRule } from '../core/wf-enforce.mjs';
 import { wfp } from '../core/wf-intake.mjs';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -727,8 +727,36 @@ export function branchesOf(root) {
   return out;
 }
 
-/** Branches pushed to GitHub (any chat), merged with the local ones. Best effort via gh. */
+/**
+ * owner 02.12: a snapshot must be ready in seconds (the widget budget is 10 s end to end). GitHub answers (remote branches,
+ * pipeline runs) are the slow part (about 15 s together), so they are cached on disk and refreshed at most every `ttlMs`.
+ */
+export function cachedJson(root, name, ttlMs, compute) {
+  const file = join(root, '.claude', 'state', `snapshot-cache-${name}.json`);
+  try {
+    const c = JSON.parse(readFileSync(file, 'utf8'));
+    if (Date.now() - Number(c.at) < ttlMs) return c.value;
+  } catch {
+    /* no cache yet */
+  }
+  const value = compute();
+  try {
+    writeFileSync(file, JSON.stringify({ at: Date.now(), value }));
+  } catch {
+    /* best effort */
+  }
+  return value;
+}
+
+/** Branches pushed to GitHub (any chat), merged with the local ones. Best effort via gh, refreshed at most every 5 minutes. */
 export function withRemoteBranches(root, local) {
+  const extra = cachedJson(root, 'remote-branches', 300000, () => remoteBranchesOnly(root, local));
+  const out = [...local];
+  for (const b of extra) if (!out.some((x) => x.name === b.name)) out.push(b);
+  return out;
+}
+
+function remoteBranchesOnly(root, local) {
   const out = [...local];
   try {
     const remote = git(root, ['config', '--get', 'remote.origin.url']);
@@ -766,7 +794,7 @@ export function withRemoteBranches(root, local) {
   } catch {
     /* gh unavailable: local branches only */
   }
-  return out;
+  return out.slice(local.length);
 }
 
 /** The newest CI run that belongs to this branch: a push or pull_request run of exactly its HEAD commit (scheduled and manual runs never count). */
@@ -980,7 +1008,7 @@ export function buildSnapshot({
     logoLight: logoOf('logoLight'),
   };
   // watchdog liveness: the daemon's own heartbeat (the daemon publishes it every minute), so a dead one is visible
-  const pipeline = pipelineOf(root);
+  const pipeline = cachedJson(root, 'pipeline', 15000, () => pipelineOf(root));
   let watchdog = null;
   try {
     const hb = JSON.parse(readFileSync(join(root, '.claude', 'state', 'watchdog.json'), 'utf8'));
