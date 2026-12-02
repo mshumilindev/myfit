@@ -455,6 +455,7 @@ func syncWebShell() {
         let path = NSHomeDirectory() + "/.devflow/snapshot.json"
         if !txt.isEmpty && txt != ((try? String(contentsOfFile: path, encoding: .utf8)) ?? "") { try? txt.write(toFile: path, atomically: true, encoding: .utf8) }
     }
+    try? "ver=\(ver) at \(Int(Date().timeIntervalSince1970)) failed=\(failedWebVersion)".write(toFile: dir + "/sync.txt", atomically: true, encoding: .utf8)
     if ver.isEmpty { return }
     let installedPath = dir + "/installed-version"
     let installed = ((try? String(contentsOfFile: installedPath, encoding: .utf8)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
