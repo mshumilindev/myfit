@@ -618,17 +618,66 @@ function featureStage(state, st) {
     .find((n) => n.startsWith('Development · ') && n !== 'Development · Later');
   return last ?? 'Development · General';
 }
-/** A bud that has nothing left to wait for moves into its own category; Later vanishes when the last one is gone. */
+/** The title of a bud: its text before the split recipe (`budText`). */
+const budTitle = (i) =>
+  String(i.text ?? '')
+    .split(' | when unlocked')[0]
+    .trim();
+const PIECE_ID = /\.(spike|design|risk|plan|dev)$/;
+/** A bud nobody has split yet: a plain Later request (not a ready piece such as `L.c1.design`, not already decomposed). */
+const isWholeBud = (state, i) =>
+  !PIECE_ID.test(i.id) &&
+  !state.items.some((q) => q.id.startsWith(`${i.id}.`)) &&
+  // a lane naming a feature ("Development · X") or another category means the owner already placed it: never split again
+  ['Later', 'Development'].includes(laneOf(i) ?? 'Development');
+/**
+ * Owner 02.12 (R.257): when a bud unlocks, the script itself splits it in the owner's order (Spike only if unclear, Design,
+ * Risk, Plan, Build) so new squares appear by themselves; the bud becomes the Build step of its own feature.
+ * Nothing here needs the chat to remember it.
+ */
+function decomposeBud(state, i) {
+  const title = budTitle(i);
+  const piece = (suffix, stage, label, extra = {}) => ({
+    id: `${i.id}.${suffix}`,
+    text: `${label}: ${title}`.slice(0, 200),
+    kind: 'step',
+    status: 'todo',
+    stage,
+    ...extra,
+  });
+  const made = [
+    piece('spike', 'Spike', 'Spike (only if unclear)', { optional: true }),
+    piece('design', 'Design', 'Design'),
+    piece('risk', 'Risk', 'Risk assessment'),
+    piece('plan', 'Plan', 'Plan'),
+  ];
+  const feature = `Development \u00b7 ${title.slice(0, 24).trim() || 'General'}`;
+  i.text = `Build: ${title}`.slice(0, 200);
+  i.stage = feature;
+  return made;
+}
+/** A bud that has nothing left to wait for moves into its own category and is split; Later vanishes when the last one is gone. */
 function releaseLanes(state) {
   const waiting = state.items.filter((i) => i.locked && i.status === 'todo' && laneOf(i));
   if (!waiting.length) return state;
   const free = waiting.filter((i) => everythingElseClosed(state.items, i));
   if (!free.length) return state;
+  const created = [];
   for (const i of free) {
-    i.stage = stageBaseOf(laneOf(i)) === 'Development' ? featureStage(state, laneOf(i)) : laneOf(i);
+    const whole = isWholeBud(state, i);
+    const lane = laneOf(i);
+    if (whole) created.push(...decomposeBud(state, i));
+    else
+      i.stage =
+        stageBaseOf(lane) === 'Development' || lane === 'Later'
+          ? featureStage(state, lane === 'Later' ? '' : lane)
+          : lane;
     delete i.locked;
+    // a released bud follows the category order like any step (an `extra` would skip Design and Risk)
+    if (i.kind === 'extra') i.kind = 'step';
   }
-  for (const i of free) {
+  state.items.push(...created);
+  for (const i of [...free, ...created]) {
     if (
       state.qaPerItem &&
       (devEligible(i) || designEligible(i)) &&
@@ -638,9 +687,15 @@ function releaseLanes(state) {
   }
   return state;
 }
+/** Nothing waits any more: closed leftovers (a skipped probe) must not keep an empty Later on screen. */
+function sweepLater(state) {
+  if (!state.items.some((i) => i.locked && i.status === 'todo'))
+    for (const i of state.items) if (i.locked && i.status !== 'todo') delete i.locked;
+  return state;
+}
 export function reduce(state, event) {
   const out = reduceCore(state, event);
-  return out && Array.isArray(out.items) ? releaseLanes(out) : out;
+  return out && Array.isArray(out.items) ? sweepLater(releaseLanes(out)) : out;
 }
 /** The owner's own word that parks an item in Later. */
 export const BUD_WORD_RE = /\bbud\b/i;
