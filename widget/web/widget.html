@@ -1,0 +1,403 @@
+<!doctype html><meta charset=utf-8><style>html,body{height:100%;margin:0;overflow:hidden}body{background:#0b0418 linear-gradient(180deg,#0b0418,#1a0a3a) fixed;color:#fff;font:13px -apple-system,system-ui,sans-serif}.page{display:flex;flex-direction:column;gap:14px;padding:20px;box-sizing:border-box;height:100%;overflow-y:auto;overflow-x:hidden}.row{display:flex;align-items:center;justify-content:space-between}.tabs{display:flex;gap:8px;flex-wrap:wrap}.chip{display:inline-flex;align-items:center;height:28px;padding:0 12px;border-radius:14px;font-weight:600;color:rgba(255,255,255,.72);background:rgba(255,255,255,.07)}.chip.on{color:#fff;background:rgba(255,255,255,.18)}.card,.pcard,.later,.add{border-radius:18px;background:linear-gradient(160deg,rgba(255,255,255,.1),rgba(255,255,255,.04));padding:16px;display:flex;flex-direction:column;gap:10px}.card .top{display:flex;align-items:baseline;gap:10px}.pct{font-size:48px;font-weight:700;letter-spacing:-.03em;line-height:1}.count{color:rgba(255,255,255,.6)}.card .chip{margin-left:auto;color:#7db4ff;background:rgba(77,148,242,.18)}.bar,.track{height:6px;border-radius:6px;background:rgba(255,255,255,.12);overflow:hidden}.fill{height:100%;background:linear-gradient(90deg,#2fa968,#58d68d)}.pcard{box-shadow:inset 0 0 0 1px rgba(125,180,255,.4);background:rgba(77,148,242,.1)}.pcard .fill{background:#4d94f2}.eyebrow,.cap{font-size:11px;font-weight:700;letter-spacing:.1em;color:rgba(255,255,255,.62)}.pcard .eyebrow{color:#7db4ff}.title{font-weight:700;font-size:14px}.note,.next,.pctText{color:rgba(255,255,255,.6)}.add{flex-direction:row;align-items:center;gap:12px;height:44px;padding:0 14px;box-sizing:border-box}.plus{color:#b9a2ff;font-weight:700}.hint{flex:1;color:rgba(255,255,255,.55)}.target{font-size:11px;color:rgba(255,255,255,.4)}.queue .cap{color:#b9a2ff;margin-bottom:8px}.squares{display:flex;flex-wrap:wrap;gap:4px}.sq{width:12px;height:12px;border-radius:3.5px;background:#5a5f68}.sq.done{background:#40bd78}.sq.doing{background:#4d94f2}.sq.blocked{background:#e5544d}.sq.skipped{background:#e3ab40}.sq.stale{background:rgba(125,163,142,.7)}.sq.locked{background:repeating-linear-gradient(45deg,#5a5f68 0 2px,#3a3d44 2px 4px)}.section{display:flex;flex-direction:column;gap:7px}.section[data-full=true] .count{color:#58d68d}.section .count{color:rgba(255,255,255,.55);font-weight:600}.pill{display:flex;align-items:center;gap:8px;height:28px;padding:0 12px;border-radius:14px;background:rgba(255,255,255,.07);width:max-content}.dot{width:8px;height:8px;border-radius:50%;background:#58d68d}.pill[data-ok=false] .dot{background:#e5544d}.label{font-weight:700;color:#58d68d}.pill[data-ok=false] .label{color:#ff7a73}.card .row{justify-content:space-between}.task{font-weight:600;font-size:14px}.viewswitch{display:flex;align-self:flex-end;border-radius:16px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.2)}.seg{padding:6px 14px;border-radius:16px;font-weight:600;color:rgba(255,255,255,.6)}.seg.on{background:#3a2470;color:#fff}.arow{display:flex;gap:12px;padding:8px 0}.arow .when{color:rgba(255,255,255,.5);width:48px}.arow.done .what{color:#58d68d}.arow.blocked .what{color:#ff7a73}.page[data-view=Bento]{flex-direction:row;flex-wrap:wrap}.page[data-view=Bento]>.section{width:calc(50% - 7px)}.list{display:flex;flex-direction:column;gap:12px}.bcard,.wcard{border-radius:16px;background:linear-gradient(160deg,rgba(255,255,255,.1),rgba(255,255,255,.04));padding:14px 16px;display:flex;flex-direction:column;gap:8px}.wcard{box-shadow:inset 3px 0 0 #e5544d}.meta{font-size:11.5px;color:#7db4ff}.blockedTag{font-size:11.5px;font-weight:700;color:#ff7a73}.acts{display:flex;gap:8px;flex-wrap:wrap}.nextbox{padding:10px 12px;border-radius:12px;background:rgba(122,86,212,.2);font-weight:600}.empty{color:rgba(255,255,255,.55);padding:16px 0}.prow{display:flex;align-items:center;gap:14px;padding:14px 16px;border-radius:16px;background:rgba(255,255,255,.06)}.prow .mid{flex:1;display:flex;flex-direction:column;gap:2px}.prow .dot{width:12px;height:12px;background:#4d94f2}.prow.done .dot{background:#40bd78}.prow.blocked .dot{background:#e5544d}.prow .state{font-size:11.5px;font-weight:700;color:#7db4ff}.prow.done .state{color:#58d68d}.prow.blocked .state{color:#ff7a73}</style><div id=root></div><script>(() => {
+  // devflow/widget-web/src/adapter.ts
+  function squareState(b) {
+    if (b.stale) return "stale";
+    switch (b.status) {
+      case "done":
+        return "done";
+      case "doing":
+        return "doing";
+      case "blocked":
+        return "blocked";
+      case "skipped":
+        return "skipped";
+      case "locked":
+        return "locked";
+      default:
+        return "todo";
+    }
+  }
+  function adapt(raw2, tab2 = "Tasks", view2 = "Full") {
+    const t = raw2.tasks?.find((x) => x.active) ?? raw2.tasks?.[0];
+    const byStage = /* @__PURE__ */ new Map();
+    for (const b of t?.blocks ?? []) {
+      if (b.status === "locked") continue;
+      byStage.set(b.stage, [...byStage.get(b.stage) ?? [], squareState(b)]);
+    }
+    const card = t?.doingCards?.[0];
+    const dev = raw2.branches?.filter((b) => b.kind === "dev") ?? [];
+    return {
+      tab: tab2,
+      view: view2,
+      tabCounts: { "In dev": dev.length },
+      header: t ? {
+        task: t.task,
+        pct: t.pct,
+        done: t.done,
+        total: t.total,
+        eta: t.eta ? t.eta.startsWith("\u2248") ? `Est. ${t.eta.slice(1).trim()}` : t.eta : void 0,
+        watchdog: raw2.watchdog ? { ts: raw2.watchdog.ts / 1e3, finished: raw2.watchdog.finished } : null
+      } : void 0,
+      progress: card ? {
+        category: card.stage,
+        title: card.label,
+        note: card.note,
+        pct: card.pct ?? null,
+        upNext: t?.next?.label
+      } : void 0,
+      queue: { queued: t?.queued ?? 0, later: t?.locked ?? 0 },
+      sections: [...byStage].map(([name, squares]) => ({ name, squares })),
+      branches: dev.map((b) => ({ name: b.name, meta: `${b.ahead} ahead`, summary: b.subject })),
+      pipeline: (raw2.pipeline ?? []).map((p) => ({
+        label: p.stage,
+        meta: p.detail,
+        state: p.state === "ok" ? "done" : p.state === "fail" ? "blocked" : "todo",
+        url: p.url || void 0
+      }))
+    };
+  }
+
+  // devflow/widget-web/src/bridge.ts
+  function makeBridge(host2, onSnapshot) {
+    const sent = [];
+    return {
+      receive(json) {
+        onSnapshot(typeof json === "string" ? JSON.parse(json) : json);
+      },
+      post(a) {
+        sent.push(a);
+        host2.webkit?.messageHandlers?.widget?.postMessage(a);
+      },
+      sent
+    };
+  }
+
+  // devflow/widget-web/src/pill.ts
+  function watchdogLabel(w, nowMs) {
+    if (!w || !w.ts) return { ok: false, text: "watchdog n/a" };
+    if (w.finished) return { ok: true, text: "watchdog done" };
+    const min = Math.max(0, Math.floor((nowMs - w.ts * 1e3) / 6e4));
+    return min > 2 ? { ok: false, text: `watchdog down ${min} min` } : { ok: true, text: `watchdog ok \xB7 ${min} min` };
+  }
+  function renderPill(doc, snap, nowMs) {
+    const { ok, text } = watchdogLabel(snap.watchdog, nowMs);
+    const el2 = doc.createElement("div");
+    el2.className = "pill";
+    el2.dataset.ok = String(ok);
+    const dot = doc.createElement("span");
+    dot.className = "dot";
+    const label = doc.createElement("span");
+    label.className = "label";
+    label.textContent = text;
+    el2.append(dot, label);
+    return el2;
+  }
+
+  // devflow/widget-web/src/header.ts
+  function el(doc, cls, text) {
+    const e = doc.createElement("div");
+    e.className = cls;
+    if (text !== void 0) e.textContent = text;
+    return e;
+  }
+  function renderHeader(doc, s, nowMs) {
+    const pct = Math.max(0, Math.min(100, Math.round(s.pct ?? 0)));
+    const card = el(doc, "card");
+    const top = el(doc, "row top");
+    const big = el(doc, "pct", `${pct}%`);
+    const count = el(doc, "count", `${s.done ?? 0} / ${s.total ?? 0}`);
+    const chip2 = el(doc, "chip", s.eta ?? "Est. n/a");
+    top.append(big, count, chip2);
+    const bar = el(doc, "bar");
+    const fill = el(doc, "fill");
+    fill.style.width = `${pct}%`;
+    bar.append(fill);
+    const row = el(doc, "row");
+    row.append(el(doc, "task", s.task ?? ""), renderPill(doc, s, nowMs));
+    card.append(top, bar, row);
+    return card;
+  }
+
+  // devflow/widget-web/src/progressCard.ts
+  function span(doc, cls, text) {
+    const e = doc.createElement("div");
+    e.className = cls;
+    e.textContent = text;
+    return e;
+  }
+  function renderProgressCard(doc, s) {
+    const card = doc.createElement("div");
+    card.className = "pcard";
+    const head = ["IN PROGRESS", s.step, s.category?.toUpperCase()].filter(Boolean).join(" \xB7 ");
+    const bar = doc.createElement("div");
+    bar.className = "track";
+    const fill = doc.createElement("div");
+    fill.className = "fill";
+    const reported = typeof s.pct === "number";
+    fill.style.width = reported ? `${Math.max(0, Math.min(100, s.pct))}%` : "0%";
+    bar.append(fill);
+    const foot = doc.createElement("div");
+    foot.className = "row";
+    foot.append(
+      span(doc, "next", s.upNext ? `Up next: ${s.upNext}` : ""),
+      span(doc, "pctText", reported ? `${s.pct}%` : "no progress reported")
+    );
+    card.append(
+      span(doc, "eyebrow", head),
+      span(doc, "title", s.title ?? ""),
+      span(doc, "note", s.note ?? ""),
+      bar,
+      foot
+    );
+    return card;
+  }
+
+  // devflow/widget-web/src/queue.ts
+  function div(doc, cls, text) {
+    const e = doc.createElement("div");
+    e.className = cls;
+    if (text !== void 0) e.textContent = text;
+    return e;
+  }
+  function renderQueue(doc, s, onAdd) {
+    const wrap = div(doc, "queue");
+    wrap.append(div(doc, "cap", ["QUEUE", s.runLabel].filter(Boolean).join(" \xB7 ")));
+    const add = div(doc, "add");
+    add.setAttribute("role", "button");
+    add.append(
+      div(doc, "plus", "+"),
+      div(doc, "hint", "Add to the queue\u2026"),
+      div(doc, "target", "Development \xB7 Queue")
+    );
+    add.addEventListener("click", onAdd);
+    wrap.append(add);
+    return wrap;
+  }
+  function renderLater(doc, s) {
+    const n = s.later ?? 0;
+    if (n <= 0) return null;
+    const box = div(doc, "later");
+    const head = div(doc, "row");
+    head.append(div(doc, "cap", "LATER"), div(doc, "num", String(n)));
+    const grid = div(doc, "squares");
+    for (let i = 0; i < n; i++) grid.append(div(doc, "sq locked"));
+    box.append(head, grid);
+    return box;
+  }
+
+  // devflow/widget-web/src/sections.ts
+  var TABS = ["Tasks", "In dev", "cpd", "Waiting", "Activity", "Pipeline", "Old"];
+  function div2(doc, cls, text) {
+    const e = doc.createElement("div");
+    e.className = cls;
+    if (text !== void 0) e.textContent = text;
+    return e;
+  }
+  function renderSection(doc, s) {
+    const done = s.squares.filter((q) => q === "done").length;
+    const total = s.squares.length;
+    const box = div2(doc, "section");
+    box.dataset.full = String(total > 0 && done === total);
+    const head = div2(doc, "row");
+    head.append(div2(doc, "cap", s.name.toUpperCase()), div2(doc, "count", `${done}/${total}`));
+    const bar = div2(doc, "track");
+    const fill = div2(doc, "fill");
+    fill.style.width = total ? `${Math.round(done / total * 100)}%` : "0%";
+    bar.append(fill);
+    const grid = div2(doc, "squares");
+    for (const q of s.squares) grid.append(div2(doc, `sq ${q}`));
+    box.append(head, bar, grid);
+    return box;
+  }
+  function renderTabs(doc, active, counts, onSelect) {
+    const row = div2(doc, "tabs");
+    for (const t of TABS) {
+      const b = div2(doc, t === active ? "chip on" : "chip", counts[t] ? `${t} ${counts[t]}` : t);
+      b.addEventListener("click", () => onSelect(t));
+      row.append(b);
+    }
+    return row;
+  }
+
+  // devflow/widget-web/src/activity.ts
+  function div3(doc, cls, text) {
+    const e = doc.createElement("div");
+    e.className = cls;
+    if (text !== void 0) e.textContent = text;
+    return e;
+  }
+  function renderActivity(doc, events) {
+    const box = div3(doc, "list activity");
+    if (!events.length) box.append(div3(doc, "empty", "No activity yet"));
+    for (const e of events) {
+      const row = div3(doc, `arow ${e.kind ?? "info"}`);
+      row.append(div3(doc, "when", e.at), div3(doc, "what", e.text));
+      box.append(row);
+    }
+    return box;
+  }
+  function renderViewSwitch(doc, mode, onSelect) {
+    const sw = div3(doc, "viewswitch");
+    for (const m of ["Full", "Bento"]) {
+      const b = div3(doc, m === mode ? "seg on" : "seg", m);
+      b.addEventListener("click", () => onSelect(m));
+      sw.append(b);
+    }
+    return sw;
+  }
+
+  // devflow/widget-web/src/tabs.ts
+  function div4(doc, cls, text) {
+    const e = doc.createElement("div");
+    e.className = cls;
+    if (text !== void 0) e.textContent = text;
+    return e;
+  }
+  function chip(doc, text, onClick) {
+    const c = div4(doc, "chip", text);
+    c.setAttribute("role", "button");
+    c.addEventListener("click", onClick);
+    return c;
+  }
+  function renderBranches(doc, list, post) {
+    const box = div4(doc, "list");
+    if (!list.length) box.append(div4(doc, "empty", "Nothing here"));
+    for (const b of list) {
+      const c = div4(doc, "bcard");
+      const head = div4(doc, "row");
+      head.append(div4(doc, "title", b.name), div4(doc, "meta", b.meta));
+      c.append(head);
+      if (b.summary) c.append(div4(doc, "note", b.summary));
+      const acts = div4(doc, "acts");
+      if (b.url)
+        acts.append(
+          chip(doc, "Open on GitHub \u2197", () => post({ type: "open-url", url: b.url }))
+        );
+      if (b.prompt)
+        acts.append(
+          chip(doc, "Copy prompt", () => post({ type: "copy-prompt", text: b.prompt }))
+        );
+      if (acts.childElementCount) c.append(acts);
+      if (b.next) c.append(div4(doc, "nextbox", `NEXT  ${b.next}`));
+      box.append(c);
+    }
+    return box;
+  }
+  function renderWaiting(doc, list, post) {
+    const box = div4(doc, "list");
+    if (!list.length) box.append(div4(doc, "empty", "Nothing is waiting on you"));
+    for (const w of list) {
+      const c = div4(doc, "wcard");
+      const head = div4(doc, "row");
+      head.append(div4(doc, "title", w.id), div4(doc, "blockedTag", "Blocked"));
+      c.append(head);
+      if (w.reason) c.append(div4(doc, "note", w.reason));
+      c.append(div4(doc, "text", w.text));
+      if (w.prompt)
+        c.append(
+          chip(doc, "Copy prompt", () => post({ type: "copy-prompt", text: w.prompt }))
+        );
+      box.append(c);
+    }
+    return box;
+  }
+  function renderPipeline(doc, rows, post) {
+    const box = div4(doc, "list");
+    for (const r of rows) {
+      const row = div4(doc, `prow ${r.state}`);
+      row.setAttribute("role", "button");
+      const mid = div4(doc, "mid");
+      mid.append(div4(doc, "title", r.label), div4(doc, "meta", r.meta));
+      row.append(
+        div4(doc, "dot"),
+        mid,
+        div4(
+          doc,
+          "state",
+          r.state === "done" ? "Done" : r.state === "blocked" ? "Blocked" : r.state === "doing" ? "In progress" : "To do"
+        )
+      );
+      if (r.url)
+        row.addEventListener("click", () => post({ type: "open-url", url: r.url }));
+      box.append(row);
+    }
+    return box;
+  }
+
+  // devflow/widget-web/src/page.ts
+  function renderPage(doc, s, nowMs, post) {
+    const page = doc.createElement("div");
+    page.className = "page";
+    page.append(
+      renderTabs(
+        doc,
+        s.tab ?? "Tasks",
+        s.tabCounts ?? {},
+        (tab3) => post({ type: "select-tab", tab: tab3 })
+      )
+    );
+    const tab2 = s.tab ?? "Tasks";
+    if (tab2 === "In dev" || tab2 === "cpd" || tab2 === "Old") {
+      page.append(renderBranches(doc, s.branches ?? [], post));
+      return page;
+    }
+    if (tab2 === "Waiting") {
+      page.append(renderWaiting(doc, s.waiting ?? [], post));
+      return page;
+    }
+    if (tab2 === "Activity") {
+      page.append(renderActivity(doc, s.activity ?? []));
+      return page;
+    }
+    if (tab2 === "Pipeline") {
+      page.append(renderPipeline(doc, s.pipeline ?? [], post));
+      return page;
+    }
+    const view2 = s.view ?? "Full";
+    page.append(renderViewSwitch(doc, view2, (m) => post({ type: "select-tab", tab: `view:${m}` })));
+    page.dataset.view = view2;
+    if (s.header) page.append(renderHeader(doc, s.header, nowMs));
+    if (s.progress) page.append(renderProgressCard(doc, s.progress));
+    page.append(renderQueue(doc, s.queue ?? {}, () => post({ type: "queue-add", text: "", id: "" })));
+    const later = renderLater(doc, s.queue ?? {});
+    if (later) page.append(later);
+    for (const sec of s.sections ?? []) page.append(renderSection(doc, sec));
+    return page;
+  }
+  function mountPage(doc, root2, post) {
+    let lastKey = "";
+    return (s, nowMs = Date.now()) => {
+      const key = JSON.stringify(s) + Math.floor(nowMs / 6e4);
+      if (key === lastKey) return false;
+      lastKey = key;
+      root2.replaceChildren(renderPage(doc, s, nowMs, post));
+      return true;
+    };
+  }
+
+  // devflow/widget-web/src/main.ts
+  var root = document.getElementById("root");
+  var host = window;
+  var raw = {};
+  var tab = "Tasks";
+  var view = "Full";
+  var bridge = makeBridge(host, (s) => {
+    raw = s;
+    draw();
+  });
+  var update = mountPage(document, root, (a) => {
+    if (a.type === "select-tab") {
+      if (a.tab.startsWith("view:")) view = a.tab.slice(5);
+      else tab = a.tab;
+      draw();
+      return;
+    }
+    bridge.post(a);
+  });
+  function draw() {
+    update(adapt(raw, tab, view));
+  }
+  host.widgetUpdate = (s) => bridge.receive(s);
+  draw();
+})();
+</script>
