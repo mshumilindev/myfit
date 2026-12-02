@@ -69,7 +69,7 @@ final class Shell: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         let cmd = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         if cmd == "sweep" {
             // QA: every tab in both modes, one picture each (shots/web-sweep/<full|bento>-t<N>.png), same names as the old widget's sweep
-            let tabs = ["Tasks", "In dev", "cpd", "Waiting", "Activity", "Pipeline", "Old"]
+            let tabs = ["Tasks", "In dev", "cpd", "Pipeline", "Old", "Waiting", "Activity"] // internal tab numbers of the old widget (3 Pipeline, 4 Old, 5 Waiting, 6 Activity)
             let sdir = dir + "/web-sweep"
             try? FileManager.default.createDirectory(atPath: sdir, withIntermediateDirectories: true)
             var jobs: [(String, String, String)] = []
