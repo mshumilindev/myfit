@@ -5,7 +5,7 @@
  * run id as evidence, failure -> blocked with the run id. Run by the watchdog daemon every cycle; `plan` is pure and tested.
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CPD_TTL_MS, cpdAt } from '../core/wf-cpd.mjs';
@@ -137,12 +137,16 @@ function gh(args, root) {
 function main() {
   const root = process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
   const state = JSON.parse(readFileSync(join(root, '.claude', 'state', 'wf.json'), 'utf8'));
-  const head = execFileSync('git', ['-C', root, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+  const localHead = execFileSync('git', ['-C', root, 'rev-parse', 'HEAD'], {
+    encoding: 'utf8',
+  }).trim();
   const remote = execFileSync('git', ['-C', root, 'config', '--get', 'remote.origin.url'], {
     encoding: 'utf8',
   });
   const repo = /github\.com[:/]([^/]+\/[^/.]+)/.exec(remote)?.[1];
   if (!repo) return;
+  // the PUSHED commit decides (local unpushed commits have no runs): main on GitHub, else the local HEAD
+  const head = gh([`repos/${repo}/git/ref/heads/main`], root)?.object?.sha ?? localHead;
   const runsByStep = {};
   const cache = new Map();
   for (const step of PIPELINE_STEPS) {
@@ -207,8 +211,16 @@ function main() {
       else if (a.op === 'reopen') run(['reopen', a.id, '--reason', a.text]);
       else if (a.op === 'done') run(['done', a.id, '--evidence', a.text]);
       else run(['block', a.id, '--needs', 'cpd', '--reason', a.text]);
-    } catch {
-      /* a refused transition is retried next cycle */
+    } catch (e) {
+      // a refused transition is retried next cycle; the reason is kept for the owner and for the next audit
+      try {
+        appendFileSync(
+          join(root, '.claude', 'state', 'pipeline-sync.log'),
+          `${new Date().toISOString()} ${a.op} ${a.id}: ${String(e?.stderr || e?.message || e).slice(0, 300)}\n`,
+        );
+      } catch {
+        /* best effort */
+      }
     }
   }
 }
