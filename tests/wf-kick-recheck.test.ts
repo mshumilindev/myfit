@@ -24,6 +24,25 @@ describe('kickRecheck reconciles "outdated and nobody proving it"', () => {
     const dir = mkdtempSync(join(tmpdir(), 'kick-'));
     expect(kickRecheck(dir, root, stale('doing'))).toBe('waits-development');
   });
+  it('waits for the live QA of the finished item instead of running tests that would be refused', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'kick-'));
+    const st = {
+      ...stale('done'),
+      qaPerItem: true,
+      items: [
+        ...stale('done').items,
+        {
+          id: 'qa.R.1',
+          text: 'q',
+          kind: 'step',
+          status: 'todo',
+          stage: 'Development QA',
+          qaOf: 'R.1',
+        },
+      ],
+    };
+    expect(kickRecheck(dir, root, st)).toBe('waits-qa');
+  });
   it('reports running when a live recheck holds the lock (no second start)', () => {
     const dir = mkdtempSync(join(tmpdir(), 'kick-'));
     writeFileSync(join(dir, 'recheck.lock'), String(process.pid));

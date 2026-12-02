@@ -23,6 +23,7 @@ import {
   STAGE_CANON,
   guessStage,
   openDevelopment,
+  qaHoldingLine,
   stageBaseOf,
   stageNameOf,
   staleItems,
@@ -232,6 +233,15 @@ async function recheckRun(argv) {
   if (open.length) {
     process.stdout.write(
       `wf recheck: development is still open (${open.map((i) => i.id).join(', ')}); tests and gates stay outdated until it is finished\n`,
+    );
+    return;
+  }
+  // owner 29.11 brake: downstream proofs are accepted only after the live QA of the finished item gave PASS. Running the
+  // (slow) real tests now would pass and then be refused, then repeat every cycle: wait for the QA instead (R.256).
+  const holding = state.qaPerItem ? qaHoldingLine(state) : [];
+  if (holding.length) {
+    process.stdout.write(
+      `wf recheck: waits for live QA (${holding.map((q) => q.id).join(', ')}); outdated steps are proven right after it passes\n`,
     );
     return;
   }

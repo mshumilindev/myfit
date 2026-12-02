@@ -22,6 +22,7 @@ import {
   approvalPending,
   isLockedNow,
   openDevelopment,
+  qaHoldingLine,
   staleItems,
   unattendedItems,
 } from '../core/wf-core.mjs';
@@ -206,6 +207,7 @@ export function kickRecheck(dir, root, state) {
   if (!state || !state.task) return 'none';
   if (!staleItems(state).some((i) => LOCAL_PROOF.has(i.id))) return 'none';
   if (openDevelopment(state).length) return 'waits-development';
+  if (state.qaPerItem && qaHoldingLine(state).length) return 'waits-qa';
   try {
     const pid = Number(readFileSync(join(dir, 'recheck.lock'), 'utf8'));
     if (pid) {
