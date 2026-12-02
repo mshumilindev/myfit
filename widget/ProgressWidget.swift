@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 255
+// devflow-widget-rev: 256
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 255
+let widgetRev = 256
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -441,8 +441,16 @@ func syncWebShell() {
     let fm = FileManager.default
     try? fm.createDirectory(atPath: dir, withIntermediateDirectories: true)
     // snapshot feed for the web shell: the branch's snapshot file of this project, rewritten only when its text changes
-    let names = git(["ls-tree", "--name-only", "refs/remotes/origin/wf-state", "wf/"]).split(separator: "\n").map(String.init)
-    if let n = names.first(where: { $0.contains("myfit") }) ?? names.first {
+    // the branch also holds small ghost files of test runs: the live source is the largest one
+    var best = ""
+    var bestSize = -1
+    for line in git(["ls-tree", "-l", "refs/remotes/origin/wf-state", "wf/"]).split(separator: "\n") {
+        let halves = line.split(separator: "\t", maxSplits: 1).map(String.init)
+        guard halves.count == 2, let size = Int(halves[0].split(separator: " ").last ?? "") else { continue }
+        if size > bestSize { bestSize = size; best = halves[1] }
+    }
+    if !best.isEmpty {
+        let n = best
         let txt = git(["show", "refs/remotes/origin/wf-state:" + n])
         let path = NSHomeDirectory() + "/.devflow/snapshot.json"
         if !txt.isEmpty && txt != ((try? String(contentsOfFile: path, encoding: .utf8)) ?? "") { try? txt.write(toFile: path, atomically: true, encoding: .utf8) }
