@@ -46,7 +46,11 @@ export function openWork(state) {
       (i.status === 'todo' && !i.optional && !isLockedNow(state.items, i)) || i.status === 'doing',
   );
   // owner 02.12 (R.256): an outdated step that a local recheck can prove is work too; "no open work" while tests.1 waits was the lie behind the stuck NEXT card
-  const stale = reproveItems(state).filter((i) => LOCAL_PROOF.has(i.id) && i.status !== 'doing');
+  // ...unless the recheck is held back by a live QA that only the owner can unblock: then it is not work anybody can do
+  const held = state.qaPerItem && qaHoldingLine(state).length > 0 && open.length === 0;
+  const stale = held
+    ? []
+    : reproveItems(state).filter((i) => LOCAL_PROOF.has(i.id) && i.status !== 'doing');
   return open.length + stale.length;
 }
 

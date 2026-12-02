@@ -15,7 +15,16 @@
  */
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import {
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  renameSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import process from 'node:process';
@@ -134,43 +143,65 @@ function saveCache(cache) {
 const MARKER = join(STATE_DIR, 'recheck-running.json');
 
 /** Tells the widget which squares are being proven right now (it animates them); removed when the run ends. */
-function setMarker(ids) {
+function setMarker(ids, task = '') {
   try {
     mkdirSync(STATE_DIR, { recursive: true });
-    writeFileSync(MARKER, JSON.stringify({ pid: process.pid, at: Date.now(), ids }));
+    writeFileSync(MARKER, JSON.stringify({ pid: process.pid, at: Date.now(), ids, task }));
   } catch {
     /* best-effort */
   }
 }
 const LOCK = join(STATE_DIR, 'recheck.lock');
 
-/** One recheck at a time: two runs would race on the cache, the proofs and the widget marker. */
-function takeLock() {
+/** A pid that is alive (EPERM = alive, owned by someone else). */
+function pidAlive(pid) {
   try {
-    mkdirSync(STATE_DIR, { recursive: true });
-    const pid = Number(readFileSync(LOCK, 'utf8'));
-    if (pid && pid !== process.pid) {
-      try {
-        process.kill(pid, 0);
-        return false;
-      } catch {
-        /* its process is gone: take it */
-      }
-    }
-  } catch {
-    /* no lock file yet */
-  }
-  try {
-    writeFileSync(LOCK, String(process.pid));
-    // two starters can both pass the check above: the last writer wins, so read it back and only the winner proceeds (R.259)
-    return Number(readFileSync(LOCK, 'utf8')) === process.pid;
-  } catch {
+    process.kill(pid, 0);
     return true;
+  } catch (e) {
+    return e?.code === 'EPERM';
   }
+}
+/**
+ * One recheck at a time: two runs would race on the cache, the proofs and the widget marker.
+ * Atomic (R.259): the lock is created with O_EXCL; a dead owner's lock is renamed away first (only one renamer wins), then created.
+ */
+function takeLock() {
+  mkdirSync(STATE_DIR, { recursive: true });
+  const create = () => {
+    try {
+      const fd = openSync(LOCK, 'wx');
+      writeFileSync(fd, String(process.pid));
+      closeSync(fd);
+      return true;
+    } catch (e) {
+      if (e?.code === 'EEXIST') return false;
+      return true; // cannot lock at all (read-only state dir): do not block the proof
+    }
+  };
+  if (create()) return true;
+  let pid = 0;
+  try {
+    pid = Number(readFileSync(LOCK, 'utf8'));
+  } catch {
+    /* vanished: retry below */
+  }
+  if (pid && pid !== process.pid && pidAlive(pid)) return false;
+  try {
+    renameSync(LOCK, `${LOCK}.stale.${process.pid}`);
+  } catch {
+    /* someone else took it over first */
+  }
+  try {
+    unlinkSync(`${LOCK}.stale.${process.pid}`);
+  } catch {
+    /* best-effort */
+  }
+  return create();
 }
 function releaseLock() {
   try {
-    writeFileSync(LOCK, '0');
+    unlinkSync(LOCK);
   } catch {
     /* best-effort */
   }
@@ -255,6 +286,7 @@ async function recheckRun(argv) {
   const refused = [];
   setMarker(
     GROUPS.flatMap((g) => g.ids).filter((id) => stale.has(id) && (!only || only.includes(id))),
+    state.task?.id ?? '',
   );
   const stamp = new Date().toISOString().slice(0, 16);
   const cache = loadCache();

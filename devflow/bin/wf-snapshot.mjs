@@ -929,6 +929,8 @@ export function markRechecking(
   let n = 0;
   for (const t of tasks) {
     const mine = [];
+    // the marker names its task: the same step id (tests.1) in another task is not being proved (verifier finding)
+    if (rc.task && t.task && rc.task !== t.task) continue;
     for (const b of t.blocks ?? [])
       if (ids.has(b.id)) {
         b.rechecking = true;
@@ -936,7 +938,7 @@ export function markRechecking(
         n += 1;
       }
     // owner 02.12 (R.256): a recheck that is running IS work in progress; the card must not say "next step" for what is being proved right now
-    if (mine.length && t.next && t.next.kind !== 'doing')
+    if (mine.length && t.next && t.next.kind === 'work')
       t.next = {
         kind: 'doing',
         stage: clip(t.next.stage ?? '', 40),
@@ -946,6 +948,43 @@ export function markRechecking(
           120,
         ),
         note: 'proving outdated steps again by their real commands',
+        prompt: '',
+      };
+  }
+  return n;
+}
+
+/**
+ * R.260: while an independent verifier runs for steps, the card says so (In progress, verifier running) instead of
+ * "next step". The marker (`wf verifying`) expires after 30 minutes, so a verifier that never reported cannot stick.
+ */
+export function markVerifying(tasks, raw, now) {
+  let m;
+  try {
+    m = raw ? JSON.parse(raw) : null;
+  } catch {
+    m = null;
+  }
+  if (!m || !Array.isArray(m.ids) || !m.ids.length || now - Number(m.at ?? 0) > 30 * 60000)
+    return 0;
+  let n = 0;
+  for (const t of tasks) {
+    const mine = (t.blocks ?? []).filter((b) => m.ids.includes(b.id) && b.status !== 'done');
+    if (!mine.length) continue;
+    n += mine.length;
+    if (t.next && t.next.kind === 'work')
+      t.next = {
+        kind: 'doing',
+        stage: clip(t.next.stage ?? '', 40),
+        id: clip(mine[0].id, 20),
+        label: clipDots(
+          `Verifier running: ${mine
+            .map((b) => b.id)
+            .slice(0, 4)
+            .join(', ')}`,
+          120,
+        ),
+        note: 'an independent verifier is checking the work; the step closes on its verdict',
         prompt: '',
       };
   }
@@ -1029,6 +1068,7 @@ export function buildSnapshot({
     return f && existsSync(join(root, f)) ? `logo/${basename(f)}` : '';
   };
   markRechecking(tasks, readFirst(root, 'recheck-running.json'), now);
+  markVerifying(tasks, readFirst(root, 'verifier-running.json'), now);
   const project = {
     name: String(cfg.brand ?? basename(root)),
     logo: logoOf('logo'),

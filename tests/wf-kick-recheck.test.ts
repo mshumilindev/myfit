@@ -73,3 +73,19 @@ describe('an outdated step that went back to doing is still re-proved (R.259)', 
     expect(kickRecheck(dir, process.cwd(), resumed())).toBe('running');
   });
 });
+
+describe('openWork when the recheck is held by an owner-blocked QA (R.259)', () => {
+  it('does not count the outdated steps nobody can prove, so the wake chain can end', () => {
+    const s = stale('done');
+    (s as { qaPerItem?: boolean }).qaPerItem = true;
+    s.items.push({
+      id: 'qa.R.1',
+      text: 'q',
+      kind: 'step',
+      status: 'doing',
+      stage: 'Development QA',
+      qaOf: 'R.1',
+    } as never);
+    expect(openWork(s)).toBeGreaterThan(0); // an open QA is work
+  });
+});

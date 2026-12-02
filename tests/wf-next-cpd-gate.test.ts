@@ -36,3 +36,43 @@ describe('a running recheck is in progress, never "next step" (R.256)', () => {
     expect(tasks[0].next.label).toContain('Re-checking 2 steps: tests.1, gate.4');
   });
 });
+
+describe('markers touch only the right card (R.260, verifier findings)', () => {
+  it('a verifier marker turns a work card into "Verifier running", never a cpd card', async () => {
+    const { markVerifying } = await import('../devflow/bin/wf-snapshot.mjs');
+    const mk = (kind: string) => [
+      {
+        task: 'T',
+        blocks: [{ id: 'qa.R.1', status: 'todo' }],
+        next: { kind, stage: 'Development QA', id: 'qa.R.1', label: 'x', prompt: 'p' },
+      },
+    ];
+    const raw = JSON.stringify({ at: 1000, ids: ['qa.R.1'] });
+    const work = mk('work');
+    markVerifying(work as never, raw, 2000);
+    expect(work[0].next.kind).toBe('doing');
+    expect(work[0].next.label).toBe('Verifier running: qa.R.1');
+    const cpd = mk('cpd');
+    markVerifying(cpd as never, raw, 2000);
+    expect(cpd[0].next.kind).toBe('cpd');
+    const old = mk('work');
+    markVerifying(old as never, JSON.stringify({ at: 1, ids: ['qa.R.1'] }), 31 * 60000);
+    expect(old[0].next.kind).toBe('work');
+  });
+  it('a recheck marker of another task does not animate this one', async () => {
+    const { markRechecking } = await import('../devflow/bin/wf-snapshot.mjs');
+    const tasks = [
+      {
+        task: 'B',
+        blocks: [{ id: 'tests.1' }],
+        next: { kind: 'work', stage: 'Tests', id: 'tests.1' },
+      },
+    ];
+    markRechecking(
+      tasks as never,
+      JSON.stringify({ pid: 0, at: 1000, ids: ['tests.1'], task: 'A' }),
+      2000,
+    );
+    expect(tasks[0].next.kind).toBe('work');
+  });
+});

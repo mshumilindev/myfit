@@ -532,7 +532,20 @@ function apply(dir, event, args) {
   writeFileSync(tmp, `${JSON.stringify(next, null, 2)}\n`);
   renameSync(tmp, stateFile);
   appendFileSync(join(dir, 'wf-events.jsonl'), `${JSON.stringify(toJournalEntry(event))}\n`);
+  if (event.type === 'done') clearVerifying(dir, event.item);
   return { code: 0, out: renderStatus(next) };
+}
+
+/** A finished step is no longer being verified: drop it from the verifier marker (R.260). */
+function clearVerifying(dir, id) {
+  try {
+    const file = join(dir, 'verifier-running.json');
+    const m = JSON.parse(readFileSync(file, 'utf8'));
+    if (Array.isArray(m.ids) && m.ids.includes(id))
+      writeFileSync(file, JSON.stringify({ ...m, ids: m.ids.filter((x) => x !== id) }));
+  } catch {
+    /* no marker */
+  }
 }
 
 /** Text of the single Later item a `bud` request becomes: the title plus how to split it once Later unlocks (owner 01.12, R.229). */
@@ -645,6 +658,18 @@ function runCore(argv, { dir = defaultDir(), now = Date.now() } = {}) {
       return { code: 2, out: `wf runq: ${e.message}` };
     }
     return { code: 0, out: `wf runq: started ${pick.id} (${pick.stage ?? ''}) ${pick.text}` };
+  }
+  if (cmd === 'verifying') {
+    // owner 02.12 (R.260): an independent verifier is running for these steps; the card shows In progress, not "next step".
+    // `wf verifying <id>... [--agent <name>]` before launching it; `wf verifying --clear` (or wf done <id>) removes it.
+    const ids = restArgs.filter((a) => !a.startsWith('--'));
+    const file = join(dir, 'verifier-running.json');
+    if (restArgs.includes('--clear') || !ids.length) {
+      writeFileSync(file, JSON.stringify({ at: 0, ids: [] }));
+      return { code: 0, out: 'wf verifying: cleared' };
+    }
+    writeFileSync(file, JSON.stringify({ at: now, ids }));
+    return { code: 0, out: `wf verifying: ${ids.join(', ')}` };
   }
   if (cmd === 'recheck') {
     const here = dirname(fileURLToPath(import.meta.url));
