@@ -632,7 +632,7 @@ const isWholeBud = (state, i) =>
   ['Later', 'Development'].includes(laneOf(i) ?? 'Development');
 /**
  * Owner 02.12 (R.257): when a bud unlocks, the script itself splits it in the owner's order (Spike only if unclear, Design,
- * Risk, Plan, Build) so new squares appear by themselves; the bud becomes the Build step of its own feature.
+ * Risk, Plan; Build and QA are seeded when the design is approved) so new squares appear by themselves.
  * Nothing here needs the chat to remember it.
  */
 function decomposeBud(state, i) {
@@ -645,16 +645,15 @@ function decomposeBud(state, i) {
     stage,
     ...extra,
   });
-  const made = [
+  // the bud itself is the Design step: approving a design seeds the feature's Build and its QA by script (seedApprovedChain),
+  // and a Build created earlier would hold every Design back ("a new design never starts while Development is open")
+  i.text = `Design: ${title}`.slice(0, 200);
+  i.stage = 'Design';
+  return [
     piece('spike', 'Spike', 'Spike (only if unclear)', { optional: true }),
-    piece('design', 'Design', 'Design'),
     piece('risk', 'Risk', 'Risk assessment'),
     piece('plan', 'Plan', 'Plan'),
   ];
-  const feature = `Development \u00b7 ${title.slice(0, 24).trim() || 'General'}`;
-  i.text = `Build: ${title}`.slice(0, 200);
-  i.stage = feature;
-  return made;
 }
 /** A bud that has nothing left to wait for moves into its own category and is split; Later vanishes when the last one is gone. */
 function releaseLanes(state) {

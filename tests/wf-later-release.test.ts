@@ -50,24 +50,20 @@ describe('Later releases and splits itself when everything else is closed (R.257
     const s = base();
     expect(isLockedNow(s.items as never, s.items[1] as never)).toBe(true);
   });
-  it('a whole bud becomes Build + Spike(optional)/Design/Risk/Plan with QA squares; Later empties', () => {
+  it('a whole bud becomes its Design step + Spike(optional)/Risk/Plan with Design QA; Later empties', () => {
     const out = skipWork(base());
     const ids = out.items.map((i) => i.id);
     expect(ids).toEqual(
-      expect.arrayContaining([
-        'L.1',
-        'L.1.spike',
-        'L.1.design',
-        'L.1.risk',
-        'L.1.plan',
-        'dq.L.1.design',
-        'qa.L.1',
-      ]),
+      expect.arrayContaining(['L.1', 'L.1.spike', 'L.1.risk', 'L.1.plan', 'dq.L.1']),
     );
     const bud = get(out, 'L.1');
     expect(bud?.locked).toBeUndefined();
-    expect(bud?.text?.startsWith('Build: Pull the lab into wf')).toBe(true);
-    expect(bud?.stage).toMatch(/^Development · /);
+    expect(bud?.text?.startsWith('Design: Pull the lab into wf')).toBe(true);
+    expect(bud?.stage).toBe('Design');
+    // no Build before its design is approved: it would hold every Design back
+    expect(
+      out.items.some((i) => /^Development/.test(i.stage ?? '') && i.id.startsWith('L.1')),
+    ).toBe(false);
     expect(bud?.kind).toBe('step');
     expect(get(out, 'L.1.spike')?.optional).toBe(true);
     expect(get(out, 'L.c1.design')?.stage).toBe('Design');

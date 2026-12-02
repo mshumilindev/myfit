@@ -97,8 +97,13 @@ describe('bud lanes', () => {
   });
 
   it('wf unlock moves a legacy "Development · Later" item into Development', () => {
+    // other work is open, so the bud waits until the owner's explicit unlock (an automatic release would split it, R.257)
     let s: unknown = reduce(
       base() as never,
+      ev({ type: 'add', ts: 2.5, item: 'W', kind: 'step', text: 'work' }),
+    );
+    s = reduce(
+      s as never,
       ev({
         type: 'add',
         ts: 3,
