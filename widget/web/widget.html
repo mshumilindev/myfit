@@ -173,7 +173,7 @@
         wdOpen: (t.blocks ?? []).some(
           (b) => b.status === "doing" || b.status === "todo" && b.stage !== "Later"
         ),
-        badge: badgeOf(t)
+        badge: badgeOf(t) ?? { text: "", key: "skipped" }
       } : void 0,
       progressItem: card2?.id,
       attention: attention(raw2),
