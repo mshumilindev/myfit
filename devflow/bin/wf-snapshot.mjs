@@ -284,8 +284,11 @@ const NEEDS_CPD = new Set(['CI', 'Deploy test', 'Deploy prod']);
  * A done step that went outdated and whose note says only a pushed CI/deploy run can prove it again ("Needs cpd"): wf never starts it,
  * so the card must not offer it as work with a Copy prompt button (owner 01.12, R.239): it requires the owner's cpd word.
  */
-export const needsCpdProof = (i) =>
-  i?.status === 'done' && /\bneeds cpd\b/i.test(String(i.reason ?? ''));
+export const needsCpdProof = (i, stale = null) =>
+  i?.status === 'done' &&
+  (/\bneeds cpd\b/i.test(String(i.reason ?? '')) ||
+    // R.256: a CI-only gate (pushed-commit proof) outdated by new local commits can be re-proved only by cpd, never "next"
+    (stale instanceof Set && stale.has(i.id) && !LOCAL_PROOF.has(i.id) && /^gate\./.test(i.id)));
 
 /**
  * The one next step of a task, in stage order, plus the prompt that makes Claude do it.
@@ -312,7 +315,11 @@ function allAtOnce(task, st, items, stale) {
   const base = stageBaseOf(st);
   if (NEEDS_CPD.has(base)) return {};
   const open = items.filter(
-    (i) => stageBaseOf(stageOf(i)) === base && gateOpen(i, stale) && !i.optional,
+    (i) =>
+      stageBaseOf(stageOf(i)) === base &&
+      gateOpen(i, stale) &&
+      !i.optional &&
+      !needsCpdProof(i, stale),
   );
   if (open.length < 2) return {};
   return {
@@ -343,7 +350,7 @@ export function nextStepOf(task, allItems, stale, pick = null) {
     };
   }
   // the card shows exactly what wf itself would start (technical debt first, new designs last): the same pick as `wf status`
-  if (pick && !NEEDS_CPD.has(stageBaseOf(stageOf(pick))) && !needsCpdProof(pick)) {
+  if (pick && !NEEDS_CPD.has(stageBaseOf(stageOf(pick))) && !needsCpdProof(pick, stale)) {
     const st = stageOf(pick);
     const { promptAll, labelAll } = allAtOnce(task, st, items, stale);
     return {
@@ -365,12 +372,12 @@ export function nextStepOf(task, allItems, stale, pick = null) {
     // steps only a cpd run can re-prove go last: an ordinary open step of the stage is offered first (R.239)
     const cand = [
       ...its.filter((i) => i.status === 'doing'),
-      ...its.filter((i) => i.status !== 'doing' && open(i) && !needsCpdProof(i)),
-      ...its.filter((i) => i.status !== 'doing' && open(i) && needsCpdProof(i)),
+      ...its.filter((i) => i.status !== 'doing' && open(i) && !needsCpdProof(i, stale)),
+      ...its.filter((i) => i.status !== 'doing' && open(i) && needsCpdProof(i, stale)),
     ];
     const cpdBlocked = its.some((i) => i.status === 'blocked' && i.needs === 'cpd');
     // a stage whose every open step can only be re-proven by a cpd run is a cpd step too (R.239)
-    const cpdOnly = cand.length > 0 && cand.every(needsCpdProof);
+    const cpdOnly = cand.length > 0 && cand.every((c) => needsCpdProof(c, stale));
     if ((NEEDS_CPD.has(stageBaseOf(st)) && (cand.length || cpdBlocked)) || cpdOnly) {
       const first = cand[0] ?? its.find((i) => i.status === 'blocked');
       return {
