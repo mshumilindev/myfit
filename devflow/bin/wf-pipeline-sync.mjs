@@ -8,6 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { CPD_TTL_MS, cpdAt } from '../core/wf-cpd.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -23,6 +24,62 @@ export const PIPELINE_STEPS = [
     events: ['workflow_dispatch', 'push'],
   },
 ];
+
+/** CI-only quality gates -> the CI jobs (name regexes) that prove them; all matching jobs must be green. */
+export const GATE_JOBS = {
+  'gate.5': /^Client tests \d\/8$/,
+  'gate.7': /^Patch coverage$/,
+  'gate.13': /^Firestore rules/,
+  'gate.14': /^Build \(client\)$/,
+  'gate.15': /^Build Storybook$/,
+  'gate.16': /^Copy-paste detector/,
+  'gate.17': /^(Security \(Semgrep\)|Secret scan)/,
+  'gate.18': /^(Layout audit|Layout shard)/,
+  'gate.19': /^(Calls e2e|Passkeys e2e)/,
+};
+
+/**
+ * Inside the owner's `cpd` window the pipeline walks itself: green CI of HEAD -> deploy test; green test deploy -> deploy prod
+ * (never earlier, never without a green CI of the same commit). Returns the deploy targets to dispatch now.
+ * @param {Record<string, any[]>} runsByStep @param {boolean} cpdOpen
+ */
+export function dispatchPlan(runsByStep, cpdOpen) {
+  if (!cpdOpen) return [];
+  const ci = (runsByStep['ci.1'] ?? [])[0];
+  const test = (runsByStep['deploy-test.1'] ?? [])[0];
+  const prod = (runsByStep['deploy-prod.1'] ?? [])[0];
+  if (!ci || ci.status !== 'completed' || ci.conclusion !== 'success') return [];
+  if (!test) return ['test'];
+  if (test.status === 'completed' && test.conclusion === 'success' && !prod) return ['prod'];
+  return [];
+}
+
+/**
+ * Gate steps follow the jobs of the CI run of the pushed HEAD: every matching job green and the step not yet proven by this
+ * run -> reopen (its old proof belongs to an older commit) and done with the run id.
+ * @param {any[]} items @param {{id:number}|undefined} ciRun @param {{name:string, conclusion:string|null}[]} jobs
+ */
+export function gatePlan(items, ciRun, jobs) {
+  const out = [];
+  if (!ciRun) return out;
+  for (const [id, re] of Object.entries(GATE_JOBS)) {
+    const item = items.find((i) => i.id === id);
+    const mine = jobs.filter((j) => re.test(j.name));
+    if (!item || mine.length === 0 || mine.some((j) => j.conclusion !== 'success')) continue;
+    if (item.status === 'done' && String(item.evidence ?? '').includes(String(ciRun.id))) continue;
+    out.push({
+      id,
+      op: 'reopen',
+      text: `new push ${String(ciRun.head_sha).slice(0, 7)}: proof of the old commit no longer applies`,
+    });
+    out.push({
+      id,
+      op: 'done',
+      text: `CI run ${ciRun.id} on ${String(ciRun.head_sha).slice(0, 7)}: ${mine.length} job(s) success (${mine[0].name}${mine.length > 1 ? ', ...' : ''})`,
+    });
+  }
+  return out;
+}
 
 /**
  * @param {any[]} items wf items  @param {Record<string, any[]>} runsByStep newest first, runs of the pushed HEAD only
@@ -105,6 +162,32 @@ function main() {
       );
     runsByStep[step.id] = runs;
   }
+  // the owner's `cpd` word (read from the session transcript) opens a 4 h window: only inside it does the script dispatch deploys
+  const at = cpdAt(join(root, '.claude', 'state', 'cpd-ok.json'));
+  for (const target of dispatchPlan(runsByStep, Boolean(at) && Date.now() - at < CPD_TTL_MS)) {
+    try {
+      execFileSync(
+        'gh',
+        [
+          'api',
+          '-X',
+          'POST',
+          `repos/${repo}/actions/workflows/deploy-hosting.yml/dispatches`,
+          '-f',
+          'ref=main',
+          '-f',
+          `inputs[target]=${target}`,
+        ],
+        { cwd: root, stdio: 'ignore', timeout: 20000 },
+      );
+    } catch {
+      /* retried next cycle */
+    }
+  }
+  const ciRun = (runsByStep['ci.1'] ?? [])[0];
+  const ciJobs = ciRun
+    ? ((gh([`repos/${repo}/actions/runs/${ciRun.id}/jobs?per_page=100`], root) ?? {}).jobs ?? [])
+    : [];
   const wf = join(HERE, 'wf.mjs');
   const run = (args) =>
     execFileSync(process.execPath, [wf, ...args], {
@@ -113,10 +196,15 @@ function main() {
       env: { ...process.env, CLAUDE_PROJECT_DIR: root },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
-  for (const a of plan(state.items ?? [], runsByStep)) {
+  const actions = [
+    ...plan(state.items ?? [], runsByStep),
+    ...gatePlan(state.items ?? [], ciRun, ciJobs),
+  ];
+  for (const a of actions) {
     try {
       if (a.op === 'doing') run(['doing', a.id, '--note', a.text]);
       else if (a.op === 'note') run(['note', a.id, a.text, '--pct', String(a.pct ?? 50)]);
+      else if (a.op === 'reopen') run(['reopen', a.id, '--reason', a.text]);
       else if (a.op === 'done') run(['done', a.id, '--evidence', a.text]);
       else run(['block', a.id, '--needs', 'cpd', '--reason', a.text]);
     } catch {

@@ -53,3 +53,58 @@ describe('pipeline steps follow their GitHub runs (R.252)', () => {
     expect(plan([{ id: 'ci.1', status: 'todo' }], { 'ci.1': [] })).toEqual([]);
   });
 });
+
+describe('CI-only gates follow the CI jobs of the pushed HEAD (R.253)', () => {
+  const ci = { id: 11, head_sha: 'dfaa0f19aaaa' };
+  const ok = (name: string) => ({ name, conclusion: 'success' });
+  it('reopens and closes a gate once every matching job is green, with the run id', async () => {
+    const { gatePlan } = await mod;
+    const items = [{ id: 'gate.5', status: 'done', evidence: 'CI run 5 old' }];
+    const jobs = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => ok(`Client tests ${n}/8`));
+    const ops = gatePlan(items, ci, jobs);
+    expect(ops.map((o: { op: string }) => o.op)).toEqual(['reopen', 'done']);
+    expect(ops[1].text).toMatch(/CI run 11 on dfaa0f1: 8 job/);
+  });
+  it('waits while one job is red or running, skips proven gates, ignores a missing run', async () => {
+    const { gatePlan } = await mod;
+    const items = [{ id: 'gate.5', status: 'done', evidence: 'CI run 11 ok' }];
+    expect(gatePlan(items, ci, [ok('Client tests 1/8')])).toEqual([]);
+    expect(
+      gatePlan([{ id: 'gate.7', status: 'done', evidence: 'x' }], ci, [
+        { name: 'Patch coverage', conclusion: null },
+      ]),
+    ).toEqual([]);
+    expect(gatePlan(items, undefined, [])).toEqual([]);
+  });
+});
+
+describe('the pipeline walks itself inside the cpd window (R.254)', () => {
+  it('dispatches test after a green CI and prod after a green test deploy, only with the window open', async () => {
+    const { dispatchPlan } = await mod;
+    const green = (id: number) => ({ id, status: 'completed', conclusion: 'success' });
+    expect(dispatchPlan({ 'ci.1': [green(1)] }, false)).toEqual([]);
+    expect(dispatchPlan({ 'ci.1': [green(1)] }, true)).toEqual(['test']);
+    expect(dispatchPlan({ 'ci.1': [green(1)], 'deploy-test.1': [green(2)] }, true)).toEqual([
+      'prod',
+    ]);
+    expect(
+      dispatchPlan(
+        { 'ci.1': [green(1)], 'deploy-test.1': [green(2)], 'deploy-prod.1': [green(3)] },
+        true,
+      ),
+    ).toEqual([]);
+  });
+  it('never dispatches while CI runs or failed, nor prod while test runs or failed', async () => {
+    const { dispatchPlan } = await mod;
+    const r = (status: string, conclusion: string | null) => ({ id: 1, status, conclusion });
+    expect(dispatchPlan({ 'ci.1': [r('in_progress', null)] }, true)).toEqual([]);
+    expect(dispatchPlan({ 'ci.1': [r('completed', 'failure')] }, true)).toEqual([]);
+    const ci = [r('completed', 'success')];
+    expect(dispatchPlan({ 'ci.1': ci, 'deploy-test.1': [r('in_progress', null)] }, true)).toEqual(
+      [],
+    );
+    expect(
+      dispatchPlan({ 'ci.1': ci, 'deploy-test.1': [r('completed', 'failure')] }, true),
+    ).toEqual([]);
+  });
+});
