@@ -1538,14 +1538,16 @@ function reduceCore(state, event) {
   }
 }
 
-/** owner 02.12: "no UI" evidence = says there is no screen, names a test/log/commit and carries the verifier's PASS */
+/**
+ * owner 02.12 (R.261/R.262, simplified at the owner's word): a step with no screen is closed with "no UI" plus a named
+ * test, log or commit that shows the live behaviour; the independent verifier is no longer demanded for it. Evidence that
+ * reports a failure never counts.
+ */
 export function hasNoUiProof(ev) {
   const t = String(ev ?? '');
+  const failed = /\bfail(?:ed|s|ure)?\b/i.test(t) && !/\b(?:0|no|zero|without)\s+fail/i.test(t);
   return (
-    /no[- ]ui\b/i.test(t) &&
-    /\btests?\b|vitest|\blog\b|commit [0-9a-f]{7}/i.test(t) &&
-    /verif/i.test(t) &&
-    /PASS/.test(t)
+    !failed && /no[- ]ui\b/i.test(t) && /\btests?\b|vitest|\blog\b|commit [0-9a-f]{7}/i.test(t)
   );
 }
 

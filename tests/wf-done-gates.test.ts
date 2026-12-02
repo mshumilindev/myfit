@@ -46,11 +46,15 @@ describe('Development QA evidence', () => {
       /needs the independent verifier's PASS/,
     );
     expect(() => done(qa(), 'qa.a', 'screenshots, no UI, verifier PASS')).not.toThrow();
-    // owner 02.12: a step with no screen is proven by tests/log/commit plus the verifier's PASS, stated as "no UI"
+    // owner 02.12 (simplified): a step with no screen is proven by a named test/log/commit and says "no UI"; no verifier needed
+    expect(() =>
+      done(qa(), 'qa.a', 'no UI: vitest tests/wf-enforce green, commit abc1234'),
+    ).not.toThrow();
     expect(() =>
       done(qa(), 'qa.a', 'no UI: vitest tests/wf-enforce green, commit abc1234, verifier PASS'),
     ).not.toThrow();
     expect(() => done(qa(), 'qa.a', 'no UI, verifier PASS')).toThrow(/screenshots/);
+    expect(() => done(qa(), 'qa.a', 'no UI: tests green, 0 failed, commit abc1234')).not.toThrow();
     expect(() => done(qa(), 'qa.a', 'no UI: tests green, verifier says fail')).toThrow(
       /screenshots/,
     );
