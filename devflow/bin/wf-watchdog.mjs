@@ -23,6 +23,7 @@ import {
   isLockedNow,
   openDevelopment,
   qaHoldingLine,
+  reproveItems,
   staleItems,
   unattendedItems,
 } from '../core/wf-core.mjs';
@@ -45,7 +46,7 @@ export function openWork(state) {
       (i.status === 'todo' && !i.optional && !isLockedNow(state.items, i)) || i.status === 'doing',
   );
   // owner 02.12 (R.256): an outdated step that a local recheck can prove is work too; "no open work" while tests.1 waits was the lie behind the stuck NEXT card
-  const stale = staleItems(state).filter((i) => LOCAL_PROOF.has(i.id));
+  const stale = reproveItems(state).filter((i) => LOCAL_PROOF.has(i.id) && i.status !== 'doing');
   return open.length + stale.length;
 }
 
@@ -103,7 +104,7 @@ export function triage(state, now = Date.now()) {
     out.push(
       `UNATTENDED ${u.id}: auto-started ${u.minutes} min ago, the chat has not begun the work`,
     );
-  const stale = staleItems(state);
+  const stale = reproveItems(state);
   const local = stale.filter((i) => LOCAL_PROOF.has(i.id));
   if (local.length)
     out.push(
@@ -207,7 +208,7 @@ export function isAlive(dir) {
  */
 export function kickRecheck(dir, root, state) {
   if (!state || !state.task) return 'none';
-  if (!staleItems(state).some((i) => LOCAL_PROOF.has(i.id))) return 'none';
+  if (!reproveItems(state).some((i) => LOCAL_PROOF.has(i.id))) return 'none';
   if (openDevelopment(state).length) return 'waits-development';
   if (state.qaPerItem && qaHoldingLine(state).length) return 'waits-qa';
   try {
@@ -410,7 +411,7 @@ async function main() {
         state &&
         idle &&
         // only what recheck can really prove here: CI and deploy steps wait for cpd and must not keep it spinning
-        staleItems(state).some((i) => LOCAL_PROOF.has(i.id)) &&
+        reproveItems(state).some((i) => LOCAL_PROOF.has(i.id)) &&
         Date.now() - lastRecheck > RECHECK_EVERY_MS
       ) {
         lastRecheck = Date.now();

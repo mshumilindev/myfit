@@ -26,7 +26,7 @@ import {
   qaHoldingLine,
   stageBaseOf,
   stageNameOf,
-  staleItems,
+  reproveItems,
 } from '../core/wf-core.mjs';
 
 const ROOT = process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
@@ -147,21 +147,26 @@ const LOCK = join(STATE_DIR, 'recheck.lock');
 /** One recheck at a time: two runs would race on the cache, the proofs and the widget marker. */
 function takeLock() {
   try {
+    mkdirSync(STATE_DIR, { recursive: true });
     const pid = Number(readFileSync(LOCK, 'utf8'));
     if (pid && pid !== process.pid) {
-      process.kill(pid, 0);
-      return false;
+      try {
+        process.kill(pid, 0);
+        return false;
+      } catch {
+        /* its process is gone: take it */
+      }
     }
   } catch {
-    /* no lock, or its process is gone: take it */
+    /* no lock file yet */
   }
   try {
-    mkdirSync(STATE_DIR, { recursive: true });
     writeFileSync(LOCK, String(process.pid));
+    // two starters can both pass the check above: the last writer wins, so read it back and only the winner proceeds (R.259)
+    return Number(readFileSync(LOCK, 'utf8')) === process.pid;
   } catch {
-    /* best-effort */
+    return true;
   }
-  return true;
 }
 function releaseLock() {
   try {
@@ -228,7 +233,7 @@ async function recheckRun(argv) {
   const noCache = !argv.includes('--cached');
   const started = Date.now();
   const state = JSON.parse(readFileSync(join(STATE_DIR, 'wf.json'), 'utf8'));
-  const stale = new Set(staleItems(state).map((i) => i.id));
+  const stale = new Set(reproveItems(state).map((i) => i.id));
   const open = openDevelopment(state);
   if (open.length) {
     process.stdout.write(

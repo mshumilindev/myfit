@@ -338,6 +338,24 @@ export function staleItems(state) {
       DOWNSTREAM_BASES.has(stageBaseOf(guessStage(i))),
   );
 }
+/**
+ * Owner 02.12 (R.259): what a recheck must prove again = outdated finished steps PLUS outdated steps that went back to `doing`
+ * (wf auto-starts the next step, or Claude starts it): such a step is no longer `done`, so `staleItems` forgets it, nothing
+ * proved it, and every gate behind it was refused ("Tests is not closed"). Both are the same job.
+ */
+export function reproveItems(state) {
+  const last = state.lastAdd ?? 0;
+  const resumed = state.items.filter(
+    (i) =>
+      i.status === 'doing' &&
+      typeof i.doneAt === 'number' &&
+      (i.outdated === true || (last > 0 && i.doneAt < last)) &&
+      !isQaItem(i) &&
+      stageBaseOf(guessStage(i)) !== 'Development QA' &&
+      DOWNSTREAM_BASES.has(stageBaseOf(guessStage(i))),
+  );
+  return [...staleItems(state), ...resumed];
+}
 const isOpen = (i) => i.status === 'todo' || i.status === 'doing';
 /** The earliest category with an open item that comes before `item`'s category, or null. */
 /** A conditional step nobody needed yet: hidden, uncounted, never blocks anything until `wf need <id>`. */

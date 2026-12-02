@@ -55,3 +55,21 @@ describe('openWork counts outdated steps a local recheck can prove (R.256)', () 
     expect(openWork(stale('done'))).toBe(1);
   });
 });
+
+describe('an outdated step that went back to doing is still re-proved (R.259)', () => {
+  const resumed = () => {
+    const s = stale('done');
+    s.items[0].status = 'doing';
+    return s;
+  };
+  it('reproveItems keeps it, so recheck, wake and the daemon do not forget it', async () => {
+    const { reproveItems, staleItems } = await import('../devflow/core/wf-core.mjs');
+    expect(staleItems(resumed() as never).length).toBe(0);
+    expect(reproveItems(resumed() as never).map((i: { id: string }) => i.id)).toEqual(['tests.1']);
+  });
+  it('wake starts the recheck for it (nothing else would)', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'kick-'));
+    writeFileSync(join(dir, 'recheck.lock'), String(process.pid));
+    expect(kickRecheck(dir, process.cwd(), resumed())).toBe('running');
+  });
+});
