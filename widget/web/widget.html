@@ -181,7 +181,7 @@
         branch: t.branch,
         title: t.title,
         summary: t.summary,
-        eta: t.eta ? t.eta.startsWith("\u2248") ? `Est. ${t.eta.slice(1).trim()}` : t.eta : void 0,
+        eta: t.eta ? t.eta.startsWith("\u2248") ? `ETA ${t.eta.slice(1).trim()}` : t.eta : void 0,
         watchdog: raw2.watchdog ? { ts: raw2.watchdog.ts / 1e3, finished: raw2.watchdog.finished } : null,
         wdOpen: (t.blocks ?? []).some(
           (b) => b.status === "doing" || b.status === "todo" && b.stage !== "Later"
@@ -257,7 +257,7 @@
   function badgeOf(t) {
     const blocked = (t.blocks ?? []).filter((b) => b.status === "blocked").length;
     const doing = (t.doingCards ?? []).length > 0;
-    const eta = t.eta ? t.eta.startsWith("\u2248") ? `Est. ${t.eta.slice(1).trim()}` : t.eta : "";
+    const eta = t.eta ? t.eta.startsWith("\u2248") ? `ETA ${t.eta.slice(1).trim()}` : t.eta : "";
     if (t.total > 0 && t.done === t.total) return { text: "Finished \u2713", key: "done" };
     if (doing && (blocked > 0 || !eta))
       return { text: blocked > 0 ? `In progress \xB7 ${blocked} blocked` : "In progress", key: "doing" };
@@ -325,7 +325,7 @@
     big.append(String(pct), Object.assign(el(doc, "sign"), { textContent: "%" }));
     const count = el(doc, "count", `${s.done ?? 0} / ${s.total ?? 0}`);
     top.append(big, count);
-    const badge = s.badge ?? (s.eta !== void 0 ? { text: s.eta, key: "doing" } : { text: "Est. n/a", key: "skipped" });
+    const badge = s.badge ?? (s.eta !== void 0 ? { text: s.eta, key: "doing" } : { text: "ETA n/a", key: "skipped" });
     if (badge.text) {
       const chip2 = el(doc, `chip badge tone-${badge.key}`, badge.text);
       top.append(chip2);
