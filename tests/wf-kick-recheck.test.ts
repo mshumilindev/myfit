@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { kickRecheck } from '../devflow/bin/wf-watchdog.mjs';
+import { kickRecheck, openWork } from '../devflow/bin/wf-watchdog.mjs';
 
 const stale = (devStatus: string) => ({
   task: { id: 'T', title: 't', ts: 1 },
@@ -47,5 +47,11 @@ describe('kickRecheck reconciles "outdated and nobody proving it"', () => {
     const dir = mkdtempSync(join(tmpdir(), 'kick-'));
     writeFileSync(join(dir, 'recheck.lock'), String(process.pid));
     expect(kickRecheck(dir, root, stale('done'))).toBe('running');
+  });
+});
+
+describe('openWork counts outdated steps a local recheck can prove (R.256)', () => {
+  it('is not zero while tests.1 is outdated', () => {
+    expect(openWork(stale('done'))).toBe(1);
   });
 });

@@ -44,7 +44,9 @@ export function openWork(state) {
     (i) =>
       (i.status === 'todo' && !i.optional && !isLockedNow(state.items, i)) || i.status === 'doing',
   );
-  return open.length;
+  // owner 02.12 (R.256): an outdated step that a local recheck can prove is work too; "no open work" while tests.1 waits was the lie behind the stuck NEXT card
+  const stale = staleItems(state).filter((i) => LOCAL_PROOF.has(i.id));
+  return open.length + stale.length;
 }
 
 /**
