@@ -57,6 +57,18 @@ export function dispatchPlan(runsByStep, cpdOpen, cpdAtMs = 0) {
 }
 
 /**
+ * Mutation testing (Stryker, gate.20) is proven by its own workflow for the pushed head: dispatched once, after a green CI,
+ * inside the owner's cpd window, when no run for this head exists yet (02.12: it stayed "say cpd" because nobody dispatched it).
+ */
+export function mutationDispatch(runsByStep, cpdOpen, cpdAtMs = 0) {
+  if (!cpdOpen) return false;
+  const ci = (runsByStep['ci.1'] ?? [])[0];
+  if (!ci || ci.status !== 'completed' || ci.conclusion !== 'success') return false;
+  if (cpdAtMs && Date.parse(ci.created_at ?? '') < cpdAtMs) return false;
+  return (runsByStep['gate.20'] ?? []).length === 0;
+}
+
+/**
  * Gate steps follow the jobs of the CI run of the pushed HEAD: every matching job green and the step not yet proven by this
  * run -> reopen (its old proof belongs to an older commit) and done with the run id.
  * @param {any[]} items @param {{id:number}|undefined} ciRun @param {{name:string, conclusion:string|null}[]} jobs
@@ -252,6 +264,30 @@ function main() {
     );
   } catch {
     /* best effort */
+  }
+  {
+    const cpdOpenNow = Boolean(at) && Date.now() - at < CPD_TTL_MS;
+    const mkey = `${head}:mutation`;
+    if (!sent[mkey] && mutationDispatch(runsByStep, cpdOpenNow, at)) {
+      try {
+        execFileSync(
+          'gh',
+          [
+            'api',
+            '-X',
+            'POST',
+            `repos/${repo}/actions/workflows/mutation.yml/dispatches`,
+            '-f',
+            'ref=main',
+          ],
+          { cwd: root, stdio: 'ignore', timeout: 20000 },
+        );
+        sent[mkey] = Date.now();
+        writeFileSync(sentFile, JSON.stringify(sent));
+      } catch {
+        /* retried next cycle */
+      }
+    }
   }
   const ciRun = (runsByStep['ci.1'] ?? [])[0];
   const ciJobs = ciRun

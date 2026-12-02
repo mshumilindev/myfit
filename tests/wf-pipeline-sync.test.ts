@@ -218,3 +218,51 @@ describe('a step closed on an older commit is reopened for the new push (wf refu
     expect(ops[0].op).toBe('reopen');
   });
 });
+
+describe('mutation testing is dispatched by the sync, and the card never says "say cpd" while the pipeline runs (02.12)', () => {
+  const green = {
+    id: 1,
+    status: 'completed',
+    conclusion: 'success',
+    created_at: '2026-12-02T02:00:00Z',
+  };
+  it('mutationDispatch: only after green CI, inside the cpd window, once per head', async () => {
+    const { mutationDispatch } = await mod;
+    expect(mutationDispatch({ 'ci.1': [green] }, true, 0)).toBe(true);
+    expect(mutationDispatch({ 'ci.1': [green] }, false, 0)).toBe(false);
+    expect(mutationDispatch({ 'ci.1': [{ ...green, conclusion: 'failure' }] }, true, 0)).toBe(
+      false,
+    );
+    expect(mutationDispatch({ 'ci.1': [green], 'gate.20': [{ id: 9 }] }, true, 0)).toBe(false);
+    expect(mutationDispatch({ 'ci.1': [green] }, true, Date.parse('2026-12-02T03:00:00Z'))).toBe(
+      false,
+    );
+  });
+  it('markPipeline turns the cpd card into In progress while the pipeline is pending and cpd was said', async () => {
+    // @ts-expect-error plain .mjs
+    const { markPipeline } = await import('../devflow/bin/wf-snapshot.mjs');
+    const mk = () => [{ task: 'T', next: { kind: 'cpd', stage: 'Quality gate', id: 'gate.20' } }];
+    const raw = JSON.stringify({ at: 1000, task: 'T', pending: ['ci.1', 'gate.20'] });
+    const t = mk();
+    expect(markPipeline(t, raw, true, 2000)).toBe(1);
+    expect(t[0].next.kind).toBe('doing');
+    expect(t[0].next.label).toMatch(/Pipeline running: ci\.1, gate\.20/);
+    expect(markPipeline(mk(), raw, false, 2000)).toBe(0); // cpd not said: the card stays
+    expect(
+      markPipeline(mk(), JSON.stringify({ at: 1000, task: 'T', pending: [] }), true, 2000),
+    ).toBe(0);
+    expect(markPipeline(mk(), raw, true, 1000 + 31 * 60000)).toBe(0); // stale file never sticks
+  });
+});
+
+describe('a push moves the pipeline at once (02.12: the card hung on say-cpd for minutes)', () => {
+  it('the follower runs wake after each delay, and pre-push starts it', async () => {
+    // @ts-expect-error plain .mjs
+    const { follow } = await import('../devflow/bin/wf-after-push.mjs');
+    let n = 0;
+    await follow([0, 0, 0], () => n++);
+    expect(n).toBe(3);
+    const { readFileSync } = await import('node:fs');
+    expect(readFileSync('.githooks/pre-push', 'utf8')).toContain('wf-after-push.mjs');
+  });
+});

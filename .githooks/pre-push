@@ -99,4 +99,9 @@ if [ "$failed" -ne 0 ]; then
   exit 1
 fi
 
+# owner 02.12: after the push the pipeline follows its runs at once (detached; waits for the push to land)
+if [ -f devflow/bin/wf-after-push.mjs ] && [ -d .claude/state ]; then
+  (CLAUDE_PROJECT_DIR="$PWD" nohup node devflow/bin/wf-after-push.mjs >/dev/null 2>&1 &) || true
+fi
+
 echo "[pre-push] OK"

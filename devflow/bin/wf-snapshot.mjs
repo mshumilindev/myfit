@@ -4,6 +4,7 @@
  * `node devflow/bin/wf-snapshot.mjs > snapshot.json` feeds the Progress panel and the wf-state publisher.
  * Always English; paths come from devflow.config.json.
  */
+import { CPD_TTL_MS, cpdAt } from '../core/wf-cpd.mjs';
 import { LOCAL_PROOF } from '../core/wf-gates.mjs';
 import { evidenceRule } from '../core/wf-enforce.mjs';
 import { wfp } from '../core/wf-intake.mjs';
@@ -992,6 +993,36 @@ export function markVerifying(tasks, raw, now) {
   return n;
 }
 
+/**
+ * 02.12: the owner already said cpd and the pushed commit's pipeline is in flight (pipeline-state.json, written by the sync):
+ * a "say cpd" card would be a lie, the script is proving those steps. Shows In progress with the pending steps instead.
+ */
+export function markPipeline(tasks, raw, cpdOpen, now) {
+  let p;
+  try {
+    p = raw ? JSON.parse(raw) : null;
+  } catch {
+    p = null;
+  }
+  if (!cpdOpen || !p || !Array.isArray(p.pending) || !p.pending.length) return 0;
+  if (now - Number(p.at ?? 0) > 30 * 60000) return 0;
+  let n = 0;
+  for (const t of tasks) {
+    if (p.task && t.task && p.task !== t.task) continue;
+    if (!t.next || t.next.kind !== 'cpd') continue;
+    n++;
+    t.next = {
+      kind: 'doing',
+      stage: clip(t.next.stage ?? '', 40),
+      id: clip(p.pending[0], 20),
+      label: clipDots(`Pipeline running: ${p.pending.slice(0, 4).join(', ')}`, 120),
+      note: 'CI, deploys and mutation testing of the pushed commit follow their GitHub runs by script',
+      prompt: '',
+    };
+  }
+  return n;
+}
+
 export function buildSnapshot({
   root = process.env.CLAUDE_PROJECT_DIR ?? process.cwd(),
   now = Date.now(),
@@ -1070,6 +1101,15 @@ export function buildSnapshot({
   };
   markRechecking(tasks, readFirst(root, 'recheck-running.json'), now);
   markVerifying(tasks, readFirst(root, 'verifier-running.json'), now);
+  {
+    const at = cpdAt(join(root, '.claude', 'state', 'cpd-ok.json'));
+    markPipeline(
+      tasks,
+      readFirst(root, 'pipeline-state.json'),
+      Boolean(at) && now - at < CPD_TTL_MS,
+      now,
+    );
+  }
   const project = {
     name: String(cfg.brand ?? basename(root)),
     logo: logoOf('logo'),
