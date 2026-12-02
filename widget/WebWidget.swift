@@ -1,4 +1,4 @@
-// devflow-web-widget-rev: 11
+// devflow-web-widget-rev: 12
 // Thin native shell for the TypeScript widget UI (R.265, H.2/H.4).
 // Native: panel level, Spaces, focus tracking, Claude's screen, URL opening, pasteboard.
 // Everything visible is devflow/widget-web/dist/widget.html. Snapshot feed: ~/.devflow/snapshot.json (written by the transport
@@ -108,11 +108,10 @@ final class Shell: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
     }
 
     /// The first snapshot used to arrive before the page had loaded and was dropped (the file's mtime never changed again): resend once the page is ready.
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        lastStamp = nil
-        if let lit = try? JSONSerialization.data(withJSONObject: [relayKey], options: []), let arr = String(data: lit, encoding: .utf8) {
-            web.evaluateJavaScript("window.widgetRelayKey && window.widgetRelayKey(\(arr)[0])", completionHandler: nil)
-        }
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { lastStamp = nil; sendRelayKey() }
+    func sendRelayKey() {
+        guard let lit = try? JSONSerialization.data(withJSONObject: [relayKey], options: []), let arr = String(data: lit, encoding: .utf8) else { return }
+        web.evaluateJavaScript("window.widgetRelayKey && window.widgetRelayKey(\(arr)[0])", completionHandler: nil)
     }
 
     /// Forward the snapshot file to the page whenever it changes (poll of one mtime, no parsing in Swift).
