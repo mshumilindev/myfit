@@ -217,6 +217,19 @@ export function kickRecheck(dir, root, state) {
   } catch {
     /* no lock or its process is gone: start one */
   }
+  // verifier finding: a recheck that ends with refused gates must not be restarted every wake (each is ~70 s of real tests)
+  const stamp = join(dir, 'recheck-kick.json');
+  try {
+    if (Date.now() - Number(JSON.parse(readFileSync(stamp, 'utf8')).at) < RECHECK_EVERY_MS)
+      return 'backoff';
+  } catch {
+    /* no stamp yet */
+  }
+  try {
+    writeFileSync(stamp, JSON.stringify({ at: Date.now() }));
+  } catch {
+    /* best-effort */
+  }
   spawn(process.execPath, [join(HERE, 'wf-recheck.mjs')], {
     cwd: root,
     detached: true,
