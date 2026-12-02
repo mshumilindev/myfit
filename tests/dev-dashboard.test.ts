@@ -751,3 +751,21 @@ describe('slow GitHub answers are cached so a snapshot is ready in seconds (owne
     expect(cachedJson(root, 'x', -1, compute)).toEqual({ n: 2 });
   });
 });
+
+describe('a failed GitHub call is never cached as an answer (verifier 02.12)', () => {
+  it('cachedJson does not store a compute that throws', async () => {
+    const { mkdtempSync, mkdirSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    // @ts-expect-error plain .mjs
+    const { cachedJson } = await import('../devflow/bin/wf-snapshot.mjs');
+    const root = mkdtempSync(join(tmpdir(), 'snap-fail-'));
+    mkdirSync(join(root, '.claude', 'state'), { recursive: true });
+    expect(() =>
+      cachedJson(root, 'y', 60000, () => {
+        throw new Error('gh down');
+      }),
+    ).toThrow('gh down');
+    expect(cachedJson(root, 'y', 60000, () => ['ok'])).toEqual(['ok']);
+  });
+});

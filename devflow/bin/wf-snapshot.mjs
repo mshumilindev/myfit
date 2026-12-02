@@ -750,18 +750,24 @@ export function cachedJson(root, name, ttlMs, compute) {
 
 /** Branches pushed to GitHub (any chat), merged with the local ones. Best effort via gh, refreshed at most every 5 minutes. */
 export function withRemoteBranches(root, local) {
-  const extra = cachedJson(root, 'remote-branches', 300000, () => remoteBranchesOnly(root, local));
   const out = [...local];
+  let extra = [];
+  try {
+    // a failed GitHub call throws inside compute, so a failure is never cached as "no branches"
+    extra = cachedJson(root, 'remote-branches', 300000, () => remoteBranchesOnly(root, local));
+  } catch {
+    /* gh unavailable: local branches only */
+  }
   for (const b of extra) if (!out.some((x) => x.name === b.name)) out.push(b);
   return out;
 }
 
 function remoteBranchesOnly(root, local) {
   const out = [...local];
-  try {
+  {
     const remote = git(root, ['config', '--get', 'remote.origin.url']);
     const m = /github\.com[:/]([^/]+\/[^/.]+)/.exec(remote);
-    if (!m) return out;
+    if (!m) return [];
     const api = (path) =>
       JSON.parse(
         execFileSync('gh', ['api', path], {
@@ -791,8 +797,6 @@ function remoteBranchesOnly(root, local) {
         date: c.commits?.at(-1)?.commit?.committer?.date ?? '',
       });
     }
-  } catch {
-    /* gh unavailable: local branches only */
   }
   return out.slice(local.length);
 }
@@ -1008,7 +1012,12 @@ export function buildSnapshot({
     logoLight: logoOf('logoLight'),
   };
   // watchdog liveness: the daemon's own heartbeat (the daemon publishes it every minute), so a dead one is visible
-  const pipeline = cachedJson(root, 'pipeline', 15000, () => pipelineOf(root));
+  const pipeline = cachedJson(
+    root,
+    `pipeline-${git(root, ['rev-parse', '--short', 'HEAD'])}`,
+    15000,
+    () => pipelineOf(root),
+  );
   let watchdog = null;
   try {
     const hb = JSON.parse(readFileSync(join(root, '.claude', 'state', 'watchdog.json'), 'utf8'));
