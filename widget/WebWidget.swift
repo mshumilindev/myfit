@@ -1,4 +1,4 @@
-// devflow-web-widget-rev: 2
+// devflow-web-widget-rev: 3
 // Thin native shell for the TypeScript widget UI (R.265, H.2/H.4).
 // Native: panel level, Spaces, focus tracking, Claude's screen, URL opening, pasteboard.
 // Everything visible is devflow/widget-web/dist/widget.html. Snapshot feed: ~/.devflow/snapshot.json (written by the transport
@@ -7,7 +7,7 @@
 import Cocoa
 import WebKit
 
-final class Shell: NSObject, NSApplicationDelegate, WKScriptMessageHandler {
+final class Shell: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavigationDelegate {
     var panel: NSPanel!
     var web: WKWebView!
     var lastStamp: Date?
@@ -19,6 +19,7 @@ final class Shell: NSObject, NSApplicationDelegate, WKScriptMessageHandler {
         cfg.userContentController.add(self, name: "widget")
         web = WKWebView(frame: NSRect(x: 0, y: 0, width: 460, height: 900), configuration: cfg)
         web.setValue(false, forKey: "drawsBackground")
+        web.navigationDelegate = self
         panel = NSPanel(contentRect: web.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.level = .statusBar
         panel.isOpaque = false
@@ -34,6 +35,9 @@ final class Shell: NSObject, NSApplicationDelegate, WKScriptMessageHandler {
         Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in self?.pump(); self?.qa() }
         frontChanged()
     }
+
+    /// The first snapshot used to arrive before the page had loaded and was dropped (the file's mtime never changed again): resend once the page is ready.
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { lastStamp = nil }
 
     /// Forward the snapshot file to the page whenever it changes (poll of one mtime, no parsing in Swift).
     func pump() {
