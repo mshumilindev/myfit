@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 254
+// devflow-widget-rev: 255
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 254
+let widgetRev = 255
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -431,10 +431,55 @@ final class Perf {
     }
 }
 
+// ---- Web shell sync (R.265): the TypeScript widget (WebWidget.swift + web/widget.html) ships on the same branch and is built here,
+// so nothing has to be compiled by hand. A failed build keeps the running shell and is not retried for the same version.
+var failedWebVersion = ""
+func syncWebShell() {
+    let base = "refs/remotes/origin/wf-state:widget/"
+    let ver = git(["show", base + "WEB-VERSION"]).trimmingCharacters(in: .whitespacesAndNewlines)
+    let dir = NSHomeDirectory() + "/.devflow/web"
+    let fm = FileManager.default
+    try? fm.createDirectory(atPath: dir, withIntermediateDirectories: true)
+    // snapshot feed for the web shell: the branch's snapshot file of this project, rewritten only when its text changes
+    let names = git(["ls-tree", "--name-only", "refs/remotes/origin/wf-state", "wf/"]).split(separator: "\n").map(String.init)
+    if let n = names.first(where: { $0.contains("myfit") }) ?? names.first {
+        let txt = git(["show", "refs/remotes/origin/wf-state:" + n])
+        let path = NSHomeDirectory() + "/.devflow/snapshot.json"
+        if !txt.isEmpty && txt != ((try? String(contentsOfFile: path, encoding: .utf8)) ?? "") { try? txt.write(toFile: path, atomically: true, encoding: .utf8) }
+    }
+    if ver.isEmpty { return }
+    let installedPath = dir + "/installed-version"
+    let installed = ((try? String(contentsOfFile: installedPath, encoding: .utf8)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    if ver == installed || ver == failedWebVersion { return }
+    let swiftSrc = git(["show", base + "WebWidget.swift"])
+    let html = git(["show", base + "web/widget.html"])
+    if swiftSrc.isEmpty || html.isEmpty { return }
+    do {
+        try swiftSrc.write(toFile: dir + "/WebWidget.swift", atomically: true, encoding: .utf8)
+        try html.write(toFile: dir + "/widget.html", atomically: true, encoding: .utf8)
+    } catch { return }
+    let binNew = NSHomeDirectory() + "/.devflow/web-widget.new"
+    try? fm.removeItem(atPath: binNew)
+    guard runTool("/usr/bin/swiftc", ["-O", dir + "/WebWidget.swift", "-o", binNew, "-framework", "Cocoa", "-framework", "WebKit"]) == 0 else {
+        failedWebVersion = ver
+        try? lastToolError.write(toFile: dir + "/build-error.txt", atomically: true, encoding: .utf8)
+        return
+    }
+    _ = runTool("/usr/bin/killall", ["web-widget"])
+    let exe = NSHomeDirectory() + "/.devflow/web-widget"
+    try? fm.removeItem(atPath: exe)
+    do { try fm.moveItem(atPath: binNew, toPath: exe) } catch { failedWebVersion = ver; return }
+    try? (ver + "\n").write(toFile: installedPath, atomically: true, encoding: .utf8)
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: exe)
+    try? p.run()
+}
+
 func checkForUpdate() {
     // owner 30.11: on the fly. The check reads the already-fetched local ref (no network), so it runs on every refresh tick, at most every 3 s
     if Date().timeIntervalSince(lastUpdateCheck) < 3 { return }
     lastUpdateCheck = Date()
+    syncWebShell()
     let latest = git(["show", "refs/remotes/origin/wf-state:widget/VERSION"]).trimmingCharacters(in: .whitespacesAndNewlines)
     let installed = ((try? String(contentsOfFile: widgetDir + "/installed-version", encoding: .utf8)) ?? "")
         .trimmingCharacters(in: .whitespacesAndNewlines)
