@@ -190,7 +190,12 @@
       } : void 0,
       progressItem: card2?.id,
       bento: t ? {
-        doing: (t.doingCards ?? []).slice(0, 3).map((d) => ({ id: d.id, title: d.label, note: d.note, pct: d.pct })),
+        doing: (t.doingCards ?? []).slice(0, 3).map((d) => ({
+          id: d.id,
+          title: d.label,
+          note: d.note,
+          pct: (d.pct ?? -1) >= 0 ? d.pct : void 0
+        })),
         more: Math.max(0, (t.doingCards ?? []).length - 3),
         upNext: t.run?.up || void 0,
         badge: bentoBadge(t),
@@ -203,7 +208,7 @@
         step: t?.run && t.run.total > 1 ? `${t.run.done}/${t.run.total}` : void 0,
         title: card2.label,
         note: card2.note,
-        pct: card2.pct ?? null,
+        pct: (card2.pct ?? -1) >= 0 ? card2.pct : null,
         upNext: t?.run?.up || void 0
       } : void 0,
       queue: {
