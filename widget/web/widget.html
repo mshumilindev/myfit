@@ -425,7 +425,8 @@
     box.append(head);
     if (open2) {
       const body = div3(doc, "pbody");
-      for (const s of p.sections) body.append(renderSquares(s.name, s.squares, openSection(s.name), s.tips));
+      for (const s of p.sections)
+        body.append(renderSquares(s.name, s.squares, openSection(s.name), s.tips));
       box.append(body);
     }
     return box;
@@ -893,7 +894,9 @@
       const t = raw;
       const task = (t.tasks?.find((x) => x.active) ?? t.tasks?.[0])?.task;
       if (!task) return;
-      const stages = [...new Set((t.tasks?.find((x) => x.task === task)?.blocks ?? []).map((b) => b.stage))];
+      const stages = [
+        ...new Set((t.tasks?.find((x) => x.task === task)?.blocks ?? []).map((b) => b.stage))
+      ];
       openComposer(document, {
         task,
         stages: stageChips(stages, "Development \xB7 Queue"),
