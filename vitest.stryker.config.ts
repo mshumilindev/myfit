@@ -14,6 +14,8 @@ export default defineConfig({
       'tests/wf-chat.test.ts',
       'tests/wf-done-gates.test.ts',
       'tests/wf-intake-cli.test.ts',
+      'tests/wf-kick-recheck.test.ts',
+      'tests/wf-later-release.test.ts',
       'tests/wf-intake.test.ts',
       'tests/wf-linear.test.ts',
       'tests/wf-locked.test.ts',
