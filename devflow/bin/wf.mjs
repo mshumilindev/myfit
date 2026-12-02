@@ -594,7 +594,7 @@ function runCore(argv, { dir = defaultDir(), now = Date.now() } = {}) {
     }
     // owner 02.12 (R.261): a lost computer link ends the chain at once (it ran all night, burning tokens): the wake that
     // sees `--device lost` (the caller probes the link) writes the marker; while it stands every wake answers `stop chain`
-    // without touching the daemon; `--device ok` (or the owner's next development message) clears it
+    // without touching the daemon; only `--device ok` clears it (the caller re-arms the chain after the owner is back)
     const wakeDevice = parseArgs(restArgs).flags.device;
     const lostFile = join(dir, 'device-lost.json');
     try {
