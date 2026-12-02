@@ -1,4 +1,4 @@
-// devflow-web-widget-rev: 3
+// devflow-web-widget-rev: 4
 // Thin native shell for the TypeScript widget UI (R.265, H.2/H.4).
 // Native: panel level, Spaces, focus tracking, Claude's screen, URL opening, pasteboard.
 // Everything visible is devflow/widget-web/dist/widget.html. Snapshot feed: ~/.devflow/snapshot.json (written by the transport
@@ -7,9 +7,13 @@
 import Cocoa
 import WebKit
 
+/// Key-capable panel and first-click web view: wheel scrolling and the first click reach the page even though the widget never activates the app.
+final class Panel: NSPanel { override var canBecomeKey: Bool { true } }
+final class Web: WKWebView { override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true } }
+
 final class Shell: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavigationDelegate {
-    var panel: NSPanel!
-    var web: WKWebView!
+    var panel: Panel!
+    var web: Web!
     var lastStamp: Date?
     let home = NSHomeDirectory()
     var pagePath: String { ProcessInfo.processInfo.environment["WIDGET_HTML"] ?? home + "/.devflow/web/widget.html" }
@@ -17,10 +21,13 @@ final class Shell: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
     func applicationDidFinishLaunching(_ n: Notification) {
         let cfg = WKWebViewConfiguration()
         cfg.userContentController.add(self, name: "widget")
-        web = WKWebView(frame: NSRect(x: 0, y: 0, width: 460, height: 900), configuration: cfg)
+        web = Web(frame: NSRect(x: 0, y: 0, width: 460, height: 900), configuration: cfg)
         web.setValue(false, forKey: "drawsBackground")
         web.navigationDelegate = self
-        panel = NSPanel(contentRect: web.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        web.wantsLayer = true
+        web.layer?.cornerRadius = 28
+        web.layer?.masksToBounds = true
+        panel = Panel(contentRect: web.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.level = .statusBar
         panel.isOpaque = false
         panel.backgroundColor = .clear
