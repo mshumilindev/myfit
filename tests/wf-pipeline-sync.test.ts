@@ -158,3 +158,46 @@ describe('review fixes (R.252-254 verifier)', () => {
     expect(gatePlan(items, ci, jobs)).toEqual([]);
   });
 });
+
+describe('pipeline follows the pushed head even when every wf item looks closed (02.12 root cause)', () => {
+  it('repoOf survives the trailing newline git config prints, .git and ssh urls', async () => {
+    const { repoOf } = await mod;
+    expect(repoOf('https://github.com/mshumilindev/myfit\n')).toBe('mshumilindev/myfit');
+    expect(repoOf('https://github.com/mshumilindev/myfit.git\n')).toBe('mshumilindev/myfit');
+    expect(repoOf('git@github.com:mshumilindev/myfit.git')).toBe('mshumilindev/myfit');
+    expect(repoOf('https://example.com/x/y')).toBe('');
+  });
+  it('pendingSteps lists a step whose run on the head is not proven in wf', async () => {
+    const { pendingSteps } = await mod;
+    const items = [
+      { id: 'ci.1', status: 'done', evidence: 'CI run 5 success' },
+      { id: 'deploy-test.1', status: 'done', evidence: 'run 1' },
+    ];
+    expect(
+      pendingSteps(items, {
+        'ci.1': [run(6, 'queued')],
+        'deploy-test.1': [run(1, 'completed', 'success')],
+      }),
+    ).toEqual(['ci.1']);
+    expect(pendingSteps(items, { 'ci.1': [run(5, 'completed', 'success')] })).toEqual([]);
+  });
+  it('a fresh pipeline-state with pending steps keeps the watchdog alive', async () => {
+    const { mkdtempSync, writeFileSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    // @ts-expect-error plain .mjs
+    const { pipelinePending } = await import('../devflow/bin/wf-watchdog.mjs');
+    const d = mkdtempSync(join(tmpdir(), 'pp-'));
+    expect(pipelinePending(d)).toBe(0);
+    writeFileSync(
+      join(d, 'pipeline-state.json'),
+      JSON.stringify({ at: Date.now(), pending: ['ci.1'] }),
+    );
+    expect(pipelinePending(d)).toBe(1);
+    writeFileSync(
+      join(d, 'pipeline-state.json'),
+      JSON.stringify({ at: Date.now() - 3600000, pending: ['ci.1'] }),
+    );
+    expect(pipelinePending(d)).toBe(0);
+  });
+});

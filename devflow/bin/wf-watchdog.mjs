@@ -129,9 +129,26 @@ export function triage(state, now = Date.now()) {
   return out;
 }
 
+/**
+ * owner 02.12: a pushed head whose CI/deploy is not proven yet is open work, even when every wf item is closed or owner-gated:
+ * the sync (run by the daemon and by `wf wake`) writes pipeline-state.json; a fresh file with pending steps keeps the watchdog and the chain alive.
+ */
+export function pipelinePending(dir, now = Date.now()) {
+  try {
+    const p = JSON.parse(readFileSync(join(dir, 'pipeline-state.json'), 'utf8'));
+    return now - Number(p.at) < 30 * 60000 && Array.isArray(p.pending) ? p.pending.length : 0;
+  } catch {
+    return 0;
+  }
+}
+
 /** Whether the watchdog should keep running: open work, or outdated steps a local command can still prove. */
-export function shouldRun(state) {
-  return openWork(state) > 0 || (state?.task ? staleItems(state).length > 0 : false);
+export function shouldRun(state, dir = '') {
+  return (
+    openWork(state) > 0 ||
+    (state?.task ? staleItems(state).length > 0 : false) ||
+    (dir ? pipelinePending(dir) > 0 : false)
+  );
 }
 
 /**
@@ -253,7 +270,7 @@ export function ensureWatchdog(dir, root = process.cwd()) {
     if (process.env.WF_STATE_DIR || process.env.VITEST || process.env.WF_NO_WATCHDOG) return false;
     if (isAlive(dir)) return false;
     const state = JSON.parse(readFileSync(join(dir, 'wf.json'), 'utf8'));
-    if (!shouldRun(state)) return false;
+    if (!shouldRun(state, dir)) return false;
     const p = spawn(process.execPath, [join(HERE, 'wf-watchdog.mjs')], {
       cwd: root,
       detached: true,
@@ -366,7 +383,7 @@ async function main() {
       } catch {
         /* a half-written state is read again next cycle */
       }
-      if (state && !shouldRun(state)) break;
+      if (state && !shouldRun(state, dir)) break;
       let applied = 0;
       try {
         const r = spawnSync(process.execPath, [join(HERE, 'wf.mjs'), 'inbox'], {

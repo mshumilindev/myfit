@@ -45,7 +45,14 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { uptime as osUptime } from 'node:os';
-import { ensureWatchdog, isAlive, kickRecheck, openWork, triage } from './wf-watchdog.mjs';
+import {
+  ensureWatchdog,
+  isAlive,
+  kickRecheck,
+  openWork,
+  pipelinePending,
+  triage,
+} from './wf-watchdog.mjs';
 import {
   labelOf,
   mergeHost,
@@ -589,9 +596,29 @@ function runCore(argv, { dir = defaultDir(), now = Date.now() } = {}) {
     // owner 30.11 (R.212): the reply to a wake must be tiny English, never server text; nothing to report = say nothing
     const ws = load(join(dir, 'wf.json'));
     if (!ws || !ws.task) return { code: 0, out: 'idle \u00b7 no reply' };
-    const open = openWork(ws);
+    // owner 02.12: the wake also follows the pushed head's pipeline (the daemon may be gone with no open work): sync first, then count it as work
+    const root = process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
+    if (!process.env.VITEST && !process.env.WF_STATE_DIR) {
+      try {
+        spawnSync(
+          process.execPath,
+          [join(dirname(fileURLToPath(import.meta.url)), 'wf-pipeline-sync.mjs')],
+          {
+            cwd: root,
+            timeout: 40000,
+            stdio: 'ignore',
+            env: { ...process.env, CLAUDE_PROJECT_DIR: root },
+          },
+        );
+        ensureWatchdog(dir, root);
+      } catch {
+        /* best effort */
+      }
+    }
+    const wsNow = load(join(dir, 'wf.json')) ?? ws;
+    const open = openWork(wsNow) + pipelinePending(dir);
     // owner 02.12 (R.256): the wake is also a reconciler: outdated steps with nothing proving them start their recheck now
-    const kicked = kickRecheck(dir, process.env.CLAUDE_PROJECT_DIR ?? process.cwd(), ws);
+    const kicked = kickRecheck(dir, root, wsNow);
     return {
       code: 0,
       // owner 02.12 (R.248): once only owner-gated steps are left (blocked, needs cpd) the chain ends; it is re-created only after the owner's next development message

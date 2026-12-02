@@ -11,7 +11,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import process from 'node:process';
-import { ensureWatchdog, fingerprint, isAlive, openWork } from './wf-watchdog.mjs';
+import { ensureWatchdog, fingerprint, isAlive, openWork, pipelinePending } from './wf-watchdog.mjs';
 import { approvalPending, unattendedItems } from '../core/wf-core.mjs';
 
 const MINUTE = 60_000;
@@ -91,7 +91,7 @@ async function main() {
     const { line, next } = signal(prev, Date.now(), { state, alive: isAlive(dir) });
     if (line) console.log(line);
     prev = next;
-    if (state && openWork(state) === 0) {
+    if (state && openWork(state) === 0 && pipelinePending(dir) === 0) {
       console.log('DONE: no open work');
       break;
     }

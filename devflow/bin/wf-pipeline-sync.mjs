@@ -122,6 +122,27 @@ export function plan(items, runsByStep) {
   return out;
 }
 
+/**
+ * owner/repo from a git remote URL. The URL comes from `git config` WITH its trailing newline: without the trim the repo
+ * became "owner/repo\n", every gh call failed silently and the pipeline never followed its runs (02.12 root cause).
+ */
+export function repoOf(remote) {
+  return (
+    /github\.com[:/]([^/\s]+\/[^/\s]+?)(?:\.git)?\s*$/.exec(String(remote ?? '').trim())?.[1] ?? ''
+  );
+}
+
+/** Steps of the pushed head whose run is not yet proven in wf (a run exists, the step is not done with that run id). */
+export function pendingSteps(items, runsByStep) {
+  const byId = new Map(items.map((i) => [i.id, i]));
+  return PIPELINE_STEPS.filter((step) => {
+    const run = (runsByStep[step.id] ?? [])[0];
+    const item = byId.get(step.id);
+    if (!run || !item) return false;
+    return !(item.status === 'done' && String(item.evidence ?? '').includes(String(run.id)));
+  }).map((s) => s.id);
+}
+
 let ghFailed = false;
 function gh(args, root) {
   try {
@@ -145,7 +166,7 @@ function main() {
   const remote = execFileSync('git', ['-C', root, 'config', '--get', 'remote.origin.url'], {
     encoding: 'utf8',
   });
-  const repo = /github\.com[:/]([^/]+\/[^/.]+)/.exec(remote)?.[1];
+  const repo = repoOf(remote);
   if (!repo) return;
   // the PUSHED commit decides (local unpushed commits have no runs): main on GitHub; no answer means do nothing this cycle
   const head = gh([`repos/${repo}/git/ref/heads/main`], root)?.object?.sha;
@@ -209,6 +230,19 @@ function main() {
     } catch {
       /* retried next cycle */
     }
+  }
+  // the watchdog and `wf wake` read this: a pushed head whose pipeline is unproven is open work even when every wf item looks closed
+  try {
+    writeFileSync(
+      join(stateDir, 'pipeline-state.json'),
+      JSON.stringify({
+        head,
+        at: Date.now(),
+        pending: pendingSteps(state.items ?? [], runsByStep),
+      }),
+    );
+  } catch {
+    /* best effort */
   }
   const ciRun = (runsByStep['ci.1'] ?? [])[0];
   const ciJobs = ciRun
