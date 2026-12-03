@@ -12,7 +12,8 @@
     const t = raw2.tasks?.find((x) => x.active) ?? raw2.tasks?.[0];
     const m = /* @__PURE__ */ new Map();
     for (const b of t?.blocks ?? [])
-      m.set(b.stage, [...m.get(b.stage) ?? [], { id: b.id, state: squareState(b), why: b.why }]);
+      if (!b.locked && b.status !== "locked")
+        m.set(b.stage, [...m.get(b.stage) ?? [], { id: b.id, state: squareState(b), why: b.why }]);
     return [...m].map(([stage, rows]) => ({ stage, rows }));
   }
   function attention(raw2) {
@@ -100,7 +101,7 @@
     const byTip = /* @__PURE__ */ new Map();
     const byIds = /* @__PURE__ */ new Map();
     for (const b of t?.blocks ?? []) {
-      if (b.status === "locked" || b.stage === "Later") continue;
+      if (b.status === "locked" || b.locked || b.stage === "Later") continue;
       byStage.set(b.stage, [...byStage.get(b.stage) ?? [], squareState(b)]);
       byIds.set(b.stage, [...byIds.get(b.stage) ?? [], b.id]);
       byTip.set(b.stage, [
