@@ -1216,7 +1216,8 @@ My answer: `;
           `${head}${a.next.stage ? ` \xB7 ${a.next.stage}` : ""}`,
           a.next.label,
           void 0,
-          [
+          // owner 03.12: a step that is in progress right now is not waiting for anyone to paste a prompt
+          a.next.kind === "doing" ? [] : [
             copyBtn(
               doc,
               post,
