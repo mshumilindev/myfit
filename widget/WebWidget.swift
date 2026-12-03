@@ -18,6 +18,7 @@ final class RelayReader: NSObject, URLSessionDataDelegate {
     let url: URL
     let onPayload: (String) -> Void
     var buffer = Data()
+    var fails = 0
     var session: URLSession!
     init(url: URL, onPayload: @escaping (String) -> Void) {
         self.url = url
@@ -35,7 +36,9 @@ final class RelayReader: NSObject, URLSessionDataDelegate {
         session.dataTask(with: req).resume()
     }
     func urlSession(_ s: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
-        buffer.append(data)
+        fails = 0
+        buffer.append(data.filter { $0 != 13 }) // CRLF streams: drop CR so the blank-line split below still works
+        if buffer.count > 4_000_000 { buffer = Data() } // a stream that never sends a separator must not grow forever
         try? "\(Int(Date().timeIntervalSince1970)) bytes \(data.count)".write(toFile: NSHomeDirectory() + "/.devflow/web/relay.txt", atomically: true, encoding: .utf8)
         let sep = Data("\n\n".utf8)
         while let r = buffer.range(of: sep) {
@@ -48,7 +51,9 @@ final class RelayReader: NSObject, URLSessionDataDelegate {
     func urlSession(_ s: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         let line = "\(Int(Date().timeIntervalSince1970)) closed: \(error?.localizedDescription ?? "ended")"
         try? line.write(toFile: NSHomeDirectory() + "/.devflow/web/relay.txt", atomically: true, encoding: .utf8)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.start() }
+        fails += 1
+        let wait = Double(min(30, 1 << min(fails - 1, 5))) // 1 s, then 2, 4 ... capped at 30 s while the relay is down
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in self?.start() }
     }
 }
 
