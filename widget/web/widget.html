@@ -8,14 +8,6 @@
     return 4;
   };
   var PHASES = ["Preparation", "Development", "Verification", "cpd", "Other"];
-  function allItems(raw2) {
-    const t = raw2.tasks?.find((x) => x.active) ?? raw2.tasks?.[0];
-    const m = /* @__PURE__ */ new Map();
-    for (const b of t?.blocks ?? [])
-      if (!b.locked && b.status !== "locked")
-        m.set(b.stage, [...m.get(b.stage) ?? [], { id: b.id, state: squareState(b), why: b.why }]);
-    return [...m].map(([stage, rows]) => ({ stage, rows }));
-  }
   function attention(raw2) {
     const t = raw2.tasks?.find((x) => x.active) ?? raw2.tasks?.[0];
     if (!t) return void 0;
@@ -891,17 +883,8 @@ My answer: `;
       }
     return box;
   }
-  function renderMorePin(doc, post, more = true, flags = {}) {
+  function renderMorePin(doc, post, flags = {}) {
     const row = div3(doc, "morepin");
-    if (more)
-      row.append(
-        button(
-          doc,
-          flags.showAll ? "btn on" : "btn",
-          flags.showAll ? "Less" : "More",
-          () => post({ type: "select-tab", tab: "flag:more" })
-        )
-      );
     row.append(
       button(
         doc,
@@ -1348,31 +1331,6 @@ My answer: `;
   }
 
   // devflow/widget-web/src/page.ts
-  function renderAllItems(doc, groups) {
-    const box = doc.createElement("div");
-    box.className = "allitems";
-    const mk2 = (cls, text) => {
-      const e = doc.createElement("div");
-      e.className = cls;
-      e.textContent = text;
-      return e;
-    };
-    for (const g of groups) {
-      box.append(
-        mk2(
-          "cap",
-          `${g.stage} \xB7 ${g.rows.filter((r) => r.state === "done" || r.state === "na").length}/${g.rows.length}`
-        )
-      );
-      for (const r of g.rows) {
-        const row = mk2("airow", "");
-        row.append(mk2(`sq ${r.state}`, ""), mk2("aid", r.id), mk2("astate", r.state));
-        if (r.why) row.append(mk2("awhy ell", r.why));
-        box.append(row);
-      }
-    }
-    return box;
-  }
   function renderPage(doc, s, nowMs, post) {
     const page = doc.createElement("div");
     page.className = "page";
@@ -1392,11 +1350,11 @@ My answer: `;
       return page;
     }
     if (tab2 === "In dev" || tab2 === "cpd" || tab2 === "Old") {
-      page.append(renderBranches(doc, s.branches ?? [], post, tab2), renderMorePin(doc, post, false));
+      page.append(renderBranches(doc, s.branches ?? [], post, tab2), renderMorePin(doc, post));
       return page;
     }
     if (tab2 === "Waiting") {
-      page.append(renderWaiting(doc, s.waiting ?? [], post), renderMorePin(doc, post, false));
+      page.append(renderWaiting(doc, s.waiting ?? [], post), renderMorePin(doc, post));
       return page;
     }
     if (tab2 === "Activity") {
@@ -1404,7 +1362,7 @@ My answer: `;
       return page;
     }
     if (tab2 === "Pipeline") {
-      page.append(renderPipeline(doc, s.pipeline ?? [], post), renderMorePin(doc, post, false));
+      page.append(renderPipeline(doc, s.pipeline ?? [], post), renderMorePin(doc, post));
       return page;
     }
     const view2 = s.view ?? "Full";
@@ -1462,8 +1420,7 @@ My answer: `;
     );
     if (prompts) page.append(prompts);
     if (s.stats) page.append(renderStats(doc, s.stats));
-    page.append(renderMorePin(doc, post, true, s));
-    if (s.showAll && s.allItems) page.append(renderAllItems(doc, s.allItems));
+    page.append(renderMorePin(doc, post, s));
     return page;
   }
   function renderBentoBody(doc, page, s, post) {
@@ -1557,8 +1514,7 @@ My answer: `;
     );
     if (prompts) page.append(prompts);
     if (s.stats) page.append(renderStats(doc, s.stats));
-    page.append(renderMorePin(doc, post, true, s));
-    if (s.showAll && s.allItems) page.append(renderAllItems(doc, s.allItems));
+    page.append(renderMorePin(doc, post, s));
   }
   function addOverflowTitles(root2) {
     for (const el2 of Array.from(root2.querySelectorAll("*"))) {
@@ -1795,7 +1751,6 @@ My answer: `;
   var raw = {};
   var tab = "Tasks";
   var view = "Full";
-  var showAll = false;
   var pinned = false;
   var received = false;
   var collapsed = false;
@@ -1842,8 +1797,7 @@ My answer: `;
       if (a.tab.startsWith("toggle:")) {
         const k = a.tab.slice(7);
         open[k] = !(open[k] ?? defaults[k] ?? false);
-      } else if (a.tab === "flag:more") showAll = !showAll;
-      else if (a.tab === "flag:pin") pinned = !pinned;
+      } else if (a.tab === "flag:pin") pinned = !pinned;
       else if (a.tab.startsWith("view:")) view = a.tab.slice(5);
       else tab = a.tab;
       draw();
@@ -1858,7 +1812,6 @@ My answer: `;
   window.__go = (t, v) => {
     tab = t;
     view = v;
-    showAll = false;
     document.querySelectorAll(".scrim").forEach((e) => e.remove());
     draw();
     window.scrollTo(0, 0);
@@ -1879,9 +1832,7 @@ My answer: `;
       ...snap,
       state: received ? snap.state : "loading",
       open,
-      showAll,
-      pinned,
-      allItems: showAll ? allItems(raw) : void 0
+      pinned
     });
   }
   window.widgetCollapsed = (c) => {
