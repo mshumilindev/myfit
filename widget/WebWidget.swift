@@ -37,8 +37,7 @@ final class RelayReader: NSObject, URLSessionDataDelegate {
     }
     func urlSession(_ s: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
         fails = 0
-        buffer.append(data.filter { $0 != 13 }) // CRLF streams: drop CR so the blank-line split below still works
-        if buffer.count > 4_000_000 { buffer = Data() } // a stream that never sends a separator must not grow forever
+        buffer.append(contentsOf: data.filter { $0 != 13 }) // CRLF streams: drop CR so the blank-line split below still works
         try? "\(Int(Date().timeIntervalSince1970)) bytes \(data.count)".write(toFile: NSHomeDirectory() + "/.devflow/web/relay.txt", atomically: true, encoding: .utf8)
         let sep = Data("\n\n".utf8)
         while let r = buffer.range(of: sep) {
@@ -47,6 +46,7 @@ final class RelayReader: NSObject, URLSessionDataDelegate {
             guard let text = String(data: block, encoding: .utf8) else { continue }
             for line in text.split(separator: "\n") where line.hasPrefix("data: ") { onPayload(String(line.dropFirst(6))) }
         }
+        if buffer.count > 4_000_000 { buffer = Data() } // a stream that never sends a separator must not grow forever
     }
     func urlSession(_ s: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         let line = "\(Int(Date().timeIntervalSince1970)) closed: \(error?.localizedDescription ?? "ended")"
