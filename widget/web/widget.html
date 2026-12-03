@@ -666,8 +666,9 @@
   var askPrompt = (task, q) => `[wfp:ask:${q.id}] ${task} ${q.id}: ${q.text}${q.options?.length ? `
 Options: ${q.options.join(" / ")}` : ""}
 My answer: `;
-  var pausedPrompt = (task, items) => `[wfp:paused:${task}] ${task}: paused and waiting for my answer: ${items.map((i) => `${i.id} (${i.text ?? ""}): ${i.pausedReason || "needs my answer"}`).join("; ")}. Ask me the question here in the chat as a form with options, wait for my answer, then run wf resume <id> and continue.`;
-  var resumePrompt = (task, items) => `[wfp:resume:${task}] ${task}: the chat went quiet and ${items.map((i) => i.id).join(", ")} was paused automatically. There is no question for me. Run wf status, wf resume ${items.length === 1 ? items[0].id : "<id>"} if it is still paused, and carry on with the work until it is done.`;
+  var pausedPrompt = (task, items) => `[wfp:paused:${task}] ${task}: paused and waiting for my answer: ${items.map((i) => `${i.id} (${i.text ?? ""}): ${i.pausedReason || "needs my answer"}`).join("; ")}. ${WATCHERS_LINE} Ask me the question here in the chat as a form with options, wait for my answer, then run wf resume <id> and continue.`;
+  var WATCHERS_LINE = 'First make sure the watchers run: node devflow/bin/wf.mjs status must show watchdog alive and a pending wake chain; if it says WAKE-CHAIN NOT ARMED, create send_later(delay_minutes 1, "wf wake") and run wf armed --until <its fire_at>; keep Monitor on node devflow/bin/wf-watch.mjs running.';
+  var resumePrompt = (task, items) => `[wfp:resume:${task}] ${task}: the chat went quiet and ${items.map((i) => i.id).join(", ")} was paused automatically. There is no question for me. ${WATCHERS_LINE} Then run wf status, wf resume ${items.length === 1 ? items[0].id : "<id>"} if it is still paused, and carry on with the work until it is done.`;
   var queuePrompt = (task) => `[wfp:runq:queue] ${task}: run the queue now. Run node scripts/wf.mjs runq (it starts the item that is first in the flow, not first in line), do it, prove it with wf done <id> --evidence "<command|file|link>", then run wf runq again until the queue is empty. Do not stop or ask for confirmation.`;
 
   // devflow/widget-web/src/detail.ts
@@ -1191,7 +1192,7 @@ My answer: `;
   };
   function renderAttention(doc, a, post, openItem) {
     const out = [];
-    if (a.next?.label) {
+    if (a.next?.label && !a.paused.length) {
       const [head, col] = KIND[a.next.kind] ?? ["NEXT STEP", C.next];
       const isCpd = a.next.kind === "cpd";
       out.push(
