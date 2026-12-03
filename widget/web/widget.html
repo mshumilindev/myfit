@@ -1571,7 +1571,7 @@ My answer: `;
   }
   function mountPage(doc, root2, post) {
     let lastKey = "";
-    return (s, nowMs = Date.now()) => {
+    const update2 = (s, nowMs = Date.now()) => {
       const key = JSON.stringify(s) + Math.floor(nowMs / 6e4);
       if (key === lastKey) return false;
       lastKey = key;
@@ -1579,6 +1579,10 @@ My answer: `;
       addOverflowTitles(root2);
       return true;
     };
+    update2.reset = () => {
+      lastKey = "";
+    };
+    return update2;
   }
   function renderState(doc, state) {
     const mk2 = (cls, text) => {
@@ -1882,6 +1886,7 @@ My answer: `;
   }
   window.widgetCollapsed = (c) => {
     collapsed = Boolean(c);
+    if (!collapsed) update.reset();
     document.body.classList.toggle("mini", collapsed);
     draw();
   };
