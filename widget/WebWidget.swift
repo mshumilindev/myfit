@@ -61,6 +61,11 @@ final class Shell: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
     var panel: Panel!
     var web: Web!
     var lastStamp: Date?
+    // R.291: mini pill. The panel shrinks to a 58 pt pill unless the pointer is over it, the page holds it open (pin, sheet) or a QA shot is on.
+    var collapsed = false
+    var hold = false
+    var loaded = false
+    var leftAt: Date?
     var relay: RelayReader?
     var relayKey = ""
     let home = NSHomeDirectory()
@@ -87,7 +92,7 @@ final class Shell: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         for name in [NSWorkspace.didActivateApplicationNotification, NSWorkspace.activeSpaceDidChangeNotification] {
             NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(frontChanged), name: name, object: nil)
         }
-        Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in self?.pump(); self?.qa() }
+        Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in self?.pump(); self?.qa(); self?.updateCollapse() }
         Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { [weak self] _ in self?.flushQueue() }
         frontChanged()
         startRelay()
@@ -113,7 +118,7 @@ final class Shell: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
     }
 
     /// The first snapshot used to arrive before the page had loaded and was dropped (the file's mtime never changed again): resend once the page is ready.
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { lastStamp = nil; sendRelayKey() }
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { lastStamp = nil; loaded = true; sendRelayKey() }
     func sendRelayKey() {
         guard let lit = try? JSONSerialization.data(withJSONObject: [relayKey], options: []), let arr = String(data: lit, encoding: .utf8) else { return }
         web.evaluateJavaScript("window.widgetRelayKey && window.widgetRelayKey(\(arr)[0])", completionHandler: nil)
@@ -268,6 +273,7 @@ final class Shell: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         case "copy-prompt":
             if let t = d["text"] as? String { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(t, forType: .string) }
         case "queue-op": queueOp(d)
+        case "hold": hold = (d["on"] as? Bool) ?? false
         case "restart": NSApp.terminate(nil)
         case "activate-claude":
             NSWorkspace.shared.runningApplications.first { ($0.localizedName ?? "").lowercased() == "claude" }?.activate(options: [])
@@ -302,8 +308,26 @@ final class Shell: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
     func place() {
         guard let s = claudeScreen() ?? NSScreen.main else { return }
         let f = s.visibleFrame
-        let h = min(954, f.height - 40)
-        panel.setFrame(NSRect(x: f.maxX - 460 - 16, y: f.maxY - h - 16, width: 460, height: h), display: true)
+        let h = collapsed ? CGFloat(58) : min(954, f.height - 40)
+        let w: CGFloat = collapsed ? 340 : 460
+        panel.setFrame(NSRect(x: f.maxX - w - 16, y: f.maxY - h - 16, width: w, height: h), display: true)
+    }
+
+    /// Open while the pointer is over the panel (with a short grace period), pinned, a sheet is open, a QA shot is on, or the page has not loaded.
+    func updateCollapse() {
+        let over = panel.isVisible && panel.frame.insetBy(dx: -6, dy: -6).contains(NSEvent.mouseLocation)
+        let shot = FileManager.default.fileExists(atPath: home + "/.devflow/shot-on")
+        var wantOpen = over || hold || shot || !loaded
+        if wantOpen { leftAt = nil }
+        else if !collapsed {
+            if leftAt == nil { leftAt = Date() }
+            if Date().timeIntervalSince(leftAt!) < 0.6 { wantOpen = true }
+        }
+        let want = !wantOpen
+        if want == collapsed { return }
+        collapsed = want
+        place()
+        web.evaluateJavaScript("window.widgetCollapsed && window.widgetCollapsed(\(want))", completionHandler: nil)
     }
 }
 
