@@ -305,11 +305,12 @@
     const stream = raw2.pipeThrough(new DecompressionStream("gzip"));
     return JSON.parse(await new Response(stream).text());
   }
+  var RESET_AFTER_MS = 10 * 6e4;
   function newestOnly(apply) {
     let last = 0;
     return (s) => {
       const at = Number(s?.updatedAt ?? 0);
-      if (at && at < last) return false;
+      if (at && at < last && last - at < RESET_AFTER_MS) return false;
       if (at) last = at;
       apply(s);
       return true;
@@ -407,7 +408,11 @@
     foot.append(
       span(doc, "next", s.upNext ? `Up next: ${s.upNext}` : ""),
       // the estimate sits with the percent in the footer: the eyebrow keeps its full width and the icon its shape
-      span(doc, "pctText", [s.eta, reported ? `${s.pct}%` : "no progress reported"].filter(Boolean).join(" \xB7 "))
+      span(
+        doc,
+        "pctText",
+        [s.eta, reported ? `${s.pct}%` : "no progress reported"].filter(Boolean).join(" \xB7 ")
+      )
     );
     card2.append(
       eyebrowRow(doc, head),
