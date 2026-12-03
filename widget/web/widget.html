@@ -667,6 +667,7 @@
 Options: ${q.options.join(" / ")}` : ""}
 My answer: `;
   var pausedPrompt = (task, items) => `[wfp:paused:${task}] ${task}: paused and waiting for my answer: ${items.map((i) => `${i.id} (${i.text ?? ""}): ${i.pausedReason || "needs my answer"}`).join("; ")}. Ask me the question here in the chat as a form with options, wait for my answer, then run wf resume <id> and continue.`;
+  var resumePrompt = (task, items) => `[wfp:resume:${task}] ${task}: the chat went quiet and ${items.map((i) => i.id).join(", ")} was paused automatically. There is no question for me. Run wf status, wf resume ${items.length === 1 ? items[0].id : "<id>"} if it is still paused, and carry on with the work until it is done.`;
   var queuePrompt = (task) => `[wfp:runq:queue] ${task}: run the queue now. Run node scripts/wf.mjs runq (it starts the item that is first in the flow, not first in line), do it, prove it with wf done <id> --evidence "<command|file|link>", then run wf runq again until the queue is empty. Do not stop or ask for confirmation.`;
 
   // devflow/widget-web/src/detail.ts
@@ -1233,27 +1234,36 @@ My answer: `;
       }
       return g;
     };
-    if (a.paused.length) {
-      const one = a.paused.length === 1 ? a.paused[0] : void 0;
+    const isAuto = (i) => String(i.pausedReason ?? "").startsWith("auto:");
+    const asked = a.paused.filter((i) => !isAuto(i));
+    const idle = a.paused.filter(isAuto);
+    const pausedCard = (list, cap, fallback, btn) => {
+      const one = list.length === 1 ? list[0] : void 0;
       out.push(
         card(
           doc,
           C.paused,
-          `PAUSED \xB7 NEEDS YOUR ANSWER \xB7 ${a.paused.length}`,
-          `${a.paused.map((i) => i.id).join(" \xB7 ")} ${one?.text ?? ""}`.trim(),
-          one?.pausedReason || "Claude needs your answer. Copy the prompt, paste it in the chat, Claude asks the question there as a form with options.",
-          [
-            copyBtn(
-              doc,
-              post,
-              "Copy question prompt",
-              pausedPrompt(a.task, a.paused),
-              false
-            )
-          ]
+          `${cap} \xB7 ${list.length}`,
+          `${list.map((i) => i.id).join(" \xB7 ")} ${one?.text ?? ""}`.trim(),
+          one?.pausedReason || fallback,
+          [btn]
         )
       );
-    }
+    };
+    if (asked.length)
+      pausedCard(
+        asked,
+        "PAUSED \xB7 NEEDS YOUR ANSWER",
+        "Claude needs your answer. Copy the prompt, paste it in the chat, Claude asks the question there as a form with options.",
+        copyBtn(doc, post, "Copy question prompt", pausedPrompt(a.task, asked), false)
+      );
+    if (idle.length)
+      pausedCard(
+        idle,
+        "PAUSED \xB7 CHAT IDLE",
+        "The chat went quiet. Nothing is asked of you.",
+        copyBtn(doc, post, "Copy resume prompt", resumePrompt(a.task, idle), false)
+      );
     if (a.approval.length) {
       const c = card(
         doc,
