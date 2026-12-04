@@ -92,8 +92,12 @@ final class Shell: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         for name in [NSWorkspace.didActivateApplicationNotification, NSWorkspace.activeSpaceDidChangeNotification] {
             NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(frontChanged), name: name, object: nil)
         }
-        Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in self?.pump(); self?.qa(); self?.updateCollapse() }
-        Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { [weak self] _ in self?.flushQueue() }
+        // owner 04.12 (battery): coalescible timers, no 4 Hz poll
+        for (every, work) in [(0.5, { [weak self] in self?.pump(); self?.qa(); self?.updateCollapse() }), (20.0, { [weak self] in self?.flushQueue() })] as [(Double, () -> Void)] {
+            let t = Timer(timeInterval: every, repeats: true) { _ in work() }
+            t.tolerance = max(0.1, every * 0.5)
+            RunLoop.main.add(t, forMode: .common)
+        }
         frontChanged()
         startRelay()
     }

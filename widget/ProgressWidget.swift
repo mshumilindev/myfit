@@ -527,7 +527,7 @@ func checkForUpdate() {
     do { try FileManager.default.moveItem(atPath: binNew, toPath: exe) } catch { failedVersion = latest; updateStatus = "update \(latest.prefix(7)) failed: could not replace the app"; return }
     signApp(exe)
     try? (latest + "\n").write(toFile: widgetDir + "/installed-version", atomically: true, encoding: .utf8)
-    exit(0) // launchd (KeepAlive) starts the new build
+    relaunchSelf() // no KeepAlive job: the new build starts itself
 }
 
 var customAnchor: NSPoint? = {
@@ -1795,8 +1795,8 @@ final class WidgetView: NSView {
                 openDashboard(u, { msg in self.showToast(msg) }, { msg, p in self.showProgress(msg, p) })
             }
         }
-        // restart: exits on purpose, launchd (KeepAlive) starts a fresh widget that also picks up any new build (owner 29.11)
-        chip("\u{21BB} Restart", 0, y + 2, right: w - pad - dw - 8, draw) { exit(0) }
+        // restart: relaunches itself on purpose and so also picks up any new build (owner 29.11)
+        chip("\u{21BB} Restart", 0, y + 2, right: w - pad - dw - 8, draw) { relaunchSelf() }
         return y + 32 + 16
     }
 
@@ -3890,7 +3890,7 @@ final class WidgetView: NSView {
                 // restart the widget: what follows "quit" in this line runs again right after the new process starts (cold-start QA)
                 let rest = line.components(separatedBy: ";").drop(while: { !$0.contains("quit") }).dropFirst().joined(separator: ";")
                 try? rest.write(toFile: NSHomeDirectory() + "/.devflow/boot-cmd", atomically: true, encoding: .utf8)
-                exit(0)
+                relaunchSelf()
             case "expand":
                 // QA: open the panel from the collapsed strip without needing the shot-on flag first (the flag is also written, so it stays open for later commands)
                 try? FileManager.default.createDirectory(atPath: NSHomeDirectory() + "/.devflow", withIntermediateDirectories: true)
@@ -3980,7 +3980,34 @@ final class WidgetView: NSView {
     }
 }
 
-/// Main-thread heartbeat: launchd restarts a crashed widget but never a hung one, so a background thread ends the process when the UI thread has been silent for a minute (owner 29.11: widget froze).
+/// Energy (owner 04.12: the widget drained the battery and heated the Mac). Every repeating timer goes through here: a generous tolerance lets macOS coalesce wake-ups (Apple "Energy Efficiency Guide": timer coalescing), and the timer runs in .common modes only once.
+@discardableResult
+func energyTimer(_ interval: TimeInterval, _ block: @escaping (Timer) -> Void) -> Timer {
+    let t = Timer(timeInterval: interval, repeats: true, block: block)
+    t.tolerance = max(0.1, interval * 0.5)
+    RunLoop.main.add(t, forMode: .common)
+    return t
+}
+
+/// Restart on purpose without launchd: a detached shell opens the app again a second after this process is gone. There is no KeepAlive job any more, so Force Quit, "Quit" and Claude closing really end the widget (owner 04.12).
+func relaunchSelf() -> Never {
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: "/bin/sh")
+    p.arguments = ["-c", "sleep 1; open -g -a \"Progress Widget\""]
+    try? p.run()
+    exit(0)
+}
+
+/// True while the Claude desktop app is running: the widget exists only for it, so it quits when Claude does.
+func claudeAppRunning() -> Bool {
+    NSWorkspace.shared.runningApplications.contains { a in
+        let id = (a.bundleIdentifier ?? "").lowercased()
+        let name = (a.localizedName ?? "").lowercased()
+        return id.contains("anthropic") || id.contains("claude") || name.contains("claude")
+    }
+}
+
+/// Main-thread heartbeat: launchd restarts a crashed widget but never a hung one, so a background thread restarts the process when the UI thread has been silent for five minutes (owner 29.11: widget froze; 04.12: slow check, no 1 s heartbeat).
 final class MainBeat {
     static let lock = NSLock()
     static var last = Date()
@@ -4012,7 +4039,7 @@ final class App: NSObject {
         view.onChange = { [weak self] in self?.place() }
         view.onRefresh = { [weak self] in self?.refresh() }
         // Design QA: while ~/.devflow/shot-on exists, the panel writes its own picture to ~/.devflow/shots/widget.png every 3 s
-        Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
+        energyTimer(5) { [weak self] _ in
             guard let me = self else { return }
             // the flag keeps the panel expanded only while it is fresh (touched in the last 20 min); a forgotten flag is removed so the collapsed widget always works
             let flag = NSHomeDirectory() + "/.devflow/shot-on"
@@ -4044,14 +4071,16 @@ final class App: NSObject {
             try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
             if let d = rep.representation(using: .png, properties: [:]) { try? d.write(to: URL(fileURLWithPath: dir + "/widget.png")) }
         }
-        // keep timers alive when the panel is idle or the Mac is busy: without this macOS app-naps the widget and it stops answering for minutes (owner 29.11: widget froze)
-        napBlock = ProcessInfo.processInfo.beginActivity(options: [.userInitiatedAllowingIdleSystemSleep], reason: "devflow widget live updates")
-        Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in MainBeat.touch() }
+        // App Nap stays ON (owner 04.12: no beginActivity): macOS may slow an occluded widget, that is the point. The heartbeat is touched by the 2 s refresh timer; a hung main thread is restarted after five quiet minutes.
         Thread.detachNewThread {
             while true {
-                Thread.sleep(forTimeInterval: 10)
-                if MainBeat.age() > 60 { exit(0) } // launchd (KeepAlive) starts a fresh widget
+                Thread.sleep(forTimeInterval: 60)
+                if MainBeat.age() > 300 { relaunchSelf() }
             }
+        }
+        // the widget lives only while the Claude app does: the moment one quits, check again a few seconds later and end this process if none is left
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main) { _ in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5) { if !claudeAppRunning() { exit(0) } }
         }
         // cold-start QA: commands left by "quit" run as soon as the new process is up, so the loading screen can be photographed
         if let boot = try? String(contentsOfFile: NSHomeDirectory() + "/.devflow/boot-cmd", encoding: .utf8) {
@@ -4062,7 +4091,7 @@ final class App: NSObject {
             }
         }
         // QA channel: a command file is consumed once a second and answered with a picture of the panel in its new state
-        Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+        energyTimer(2) { [weak self] _ in
             guard let me = self else { return }
             // R.244: a QA session ends by itself, the panel goes back to the mini pill unless the last command line said "keep"
             if let t = me.view.autoOffAt, Date() > t { me.view.autoOffAt = nil; _ = me.view.runCommands("off") }
@@ -4086,34 +4115,51 @@ final class App: NSObject {
         }
         frontChanged()
         refresh()
-        Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { _ in   // owner 30.11: live on the fly, a fetch every 2 s (was 4)
+        energyTimer(2) { _ in   // owner 30.11: live on the fly, a fetch every 2 s (was 4)
+            MainBeat.touch()
+            self.beats += 1
+            // a widget with no Claude app behind it quits (owner 04.12): checked about every 30 s, two misses in a row, never in the first minute
+            if self.beats % 15 == 0 && self.beats > 30 {
+                if claudeAppRunning() { self.claudeMisses = 0 } else { self.claudeMisses += 1; if self.claudeMisses >= 2 { exit(0) } }
+            }
             // follow the macOS appearance (R.187): redraw when it flips on the owner's schedule
             let dark = systemIsDark()
             if dark != self.lastDark { self.lastDark = dark; self.view.needsDisplay = true }
-            self.refresh(); self.frontChanged()
+            self.refresh(); self.frontChanged(); self.syncPulse()
         }
-        // Pulse frame rate: only while something is in progress and the panel is on screen.
-        Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { _ in
-            // a re-check shimmer redraws every 2nd tick (about 2.5 fps): the full layout is redrawn each time and 30+ shimmering squares stalled the main thread (R.87)
-            self.pulseTick += 1
-            let calm = self.view.snap.cards.contains { $0.items.contains { $0.rechecking } }
-            if calm && self.pulseTick % 4 != 0 { return }
-            // measured on the Mac (R.246): one full layout of the open Full view takes ~108 ms, so 10 pulse repaints a second kept the main thread busy and scroll events queued behind them; the open view pulses at 2 fps and rests for a second after any scroll
-            let fullOpen = !self.view.collapsed && self.panel.isVisible
-            if fullOpen && self.pulseTick % 5 != 0 { return }
-            if fullOpen && Date().timeIntervalSince(self.view.lastScrollAt) < 1.0 { return }
-            // the loading plaque grows and shrinks with its milestones: re-place the panel every tick while it shows (and once when it ends), otherwise it stays at a stale, cropped size
-            let loadingNow = self.view.loadingNow
-            if loadingNow || self.wasLoading { self.place() }
-            self.wasLoading = loadingNow
-            guard self.panel.isVisible else { return }
-            if Date().timeIntervalSince(self.view.lastScrollAt) < 0.3 { return }
-            // only the animated squares are repainted (R.142); a full repaint stays for the loading plaque, the start-up and a view that has not drawn yet
-            if !self.view.animRects.isEmpty && loadFirstDone && loadFailed.isEmpty && !loadingNow {
-                for r in self.view.animRects { self.view.setNeedsDisplay(r) }
-            } else if !loadFirstDone || !loadFailed.isEmpty || loadingNow {
-                self.view.needsDisplay = true
-            }
+        syncPulse()
+    }
+
+    /// The pulse timer exists only while something animates on a visible panel (owner 04.12: a 10 Hz timer ran all day, even idle).
+    func syncPulse() {
+        let need = panel.isVisible && (!view.animRects.isEmpty || !loadFirstDone || !loadFailed.isEmpty || view.loadingNow || wasLoading)
+        if need && pulseTimer == nil {
+            pulseTimer = energyTimer(0.2) { [weak self] _ in self?.pulseStep() }
+        } else if !need, let t = pulseTimer {
+            t.invalidate(); pulseTimer = nil
+        }
+    }
+
+    func pulseStep() {
+        // a re-check shimmer redraws every 2nd tick (about 2.5 fps at the 0.2 s pulse): the full layout is redrawn each time and 30+ shimmering squares stalled the main thread (R.87)
+        self.pulseTick += 1
+        let calm = self.view.snap.cards.contains { $0.items.contains { $0.rechecking } }
+        if calm && self.pulseTick % 2 != 0 { return }
+        // measured on the Mac (R.246): one full layout of the open Full view takes ~108 ms, so 10 pulse repaints a second (now at most 5) kept the main thread busy and scroll events queued behind them; the open view pulses at 2 fps and rests for a second after any scroll
+        let fullOpen = !self.view.collapsed && self.panel.isVisible
+        if fullOpen && self.pulseTick % 3 != 0 { return }
+        if fullOpen && Date().timeIntervalSince(self.view.lastScrollAt) < 1.0 { return }
+        // the loading plaque grows and shrinks with its milestones: re-place the panel every tick while it shows (and once when it ends), otherwise it stays at a stale, cropped size
+        let loadingNow = self.view.loadingNow
+        if loadingNow || self.wasLoading { self.place() }
+        self.wasLoading = loadingNow
+        guard self.panel.isVisible else { return }
+        if Date().timeIntervalSince(self.view.lastScrollAt) < 0.3 { return }
+        // only the animated squares are repainted (R.142); a full repaint stays for the loading plaque, the start-up and a view that has not drawn yet
+        if !self.view.animRects.isEmpty && loadFirstDone && loadFailed.isEmpty && !loadingNow {
+            for r in self.view.animRects { self.view.setNeedsDisplay(r) }
+        } else if !loadFirstDone || !loadFailed.isEmpty || loadingNow {
+            self.view.needsDisplay = true
         }
     }
 
@@ -4212,7 +4258,9 @@ final class App: NSObject {
     var refreshing = false
     var launched = false
     var lastShot = Date.distantPast
-    var napBlock: NSObjectProtocol? = nil
+    var pulseTimer: Timer? = nil
+    var beats = 0
+    var claudeMisses = 0
     var pulseTick = 0
     var wasLoading = false
     func refresh() {
