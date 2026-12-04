@@ -1852,8 +1852,12 @@ My answer: `;
     document.body.classList.toggle("mini", collapsed);
     draw();
   };
+  var lastHold;
   setInterval(() => {
+    if (document.hidden) return;
     const hold = pinned || document.querySelector(".scrim") !== null;
+    if (hold === lastHold) return;
+    lastHold = hold;
     bridge.post({ type: "hold", on: hold });
   }, 500);
   var fresh = newestOnly((s) => bridge.receive(s));
