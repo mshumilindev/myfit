@@ -1,8 +1,8 @@
 import Cocoa
 
-// devflow-widget-rev: 259
+// devflow-widget-rev: 260
 // Monotonic build number. Publishers and the self-updater never move to a lower one (stops another checkout rolling the widget back).
-let widgetRev = 259
+let widgetRev = 260
 func revOf(_ src: String) -> Int {
     guard let r = src.range(of: "devflow-widget-rev: ") else { return 0 }
     return Int(src[r.upperBound...].prefix(while: { $0.isNumber })) ?? 0
@@ -4298,6 +4298,16 @@ final class App: NSObject {
             }
         }
     }
+}
+
+/// Quit must always work (owner 05.12: Activity Monitor could not close the widget): SIGTERM/SIGINT/SIGHUP end the process from a background queue, so a busy or hung main thread cannot hold it open. SIGKILL (Force Quit) needs no help.
+var signalSources: [DispatchSourceSignal] = []
+for sig in [SIGTERM, SIGINT, SIGHUP] {
+    signal(sig, SIG_IGN)
+    let src = DispatchSource.makeSignalSource(signal: sig, queue: DispatchQueue.global(qos: .userInitiated))
+    src.setEventHandler { exit(0) }
+    src.resume()
+    signalSources.append(src)
 }
 
 let app = NSApplication.shared
