@@ -1,4 +1,4 @@
-// devflow-web-widget-rev: 12
+// devflow-web-widget-rev: 13
 // Thin native shell for the TypeScript widget UI (R.265, H.2/H.4).
 // Native: panel level, Spaces, focus tracking, Claude's screen, URL opening, pasteboard.
 // Everything visible is devflow/widget-web/dist/widget.html. Snapshot feed: ~/.devflow/snapshot.json (written by the transport
@@ -278,7 +278,13 @@ final class Shell: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             if let t = d["text"] as? String { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(t, forType: .string) }
         case "queue-op": queueOp(d)
         case "hold": hold = (d["on"] as? Bool) ?? false
-        case "restart": NSApp.terminate(nil)
+        case "restart":
+            // owner 06.12: Restart only closed the widget. Start a fresh copy of this binary a second after this process is gone, then quit.
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/bin/sh")
+            p.arguments = ["-c", "sleep 1; nohup \"$0\" >/dev/null 2>&1 &", CommandLine.arguments[0]]
+            try? p.run()
+            NSApp.terminate(nil)
         case "activate-claude":
             NSWorkspace.shared.runningApplications.first { ($0.localizedName ?? "").lowercased() == "claude" }?.activate(options: [])
         default: break
